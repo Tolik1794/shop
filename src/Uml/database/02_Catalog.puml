@@ -43,6 +43,7 @@ entity Category {
     * name: string(255)
     description: string(255)?
     * level: int
+    markupPercent: decimal(7, 4)?
     * status: ActiveStatusEnum
     * createdAt: DateTimeImmutable
     * updatedAt: DateTimeImmutable
@@ -93,6 +94,7 @@ entity Product {
     * canBeManufactured: bool
     * unit: Unit
     baseSalePrice: decimal(14, 4)?
+    * autoPricing: bool
     * status: ActiveStatusEnum
     * createdAt: DateTimeImmutable
     * updatedAt: DateTimeImmutable
@@ -236,6 +238,13 @@ note right of Product
   baseSalePrice is recommended to be stored in Store.baseCurrency.
   It is a denormalized quick access value for the current regular sale price.
   ProductPrice stores price history and special price types.
+
+  autoPricing=true means the regular price is recalculated automatically
+  on purchase receipt / production posting:
+  latest batch unitCost (base currency) * (1 + markup%), rounded by store step.
+  Markup resolution: nearest category markupPercent up the category chain,
+  then Store.defaultMarkupPercent.
+  A manual REGULAR price save switches autoPricing off.
 end note
 
 note right of Product

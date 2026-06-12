@@ -56,7 +56,10 @@ class WarehouseController extends AbstractAdvancedController
 		}
 
 		if ($id = $request->query->get('id')) {
-			$warehouse = $this->warehouseManager->getRepository()->find($id);
+			$warehouse = $this->warehouseManager->getRepository()->findOneBy([
+				'id' => $id,
+				'store' => $store,
+			]);
 		} else {
 			$warehouse = $pagination->current();
 		}

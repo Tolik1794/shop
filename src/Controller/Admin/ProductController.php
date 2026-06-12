@@ -131,6 +131,7 @@ class ProductController extends AbstractAdvancedController
 			->setCanBeManufactured(false);
 		$form = $this->createForm(ProductType::class, $product, [
 			'method' => 'POST',
+			'manage_pricing' => $this->isGranted('product_price.manage'),
 		]);
 		$form->handleRequest($request);
 
@@ -157,7 +158,10 @@ class ProductController extends AbstractAdvancedController
 	public function edit(Request $request, #[MapEntity(expr: 'repository.find(store_id)')] Store $store, Product $product): Response
 	{
 //		$this->denyAccessUnlessGranted(StoreVoter::EDIT, $store);
-		$form = $this->createForm(ProductType::class, $product, ['method' => 'POST']);
+		$form = $this->createForm(ProductType::class, $product, [
+			'method' => 'POST',
+			'manage_pricing' => $this->isGranted('product_price.manage'),
+		]);
 		$form->handleRequest($request);
 
 		if ($form->isSubmitted() && $form->isValid()) {

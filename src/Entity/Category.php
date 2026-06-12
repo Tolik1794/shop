@@ -8,6 +8,7 @@ use App\Repository\CategoryRepository;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: CategoryRepository::class)]
@@ -28,6 +29,10 @@ class Category
 
 	#[ORM\Column]
 	private int $level = 0;
+
+	/** Markup percent override for automatic sale price calculation; null means inherit from parent category or store default. */
+	#[ORM\Column(type: Types::DECIMAL, precision: 7, scale: 4, nullable: true)]
+	private ?string $markupPercent = null;
 
 	#[ORM\Column(length: 255, enumType: ActiveStatusEnum::class)]
 	private ActiveStatusEnum $status;
@@ -127,6 +132,18 @@ class Category
 	public function setLevel(int $level): self
 	{
 		$this->level = $level;
+
+		return $this;
+	}
+
+	public function getMarkupPercent(): ?string
+	{
+		return $this->markupPercent;
+	}
+
+	public function setMarkupPercent(?string $markupPercent): self
+	{
+		$this->markupPercent = $markupPercent;
 
 		return $this;
 	}

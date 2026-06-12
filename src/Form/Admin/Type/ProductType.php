@@ -16,6 +16,7 @@ use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
 use Symfony\Component\Form\FormError;
@@ -78,6 +79,14 @@ class ProductType extends AbstractType
 		        'label' => 'admin.product.relations.title',
 	        ])
         ;
+
+		if ($options['manage_pricing']) {
+			$builder->add('autoPricing', CheckboxType::class, [
+				'required' => false,
+				'label' => 'admin.product.fields.auto_pricing',
+				'help' => 'admin.product.fields.auto_pricing_help',
+			]);
+		}
 
 		$builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event): void {
 			/** @var Product|null $product */
@@ -334,6 +343,8 @@ class ProductType extends AbstractType
     {
         $resolver->setDefaults([
             'data_class' => Product::class,
+	        'manage_pricing' => false,
         ]);
+	    $resolver->setAllowedTypes('manage_pricing', 'bool');
     }
 }

@@ -34,6 +34,8 @@ use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\DocumentProgressRecalculator;
 use App\Service\InventoryPostingService;
 use App\Service\Order\StockReplenishmentQueue;
+use App\Service\Pricing\AutoCatalogPriceUpdater;
+use App\Service\Pricing\MarkupPricingService;
 use App\Service\StockReservationService;
 use App\Service\WarehouseStockBatchPostingService;
 use App\Service\WarehouseStockService;
@@ -55,6 +57,7 @@ class InventoryPostingServiceTest extends TestCase
 	private GenericStatusHistoryRecorder&MockObject $statusHistoryRecorder;
 	private OrderHistoryRecorder&MockObject $orderHistoryRecorder;
 	private ConcurrencyGuard&MockObject $concurrencyGuard;
+	private AutoCatalogPriceUpdater&MockObject $autoCatalogPriceUpdater;
 	private StockReplenishmentQueue $replenishmentQueue;
 	private InventoryPostingService $inventoryPostingService;
 
@@ -70,6 +73,7 @@ class InventoryPostingServiceTest extends TestCase
 		$this->statusHistoryRecorder = $this->createMock(GenericStatusHistoryRecorder::class);
 		$this->orderHistoryRecorder = $this->createMock(OrderHistoryRecorder::class);
 		$this->concurrencyGuard = $this->createMock(ConcurrencyGuard::class);
+		$this->autoCatalogPriceUpdater = $this->createMock(AutoCatalogPriceUpdater::class);
 		$this->userManager->method('getCurrentUser')->willReturn(null);
 		$this->concurrencyGuard->method('lock')->willReturnArgument(0);
 		$this->concurrencyGuard->method('lockAll');
@@ -107,6 +111,8 @@ class InventoryPostingServiceTest extends TestCase
 			$this->statusHistoryRecorder,
 			$this->concurrencyGuard,
 			$this->replenishmentQueue = new StockReplenishmentQueue(),
+			new MarkupPricingService(),
+			$this->autoCatalogPriceUpdater,
 		);
 	}
 
@@ -733,6 +739,131 @@ class InventoryPostingServiceTest extends TestCase
 		self::assertSame('3.0000', $productionOrder->getCompletedQuantity());
 		self::assertSame('4.0000', $outputStock->getAverageCost());
 		self::assertSame('4.0000', $materialStock->getQuantityOnHand());
+	}
+
+	public function testPurchaseReceiptAutoFillsBatchSalePriceFromMarkup(): void
+	{
+		[$store, $warehouse, $product] = $this->storeWarehouseAndProduct(ProductKindEnum::FINISHED_PRODUCT);
+		$store->setDefaultMarkupPercent('50.0000');
+		$purchase = (new Purchase())
+			->setStore($store)
+			->setNumber('PO-' . uniqid())
+			->setStatus(PurchaseStatus::ORDERED);
+		$purchaseEntry = (new PurchaseEntry())
+			->setProduct($product)
+			->setWarehouse($warehouse)
+			->setQuantity('5.0000')
+			->setUnitCost('4.0000')
+			->setUnitCostBase('4.0000');
+		$purchase->addPurchaseEntry($purchaseEntry);
+		$warehouseStock = $this->warehouseStock($warehouse, $product, '0.0000', '0.0000');
+		$document = $this->document($store)
+			->setType(InventoryDocumentType::PURCHASE_RECEIPT)
+			->setPurchase($purchase)
+			->addLine($this->line($product, $warehouse, InventoryDirection::IN, '5.0000', '4.0000')
+				->setPurchaseEntry($purchaseEntry));
+
+		$this->warehouseStockService->method('findOrCreate')->willReturn($warehouseStock);
+		$this->autoCatalogPriceUpdater->expects($this->once())
+			->method('updateForPostedDocument')
+			->with($document);
+
+		$this->inventoryPostingService->post($document);
+
+		$batch = $document->getLines()->first()->getStockMovements()->first()->getWarehouseStockBatch();
+		self::assertInstanceOf(WarehouseStockBatch::class, $batch);
+		self::assertSame('6.0000', $batch->getSalePrice());
+	}
+
+	public function testPurchaseReceiptKeepsManualSalePrice(): void
+	{
+		[$store, $warehouse, $product] = $this->storeWarehouseAndProduct(ProductKindEnum::FINISHED_PRODUCT);
+		$store->setDefaultMarkupPercent('50.0000');
+		$purchase = (new Purchase())
+			->setStore($store)
+			->setNumber('PO-' . uniqid())
+			->setStatus(PurchaseStatus::ORDERED);
+		$purchaseEntry = (new PurchaseEntry())
+			->setProduct($product)
+			->setWarehouse($warehouse)
+			->setQuantity('5.0000')
+			->setUnitCost('4.0000')
+			->setUnitCostBase('4.0000')
+			->setSalePrice('9.9900')
+			->setSalePriceBase('9.9900');
+		$purchase->addPurchaseEntry($purchaseEntry);
+		$warehouseStock = $this->warehouseStock($warehouse, $product, '0.0000', '0.0000');
+		$document = $this->document($store)
+			->setType(InventoryDocumentType::PURCHASE_RECEIPT)
+			->setPurchase($purchase)
+			->addLine($this->line($product, $warehouse, InventoryDirection::IN, '5.0000', '4.0000')
+				->setPurchaseEntry($purchaseEntry));
+
+		$this->warehouseStockService->method('findOrCreate')->willReturn($warehouseStock);
+
+		$this->inventoryPostingService->post($document);
+
+		$batch = $document->getLines()->first()->getStockMovements()->first()->getWarehouseStockBatch();
+		self::assertInstanceOf(WarehouseStockBatch::class, $batch);
+		self::assertSame('9.9900', $batch->getSalePrice());
+	}
+
+	public function testStockAdjustmentDoesNotAutoFillBatchSalePrice(): void
+	{
+		[$store, $warehouse, $product] = $this->storeWarehouseAndProduct(ProductKindEnum::FINISHED_PRODUCT);
+		$store->setDefaultMarkupPercent('50.0000');
+		$warehouseStock = $this->warehouseStock($warehouse, $product, '0.0000', '0.0000');
+		$document = $this->document($store)
+			->addLine($this->line($product, $warehouse, InventoryDirection::IN, '5.0000', '4.0000'));
+
+		$this->warehouseStockService->method('findOrCreate')->willReturn($warehouseStock);
+
+		$this->inventoryPostingService->post($document);
+
+		$batch = $document->getLines()->first()->getStockMovements()->first()->getWarehouseStockBatch();
+		self::assertInstanceOf(WarehouseStockBatch::class, $batch);
+		self::assertNull($batch->getSalePrice());
+	}
+
+	public function testProductionInCostEqualsConsumedMaterialCost(): void
+	{
+		[$store, $warehouse, $output] = $this->storeWarehouseAndProduct(ProductKindEnum::FINISHED_PRODUCT);
+		$output->setCanBeManufactured(true);
+		$store->setDefaultMarkupPercent('100.0000');
+		$material = (new Product())
+			->setStore($store)
+			->setProductKind(ProductKindEnum::MATERIAL)
+			->setName('Production material')
+			->setCode('production-material-' . uniqid())
+			->setCanBeSold(false)
+			->setCanBePurchased(true)
+			->setCanBeManufactured(false);
+		$outputStock = $this->warehouseStock($warehouse, $output, '0.0000', '0.0000');
+		$materialStock = $this->warehouseStock($warehouse, $material, '10.0000', '3.0000');
+		$productionOrder = (new ProductionOrder())
+			->setStore($store)
+			->setProduct($output)
+			->setWarehouse($warehouse)
+			->setPlannedQuantity('2.0000');
+		// IN line intentionally has no unit price: produced cost must come from consumed materials.
+		$document = $this->document($store)
+			->setType(InventoryDocumentType::PRODUCTION)
+			->setProductionOrder($productionOrder)
+			->addLine($this->line($material, $warehouse, InventoryDirection::OUT, '4.0000'))
+			->addLine($this->line($output, $warehouse, InventoryDirection::IN, '2.0000'));
+
+		$this->warehouseStockService->method('findOrCreate')
+			->willReturnCallback(static fn (Warehouse $warehouseArg, Product $productArg): WarehouseStock => $productArg === $material ? $materialStock : $outputStock);
+
+		$this->inventoryPostingService->post($document);
+
+		// 4 units of material at 3.00 = 12.00 for 2 produced units = 6.00 each.
+		self::assertSame('6.0000', $outputStock->getAverageCost());
+		$inLine = $document->getLines()->last();
+		$batch = $inLine->getStockMovements()->first()->getWarehouseStockBatch();
+		self::assertInstanceOf(WarehouseStockBatch::class, $batch);
+		self::assertSame('6.0000', $batch->getUnitCost());
+		self::assertSame('12.0000', $batch->getSalePrice());
 	}
 
 	/**

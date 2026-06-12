@@ -10,6 +10,7 @@ use App\Repository\StoreRepository;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: StoreRepository::class)]
@@ -47,6 +48,14 @@ class Store implements AvatarEntityInterface
 
 	#[ORM\Column]
 	private bool $allowBackorders;
+
+	/** Default markup percent for automatic sale price calculation; null disables store-level auto pricing. */
+	#[ORM\Column(type: Types::DECIMAL, precision: 7, scale: 4, nullable: true)]
+	private ?string $defaultMarkupPercent = null;
+
+	/** Rounding step applied to automatically calculated sale prices, e.g. 0.01, 0.05, 1.00. */
+	#[ORM\Column(type: Types::DECIMAL, precision: 8, scale: 4)]
+	private string $autoPriceRoundingStep = '0.0100';
 
 	#[ORM\Column]
 	private DateTimeImmutable $createdAt;
@@ -477,6 +486,30 @@ class Store implements AvatarEntityInterface
 	public function setAllowBackorders(bool $allowBackorders): self
 	{
 		$this->allowBackorders = $allowBackorders;
+
+		return $this;
+	}
+
+	public function getDefaultMarkupPercent(): ?string
+	{
+		return $this->defaultMarkupPercent;
+	}
+
+	public function setDefaultMarkupPercent(?string $defaultMarkupPercent): self
+	{
+		$this->defaultMarkupPercent = $defaultMarkupPercent;
+
+		return $this;
+	}
+
+	public function getAutoPriceRoundingStep(): string
+	{
+		return $this->autoPriceRoundingStep;
+	}
+
+	public function setAutoPriceRoundingStep(string $autoPriceRoundingStep): self
+	{
+		$this->autoPriceRoundingStep = $autoPriceRoundingStep;
 
 		return $this;
 	}

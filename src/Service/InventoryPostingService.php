@@ -24,6 +24,8 @@ use App\Exception\StockOperationException;
 use App\Manager\UserManager;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\Order\StockReplenishmentQueue;
+use App\Service\Pricing\AutoCatalogPriceUpdater;
+use App\Service\Pricing\MarkupPricingService;
 use App\Workflow\History\GenericStatusHistoryRecorder;
 use App\Workflow\TransitionContext;
 use DateTimeImmutable;
@@ -42,6 +44,8 @@ class InventoryPostingService
 		private readonly GenericStatusHistoryRecorder $statusHistoryRecorder,
 		private readonly ConcurrencyGuard $concurrencyGuard,
 		private readonly StockReplenishmentQueue $replenishmentQueue,
+		private readonly MarkupPricingService $markupPricingService,
+		private readonly AutoCatalogPriceUpdater $autoCatalogPriceUpdater,
 	)
 	{
 	}
@@ -140,6 +144,7 @@ class InventoryPostingService
 		$this->statusHistoryRecorder->recordChange($document, 'post', $fromStatus, InventoryDocumentStatus::POSTED->value, $context);
 		$this->documentProgressRecalculator->recalculateForInventoryDocument($document, $context);
 		$this->enqueueReplenishment($document);
+		$this->autoCatalogPriceUpdater->updateForPostedDocument($document);
 	}
 
 	private function cancelDocument(InventoryDocument $document): ?InventoryDocument
@@ -342,9 +347,63 @@ class InventoryPostingService
 			) {
 				return $unitCost;
 			}
+
+			if (
+				$document?->getType() === InventoryDocumentType::PRODUCTION
+				&& ($unitCost = $this->productionUnitCost($line, $document)) !== null
+			) {
+				return $unitCost;
+			}
 		}
 
 		return $this->lineUnitCost($line, $warehouseStock);
+	}
+
+	/**
+	 * Cost of a produced item = total cost of consumed materials / produced quantity.
+	 * Material OUT lines are posted before the produced IN line, so their stock
+	 * movements (with FIFO/average unit costs) already exist at this point.
+	 */
+	private function productionUnitCost(InventoryDocumentLine $line, InventoryDocument $document): ?float
+	{
+		$producedQuantity = $this->numberValue($line->getQuantity());
+
+		if ($producedQuantity <= 0.00005 || $this->countLinesWithDirection($document, InventoryDirection::IN) !== 1) {
+			return null;
+		}
+
+		$totalMaterialCost = 0.0;
+		$hasMovements = false;
+
+		foreach ($document->getLines() as $documentLine) {
+			if ($documentLine->getDirection() !== InventoryDirection::OUT) {
+				continue;
+			}
+
+			foreach ($this->movementLayers($documentLine) as $layer) {
+				$totalMaterialCost += $layer['quantity'] * $layer['unitCost'];
+				$hasMovements = true;
+			}
+		}
+
+		if (!$hasMovements) {
+			return null;
+		}
+
+		return $totalMaterialCost / $producedQuantity;
+	}
+
+	private function countLinesWithDirection(InventoryDocument $document, InventoryDirection $direction): int
+	{
+		$count = 0;
+
+		foreach ($document->getLines() as $line) {
+			if ($line->getDirection() === $direction) {
+				$count++;
+			}
+		}
+
+		return $count;
 	}
 
 	/**
@@ -367,12 +426,22 @@ class InventoryPostingService
 		}
 
 		$purchaseEntry = $line->getPurchaseEntry();
+		$salePrice = $purchaseEntry instanceof PurchaseEntry ? ($purchaseEntry->getSalePriceBase() ?? $purchaseEntry->getSalePrice()) : null;
+
+		// Manually entered purchase sale price always wins; otherwise derive it from cost and markup settings.
+		if (
+			$salePrice === null
+			&& in_array($document?->getType(), [InventoryDocumentType::PURCHASE_RECEIPT, InventoryDocumentType::PRODUCTION], true)
+			&& ($product = $line->getProduct()) !== null
+		) {
+			$salePrice = $this->markupPricingService->calculateSalePrice($this->formatMoney($unitCost), $product);
+		}
 
 		return [[
 			'quantity' => $this->numberValue($line->getQuantity()),
 			'unitCost' => $unitCost,
 			'purchaseEntry' => $purchaseEntry,
-			'salePrice' => $purchaseEntry instanceof PurchaseEntry ? ($purchaseEntry->getSalePriceBase() ?? $purchaseEntry->getSalePrice()) : null,
+			'salePrice' => $salePrice,
 		]];
 	}
 

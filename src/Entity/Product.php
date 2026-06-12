@@ -39,6 +39,10 @@ class Product
 	#[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 4, nullable: true)]
 	private ?string $baseSalePrice = null;
 
+	/** When true, the regular sale price is recalculated automatically from cost and markup on each receipt/production. */
+	#[ORM\Column]
+	private bool $autoPricing = true;
+
 	#[ORM\Column(length: 255, enumType: ActiveStatusEnum::class)]
 	private ActiveStatusEnum $status;
 
@@ -180,6 +184,18 @@ class Product
 	public function setBaseSalePrice(?string $baseSalePrice): static
 	{
 		$this->baseSalePrice = $baseSalePrice;
+
+		return $this;
+	}
+
+	public function isAutoPricing(): bool
+	{
+		return $this->autoPricing;
+	}
+
+	public function setAutoPricing(bool $autoPricing): static
+	{
+		$this->autoPricing = $autoPricing;
 
 		return $this;
 	}

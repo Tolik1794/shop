@@ -54,6 +54,11 @@
                         <div class="col-12">
                             {{ form_row(form.description) }}
                         </div>
+                        {% if form.markupPercent is defined %}
+                            <div class="col-12 col-md-6">
+                                {{ form_row(form.markupPercent) }}
+                            </div>
+                        {% endif %}
                     </div>
                 </div>
             </div>

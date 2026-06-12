@@ -72,6 +72,7 @@ class StoreController extends AbstractAdvancedController
 		$store = new Store();
 		$form = $this->createForm(StoreType::class, $store, [
 			'method' => 'POST',
+			'manage_markup' => $this->isGranted('pricing.markup.manage'),
 		]);
 		$form->handleRequest($request);
 
@@ -96,7 +97,10 @@ class StoreController extends AbstractAdvancedController
 	public function edit(Request $request, #[MapEntity(expr: 'repository.find(store_id)')] Store $store): Response
 	{
 		$this->denyAccessUnlessGranted(StoreVoter::EDIT, $store);
-		$form = $this->createForm(StoreType::class, $store, ['method' => 'POST']);
+		$form = $this->createForm(StoreType::class, $store, [
+			'method' => 'POST',
+			'manage_markup' => $this->isGranted('pricing.markup.manage'),
+		]);
 		$form->handleRequest($request);
 
 		if ($form->isSubmitted() && $form->isValid()) {

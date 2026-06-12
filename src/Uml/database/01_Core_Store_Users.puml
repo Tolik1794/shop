@@ -41,6 +41,8 @@ entity Store {
     * status: ActiveStatusEnum
     * costingMethod: CostingMethodEnum
     * allowBackorders: bool
+    defaultMarkupPercent: decimal(7, 4)?
+    * autoPriceRoundingStep: decimal(8, 4)
     * baseCurrency: Currency
     * createdAt: DateTimeImmutable
     * updatedAt: DateTimeImmutable
@@ -154,6 +156,12 @@ note right of Store
   allowBackorders=true means OrderEntry can be created
   even when there is no available stock yet.
   Reservation and shipment still cannot exceed available physical stock.
+
+  defaultMarkupPercent is the store-wide markup for automatic
+  sale price calculation (cost * (1 + markup/100)).
+  Category.markupPercent can override it per category.
+  null disables auto pricing unless a category sets a markup.
+  autoPriceRoundingStep rounds auto-calculated prices (e.g. 0.01, 1.00).
 end note
 
 note right of Currency

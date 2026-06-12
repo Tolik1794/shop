@@ -8,6 +8,7 @@ use App\Repository\CategoryRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
+use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormEvent;
@@ -49,6 +50,17 @@ class CategoryType extends AbstractType
 		        'attr' => ['class' => 'select2'],
 	        ])
         ;
+
+		if ($options['manage_markup']) {
+			$builder->add('markupPercent', NumberType::class, [
+				'required' => false,
+				'scale' => 4,
+				'html5' => true,
+				'attr' => ['min' => 0, 'step' => '0.0001'],
+				'label' => 'admin.category.fields.markup_percent',
+				'help' => 'admin.category.fields.markup_percent_help',
+			]);
+		}
 
 		if ($options['manage_parameters']) {
 			$builder->add('categoryProductParameterNames', CollectionType::class, [
@@ -119,7 +131,9 @@ class CategoryType extends AbstractType
         $resolver->setDefaults([
             'data_class' => Category::class,
 	        'manage_parameters' => false,
+	        'manage_markup' => false,
         ]);
 	    $resolver->setAllowedTypes('manage_parameters', 'bool');
+	    $resolver->setAllowedTypes('manage_markup', 'bool');
     }
 }

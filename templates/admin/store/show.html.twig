@@ -75,6 +75,16 @@
                 <th>{{ 'Allow backorders'|trans }}</th>
                 <td>{{ entity.allowBackorders ? 'Yes' : 'No' }}</td>
             </tr>
+            {% if is_granted('pricing.markup.manage') %}
+                <tr>
+                    <th>{{ 'Default markup percent'|trans }}</th>
+                    <td>{{ entity.defaultMarkupPercent is not null ? entity.defaultMarkupPercent ~ ' %' : '—' }}</td>
+                </tr>
+                <tr>
+                    <th>{{ 'Auto price rounding step'|trans }}</th>
+                    <td>{{ entity.autoPriceRoundingStep }}</td>
+                </tr>
+            {% endif %}
             </tbody>
         </table>
     </div>

@@ -13,6 +13,7 @@ use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
 use Symfony\Component\Form\Extension\Core\Type\FileType;
+use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\File;
@@ -50,7 +51,26 @@ class StoreType extends AbstractType
 			->add('costingMethod', EnumType::class, [
 				'class' => CostingMethodEnum::class,
 			])
-			->add('allowBackorders')
+			->add('allowBackorders');
+
+		if ($options['manage_markup']) {
+			$builder
+				->add('defaultMarkupPercent', NumberType::class, [
+					'required' => false,
+					'scale' => 4,
+					'html5' => true,
+					'attr' => ['min' => 0, 'step' => '0.0001'],
+					'help' => 'admin.store.help.default_markup',
+				])
+				->add('autoPriceRoundingStep', NumberType::class, [
+					'scale' => 4,
+					'html5' => true,
+					'attr' => ['min' => 0, 'step' => '0.0001'],
+					'help' => 'admin.store.help.auto_price_rounding_step',
+				]);
+		}
+
+		$builder
 			->add('baseCurrency', EntityType::class, [
 				'class' => Currency::class,
 				'choice_label' => 'code',
@@ -76,6 +96,8 @@ class StoreType extends AbstractType
 	{
 		$resolver->setDefaults([
 			'data_class' => Store::class,
+			'manage_markup' => false,
 		]);
+		$resolver->setAllowedTypes('manage_markup', 'bool');
 	}
 }

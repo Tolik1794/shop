@@ -90,6 +90,68 @@ class ProductPriceManagerTest extends KernelTestCase
 		self::assertTrue($repository->hasBlockingPriceForNewStart($productPrice));
 	}
 
+	public function testManualRegularSaveDisablesAutoPricing(): void
+	{
+		$currency = $this->persistCurrency('S' . substr(uniqid(), -2), 'Currency');
+		$store = $this->persistStore('product-price-manual-' . uniqid(), $currency);
+		$product = $this->persistProduct($store);
+
+		self::assertTrue($product->isAutoPricing());
+
+		$productPrice = (new ProductPrice())
+			->setProduct($product)
+			->setStore($store)
+			->setCurrency($currency)
+			->setType(ProductPriceTypeEnum::REGULAR)
+			->setPrice('12.5000')
+			->setValidFrom(new DateTimeImmutable('2026-02-01 00:00:00'));
+
+		$this->productPriceManager->saveWithTimeline($productPrice);
+		$this->entityManager->refresh($product);
+
+		self::assertFalse($product->isAutoPricing());
+	}
+
+	public function testAutoRegularSaveKeepsAutoPricingEnabled(): void
+	{
+		$currency = $this->persistCurrency('T' . substr(uniqid(), -2), 'Currency');
+		$store = $this->persistStore('product-price-auto-' . uniqid(), $currency);
+		$product = $this->persistProduct($store);
+
+		$productPrice = (new ProductPrice())
+			->setProduct($product)
+			->setStore($store)
+			->setCurrency($currency)
+			->setType(ProductPriceTypeEnum::REGULAR)
+			->setPrice('12.5000')
+			->setValidFrom(new DateTimeImmutable('2026-02-01 00:00:00'));
+
+		$this->productPriceManager->saveWithTimeline($productPrice, auto: true);
+		$this->entityManager->refresh($product);
+
+		self::assertTrue($product->isAutoPricing());
+	}
+
+	public function testManualNonRegularSaveKeepsAutoPricingEnabled(): void
+	{
+		$currency = $this->persistCurrency('U' . substr(uniqid(), -2), 'Currency');
+		$store = $this->persistStore('product-price-sale-' . uniqid(), $currency);
+		$product = $this->persistProduct($store);
+
+		$productPrice = (new ProductPrice())
+			->setProduct($product)
+			->setStore($store)
+			->setCurrency($currency)
+			->setType(ProductPriceTypeEnum::SALE)
+			->setPrice('9.5000')
+			->setValidFrom(new DateTimeImmutable('2026-02-01 00:00:00'));
+
+		$this->productPriceManager->saveWithTimeline($productPrice);
+		$this->entityManager->refresh($product);
+
+		self::assertTrue($product->isAutoPricing());
+	}
+
 	private function persistCurrency(string $code, string $name): Currency
 	{
 		$currency = $this->entityManager->getRepository(Currency::class)->find($code);

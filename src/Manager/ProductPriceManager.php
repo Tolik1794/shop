@@ -22,9 +22,10 @@ class ProductPriceManager extends AbstractManager
 		return $this->entityManager->getRepository(ProductPrice::class);
 	}
 
-	public function saveWithTimeline(ProductPrice $productPrice): void
+	public function saveWithTimeline(ProductPrice $productPrice, bool $auto = false): void
 	{
 		$this->calculatePriceBase($productPrice);
+		$this->disableAutoPricingOnManualRegularSave($productPrice, $auto);
 
 		if ($productPrice->getId() === null) {
 			$productPrice->setValidTo(null);
@@ -60,6 +61,18 @@ class ProductPriceManager extends AbstractManager
 		$rate = $this->exchangeRateResolver->resolve($currency, $baseCurrency, $store, $productPrice->getValidFrom());
 
 		$productPrice->setPriceBase(number_format((float)$productPrice->getPrice() * (float)$rate, 4, '.', ''));
+	}
+
+	private function disableAutoPricingOnManualRegularSave(ProductPrice $productPrice, bool $auto): void
+	{
+		$product = $productPrice->getProduct();
+
+		if ($auto || $productPrice->getType() !== ProductPriceTypeEnum::REGULAR || !$product || !$product->isAutoPricing()) {
+			return;
+		}
+
+		$product->setAutoPricing(false);
+		$this->entityManager->persist($product);
 	}
 
 	private function syncProductBaseSalePrice(ProductPrice $productPrice): void

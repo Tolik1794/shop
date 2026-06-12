@@ -30,7 +30,7 @@
         <tr
                 id="{{ entity.id }}"
                 data-id-column="id"
-                class="{{ entity.id == first_entity.id ? 'table-active' : '' }}"
+                class="{{ first_entity and entity.id == first_entity.id ? 'table-active' : '' }}"
                 data-action="click->reload-card#reloadCard click->reload-card#tableActivate"
                 data-link="{{ path('app_admin_warehouse_show', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}"
                 data-breadcrumb-label="{{ entity.name }}"

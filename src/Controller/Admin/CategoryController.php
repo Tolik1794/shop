@@ -68,6 +68,7 @@ class CategoryController extends AbstractAdvancedController
 		$form = $this->createForm(CategoryType::class, $category, [
 			'method' => 'POST',
 			'manage_parameters' => $canManageParameters,
+			'manage_markup' => $this->isGranted('pricing.markup.manage'),
 			'attr' => [
 				'data-controller' => 'select-two',
 				'data-select-two-target' => 'form',
@@ -107,6 +108,7 @@ class CategoryController extends AbstractAdvancedController
 		$form = $this->createForm(CategoryType::class, $category, [
 			'method' => 'POST',
 			'manage_parameters' => $canManageParameters,
+			'manage_markup' => $this->isGranted('pricing.markup.manage'),
 			'attr' => [
 				'data-controller' => 'select-two',
 				'data-select-two-target' => 'form',

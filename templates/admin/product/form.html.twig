@@ -68,6 +68,9 @@
                     <div class="row g-3">
                         <div class="col-12 col-md-6">
                             {{ form_row(form.baseSalePrice) }}
+                            {% if form.autoPricing is defined %}
+                                {{ form_row(form.autoPricing) }}
+                            {% endif %}
                         </div>
                         <div class="col-12 col-md-6">
                             <div class="row g-2">
