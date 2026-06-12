@@ -68,6 +68,10 @@ class ProductionManager extends AbstractManager
 
 	public function saveRecipe(ProductionRecipe $recipe, iterable $removedItems = []): void
 	{
+		if ($recipe->getId() !== null && $this->isRecipeLocked($recipe)) {
+			throw new RuntimeException('Production recipe cannot be changed after completed production.');
+		}
+
 		$this->assertRecipeCanBeSaved($recipe);
 		$recipe->setUpdatedAt(new DateTimeImmutable());
 
@@ -84,6 +88,15 @@ class ProductionManager extends AbstractManager
 		}
 
 		$this->save($recipe);
+	}
+
+	public function delete(object $entity): void
+	{
+		if ($entity instanceof ProductionRecipe && $this->isRecipeLocked($entity)) {
+			throw new RuntimeException('Production recipe cannot be deleted after completed production.');
+		}
+
+		parent::delete($entity);
 	}
 
 	public function saveOrder(ProductionOrder $order, iterable $removedMaterials = []): void
@@ -195,6 +208,11 @@ class ProductionManager extends AbstractManager
 	public function getEntityManager(): EntityManagerInterface
 	{
 		return $this->entityManager;
+	}
+
+	public function isRecipeLocked(ProductionRecipe $recipe): bool
+	{
+		return $recipe->getId() !== null && $this->getRecipeRepository()->hasCompletedProduction($recipe);
 	}
 
 	private function releaseReservedMaterials(ProductionOrder $order): void

@@ -116,6 +116,9 @@ class ProductionRecipeController extends AbstractAdvancedController
 	): Response
 	{
 		$this->denyRecipeOutsideStore($recipe, $store);
+		if ($this->productionManager->isRecipeLocked($recipe)) {
+			throw $this->createAccessDeniedException('Production recipe cannot be changed after completed production.');
+		}
 
 		$originalItems = [];
 		foreach ($recipe->getItems() as $item) {
@@ -163,6 +166,7 @@ class ProductionRecipeController extends AbstractAdvancedController
 		return $this->render('admin/production_recipe/show.html.twig', [
 			'entity' => $recipe,
 			'query_params' => $request->query->all(),
+			'recipe_locked' => $this->productionManager->isRecipeLocked($recipe),
 		]);
 	}
 
@@ -171,6 +175,9 @@ class ProductionRecipeController extends AbstractAdvancedController
 		return $this->createForm(ProductionRecipeType::class, $recipe, [
 			'method' => 'POST',
 			'store' => $store,
+			'product_ajax_url' => $this->generateUrl('app_api_admin_production_search_output_products', [
+				'store_id' => $store->getId(),
+			]),
 			'material_ajax_url' => $this->generateUrl('app_api_admin_production_search_material_products', [
 				'store_id' => $store->getId(),
 			]),

@@ -1,0 +1,248 @@
+<?php
+
+namespace App\Tests\Controller;
+
+use App\Entity\Category;
+use App\Entity\Currency;
+use App\Entity\Product;
+use App\Entity\ProductionOrder;
+use App\Entity\ProductionOrderStatus;
+use App\Entity\ProductionRecipe;
+use App\Entity\ProductionRecipeItem;
+use App\Entity\Store;
+use App\Entity\Unit;
+use App\Entity\User\RoleEnum;
+use App\Entity\User\User;
+use App\Enum\ProductKindEnum;
+use App\Manager\ProductionManager;
+use DateTime;
+use DateTimeImmutable;
+use Doctrine\ORM\EntityManagerInterface;
+use RuntimeException;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Response;
+
+class ProductionRecipeControllerTest extends WebTestCase
+{
+	private KernelBrowser $client;
+	private EntityManagerInterface $entityManager;
+
+	protected function setUp(): void
+	{
+		$this->client = static::createClient();
+		$this->entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		$this->client->loginUser($this->createUser('production-recipe-admin-' . uniqid() . '@example.com'));
+	}
+
+	public function testEditFormDisplaysSavedRecipeItemValues(): void
+	{
+		[$store, $recipe, $material] = $this->createRecipe('recipe-edit-' . uniqid());
+
+		$this->client->request('GET', sprintf('/admin/store/%d/production/recipe/%d/edit', $store->getId(), $recipe->getId()));
+
+		self::assertResponseIsSuccessful();
+		self::assertSelectorExists(sprintf('select[name="production_recipe[items][0][material]"] option[value="%d"][selected]', $material->getId()));
+		self::assertSelectorExists('input[name="production_recipe[items][0][quantity]"][value="2.5"]');
+		self::assertSelectorExists('input[name="production_recipe[items][0][wastePercent]"][value="7.50"]');
+	}
+
+	public function testEditAcceptsOutputSelectedThroughAjaxSearch(): void
+	{
+		[$store, $recipe, $material] = $this->createRecipe('recipe-ajax-output-' . uniqid());
+		$newOutput = $this->createProduct($store, 'New AJAX output ' . uniqid(), ProductKindEnum::FINISHED_PRODUCT, true);
+		$this->entityManager->flush();
+		$recipeId = (int) $recipe->getId();
+		$newOutputId = (int) $newOutput->getId();
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/production/recipe/%d/edit', $store->getId(), $recipe->getId()));
+		$token = $crawler->filter('input[name="production_recipe[_token]"]')->attr('value');
+
+		$this->client->request('POST', sprintf('/admin/store/%d/production/recipe/%d/edit', $store->getId(), $recipe->getId()), [
+			'production_recipe' => [
+				'name' => $recipe->getName(),
+				'product' => $newOutputId,
+				'isDefault' => '0',
+				'status' => 'active',
+				'items' => [[
+					'material' => $material->getId(),
+					'quantity' => '2.5',
+					'wastePercent' => '7.5',
+				]],
+				'_token' => $token,
+			],
+		]);
+
+		self::assertResponseRedirects();
+		$this->entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		$savedRecipe = $this->entityManager->getRepository(ProductionRecipe::class)->find($recipeId);
+		self::assertInstanceOf(ProductionRecipe::class, $savedRecipe);
+		self::assertSame($newOutputId, $savedRecipe->getProduct()?->getId());
+	}
+
+	public function testCompletedProductionLocksRecipeEditing(): void
+	{
+		[$store, $recipe] = $this->createRecipe('recipe-locked-' . uniqid());
+		$order = (new ProductionOrder())
+			->setStore($store)
+			->setProduct($recipe->getProduct())
+			->setRecipe($recipe)
+			->setStatus(ProductionOrderStatus::COMPLETED)
+			->setPlannedQuantity('1.0000')
+			->setCompletedQuantity('1.0000')
+			->setCompletedAt(new DateTimeImmutable());
+		$this->entityManager->persist($order);
+		$this->entityManager->flush();
+
+		$this->client->request('GET', sprintf('/admin/store/%d/production/recipe/%d/edit', $store->getId(), $recipe->getId()));
+		self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+
+		$this->client->request('GET', sprintf('/admin/store/%d/production/recipe/%d/show', $store->getId(), $recipe->getId()));
+		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('.alert-info', 'Production recipe cannot be changed after completed production.');
+		self::assertSelectorNotExists(sprintf('a[href*="/production/recipe/%d/edit"]', $recipe->getId()));
+
+		$this->expectException(RuntimeException::class);
+		$this->expectExceptionMessage('Production recipe cannot be changed after completed production.');
+		static::getContainer()->get(ProductionManager::class)->saveRecipe($recipe);
+	}
+
+	public function testCompletedProductionLocksRecipeDeletion(): void
+	{
+		[$store, $recipe] = $this->createRecipe('recipe-delete-locked-' . uniqid());
+		$order = (new ProductionOrder())
+			->setStore($store)
+			->setProduct($recipe->getProduct())
+			->setRecipe($recipe)
+			->setStatus(ProductionOrderStatus::COMPLETED)
+			->setPlannedQuantity('1.0000')
+			->setCompletedQuantity('1.0000')
+			->setCompletedAt(new DateTimeImmutable());
+		$this->entityManager->persist($order);
+		$this->entityManager->flush();
+
+		$this->expectException(RuntimeException::class);
+		$this->expectExceptionMessage('Production recipe cannot be deleted after completed production.');
+		static::getContainer()->get(ProductionManager::class)->delete($recipe);
+	}
+
+	public function testCanceledProductionDoesNotLockRecipeEditing(): void
+	{
+		[$store, $recipe] = $this->createRecipe('recipe-canceled-' . uniqid());
+		$order = (new ProductionOrder())
+			->setStore($store)
+			->setProduct($recipe->getProduct())
+			->setRecipe($recipe)
+			->setStatus(ProductionOrderStatus::CANCELED)
+			->setPlannedQuantity('1.0000')
+			->setCanceledAt(new DateTimeImmutable());
+		$this->entityManager->persist($order);
+		$this->entityManager->flush();
+
+		$this->client->request('GET', sprintf('/admin/store/%d/production/recipe/%d/edit', $store->getId(), $recipe->getId()));
+
+		self::assertResponseIsSuccessful();
+	}
+
+	public function testProductionSearchEndpointsApplyContextFilters(): void
+	{
+		[$store, $recipe, $material] = $this->createRecipe('recipe-search-' . uniqid());
+		$output = $recipe->getProduct();
+		self::assertInstanceOf(Product::class, $output);
+
+		$this->client->request('GET', sprintf(
+			'/api/admin/store/%d/production/output-search?q=recipe%%20search',
+			$store->getId(),
+		));
+		self::assertResponseIsSuccessful();
+		$outputData = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame($output->getId(), $outputData['results'][0]['id'] ?? null);
+		self::assertSame(['more' => false], $outputData['pagination']);
+
+		$this->client->request('GET', sprintf(
+			'/api/admin/store/%d/production/material-search?q=recipe%%20search',
+			$store->getId(),
+		));
+		self::assertResponseIsSuccessful();
+		$materialData = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame($material->getId(), $materialData['results'][0]['id'] ?? null);
+		self::assertSame(['more' => false], $materialData['pagination']);
+	}
+
+	/**
+	 * @return array{Store, ProductionRecipe, Product}
+	 */
+	private function createRecipe(string $slug): array
+	{
+		$store = $this->createStore($slug);
+		$output = $this->createProduct($store, 'Output ' . $slug, ProductKindEnum::FINISHED_PRODUCT, true);
+		$material = $this->createProduct($store, 'Material ' . $slug, ProductKindEnum::MATERIAL);
+		$recipe = (new ProductionRecipe())
+			->setStore($store)
+			->setProduct($output)
+			->setName('Recipe ' . $slug)
+			->addItem((new ProductionRecipeItem())
+				->setMaterial($material)
+				->setQuantity('2.5000')
+				->setWastePercent('7.50'));
+		$this->entityManager->persist($recipe);
+		$this->entityManager->flush();
+
+		return [$store, $recipe, $material];
+	}
+
+	private function createProduct(Store $store, string $name, ProductKindEnum $kind, bool $manufacturable = false): Product
+	{
+		$category = (new Category())->setName('Category ' . uniqid())->setLevel(1)->setStore($store);
+		$unit = (new Unit())->setName('Piece ' . uniqid())->setCode('pc' . substr(uniqid(), -4))->setPrecision(1)->setStore($store);
+		$product = (new Product())
+			->setStore($store)
+			->setCategory($category)
+			->setUnit($unit)
+			->setProductKind($kind)
+			->setName($name)
+			->setCode('product-' . uniqid())
+			->setCanBeSold(true)
+			->setCanBePurchased(true)
+			->setCanBeManufactured($manufacturable);
+		$this->entityManager->persist($category);
+		$this->entityManager->persist($unit);
+		$this->entityManager->persist($product);
+
+		return $product;
+	}
+
+	private function createStore(string $slug): Store
+	{
+		$currency = $this->entityManager->getRepository(Currency::class)->find('UAH');
+		if (!$currency instanceof Currency) {
+			$currency = (new Currency())->setCode('UAH')->setName('Ukrainian hryvnia')->setSymbol('UAH')->setDecimalPlaces(2);
+			$this->entityManager->persist($currency);
+		}
+
+		$store = (new Store())
+			->setName($slug)
+			->setSlug($slug)
+			->setPhone('+380000000000')
+			->setEmail($slug . '@example.com')
+			->setBaseCurrency($currency);
+		$this->entityManager->persist($store);
+
+		return $store;
+	}
+
+	private function createUser(string $email): User
+	{
+		$user = (new User())
+			->setEmail($email)
+			->setNickname(str_replace(['@', '.'], '-', $email))
+			->setFirstName('Admin')
+			->setLastName('User')
+			->setDateOfBirth(new DateTime('1990-01-01'))
+			->setPassword('password')
+			->setRoles([RoleEnum::ROLE_SUPER_ADMIN->name]);
+		$this->entityManager->persist($user);
+		$this->entityManager->flush();
+
+		return $user;
+	}
+}

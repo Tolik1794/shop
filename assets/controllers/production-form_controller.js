@@ -56,7 +56,11 @@ export default class extends Controller {
                 dataType: 'json',
                 delay: 250,
                 data: function (params) {
-                    return {q: params.term}
+                    return {
+                        q: params.term,
+                        page: params.page || 1,
+                        limit: 20,
+                    }
                 },
                 processResults: function (data) {
                     return data

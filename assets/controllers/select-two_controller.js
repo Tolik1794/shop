@@ -29,7 +29,9 @@ export default class extends Controller {
                         delay: 250,
                         data: function (params) {
                             return {
-                                q: params.term
+                                q: params.term,
+                                page: params.page || 1,
+                                limit: 20,
                             }
                         },
                         processResults: function (data) {

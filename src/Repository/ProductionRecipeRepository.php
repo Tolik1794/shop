@@ -3,6 +3,8 @@
 namespace App\Repository;
 
 use App\Entity\Product;
+use App\Entity\ProductionOrder;
+use App\Entity\ProductionOrderStatus;
 use App\Entity\ProductionRecipe;
 use App\Entity\Store;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -44,6 +46,20 @@ class ProductionRecipeRepository extends ServiceEntityRepository
 			'store' => $product->getStore(),
 			'isDefault' => true,
 		]);
+	}
+
+	public function hasCompletedProduction(ProductionRecipe $recipe): bool
+	{
+		return (bool) $this->getEntityManager()->createQueryBuilder()
+			->select('COUNT(productionOrder.id)')
+			->from(ProductionOrder::class, 'productionOrder')
+			->andWhere('productionOrder.recipe = :recipe')
+			->andWhere('productionOrder.status = :status')
+			->andWhere('productionOrder.completedQuantity > 0')
+			->setParameter('recipe', $recipe)
+			->setParameter('status', ProductionOrderStatus::COMPLETED)
+			->getQuery()
+			->getSingleScalarResult() > 0;
 	}
 
 	public function getIndexPage(ProductionRecipe $productionRecipe, int $limit = 20): int

@@ -7,6 +7,7 @@ use App\Dto\Api\Admin\Order\ProductSearchResponseDto;
 use App\Entity\Currency;
 use App\Entity\Product;
 use App\Entity\Store;
+use App\Enum\ProductSearchContext;
 use App\Repository\CurrencyRepository;
 use App\Repository\CustomerRepository;
 use App\Repository\ProductRelationRepository;
@@ -15,6 +16,7 @@ use App\Service\OrderCalculator;
 use App\Service\Discount\ProductDiscountResolver;
 use App\Service\Order\OrderBatchPricingService;
 use App\Service\Pricing\CatalogPriceResolver;
+use App\Service\Product\ProductSearchService;
 use RuntimeException;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -35,6 +37,7 @@ class OrderController extends AbstractController
 		private readonly CatalogPriceResolver $catalogPriceResolver,
 		private readonly OrderBatchPricingService $orderBatchPricingService,
 		private readonly ProductDiscountResolver $productDiscountResolver,
+		private readonly ProductSearchService $productSearchService,
 	)
 	{
 	}
@@ -157,13 +160,13 @@ class OrderController extends AbstractController
 	 */
 	private function findProductsForOrderEntrySearch(Store $store, Currency $currency, string $search, array $excludedOptionKeys, int $page, int $limit): array
 	{
-		$allMatches = $this->productRepository->findForOrderEntrySearch($store, $search);
-
-		$searchLower = mb_strtolower(trim($search));
-		usort($allMatches, static function (Product $a, Product $b) use ($searchLower): int {
-			return self::productSearchScore($a, $searchLower) <=> self::productSearchScore($b, $searchLower)
-				?: strnatcasecmp($a->getName() ?? '', $b->getName() ?? '');
-		});
+		$allMatches = $this->productSearchService->search(
+			$store,
+			$search,
+			ProductSearchContext::ORDER,
+			1,
+			500,
+		)['products'];
 
 		$neededCount = ($page * $limit) + 1;
 		$products = [];
@@ -201,19 +204,6 @@ class OrderController extends AbstractController
 			'products' => array_slice($products, $pageOffset, $limit),
 			'hasMore' => count($products) > $pageOffset + $limit,
 		];
-	}
-
-	private static function productSearchScore(Product $product, string $searchLower): int
-	{
-		$code = mb_strtolower($product->getCode() ?? '');
-		$name = mb_strtolower($product->getName() ?? '');
-
-		if ($code === $searchLower) return 0;
-		if (str_starts_with($code, $searchLower)) return 1;
-		if ($name === $searchLower) return 2;
-		if (str_starts_with($name, $searchLower)) return 3;
-
-		return 5;
 	}
 
 	private function resolveSearchCurrency(Request $request, Store $store): Currency

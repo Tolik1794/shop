@@ -32,12 +32,6 @@ class ProductionRecipeItemType extends AbstractType
 
 	public function buildForm(FormBuilderInterface $builder, array $options): void
 	{
-		/** @var ProductionRecipeItem|null $item */
-		$item = $builder->getData();
-
-		$this->addMaterialField($builder, $options, $item?->getMaterial());
-		$this->addQuantityField($builder, $item?->getMaterial(), $item);
-
 		$builder
 			->add('wastePercent', NumberType::class, [
 				'required' => false,
@@ -54,6 +48,14 @@ class ProductionRecipeItemType extends AbstractType
 					]),
 				],
 			]);
+
+		$builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event) use ($options): void {
+			/** @var ProductionRecipeItem|null $item */
+			$item = $event->getData();
+
+			$this->addMaterialField($event->getForm(), $options, $item?->getMaterial());
+			$this->addQuantityField($event->getForm(), $item?->getMaterial(), $item);
+		});
 
 		$builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use ($options): void {
 			$data = $event->getData();

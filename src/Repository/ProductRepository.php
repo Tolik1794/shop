@@ -7,6 +7,7 @@ use App\Entity\ProductParameter;
 use App\Entity\Store;
 use App\Enum\ActiveStatusEnum;
 use App\Enum\ProductKindEnum;
+use App\Enum\ProductSearchContext;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -73,7 +74,12 @@ class ProductRepository extends ServiceEntityRepository
 	 *
 	 * @return Product[]
 	 */
-	public function findForOrderEntrySearch(Store $store, string $rawSearch, int $limit = 500): array
+	public function findForProductSearch(
+		Store $store,
+		string $rawSearch,
+		ProductSearchContext $context = ProductSearchContext::ORDER,
+		int $limit = 500,
+	): array
 	{
 		$rawSearch = trim($rawSearch);
 		$tokens    = self::tokenize($rawSearch);
@@ -92,6 +98,18 @@ class ProductRepository extends ServiceEntityRepository
 			->setParameter('activeStatus', ActiveStatusEnum::ACTIVE)
 			->orderBy('product.name', 'ASC')
 			->setMaxResults($limit);
+
+		if ($context === ProductSearchContext::PRODUCTION_OUTPUT) {
+			$qb
+				->andWhere('product.canBeManufactured = :canBeManufactured')
+				->andWhere('product.productKind != :serviceKind')
+				->setParameter('canBeManufactured', true)
+				->setParameter('serviceKind', ProductKindEnum::SERVICE);
+		} elseif ($context === ProductSearchContext::PRODUCTION_MATERIAL) {
+			$qb
+				->andWhere('product.productKind = :materialKind')
+				->setParameter('materialKind', ProductKindEnum::MATERIAL);
+		}
 
 		foreach ($tokens as $i => $token) {
 			$likePattern = '%' . str_replace(['%', '_'], ['\%', '\_'], $token) . '%';
@@ -115,6 +133,14 @@ class ProductRepository extends ServiceEntityRepository
 		}
 
 		return $qb->getQuery()->getResult();
+	}
+
+	/**
+	 * @return Product[]
+	 */
+	public function findForOrderEntrySearch(Store $store, string $rawSearch, int $limit = 500): array
+	{
+		return $this->findForProductSearch($store, $rawSearch, ProductSearchContext::ORDER, $limit);
 	}
 
 	private static function tokenize(string $raw): array
