@@ -1,0 +1,37 @@
+{#
+    Reusable form collection card. Business-specific row and summary markup are passed in.
+
+    Required params: title, add_label, add_action, controller_name, entries, prototype.
+    Optional params: collection_errors, empty_text, summary, list_class.
+#}
+<div class="card">
+	<div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+		<h5 class="card-title mb-0">{{ title }}</h5>
+		<button type="button" class="btn btn-light btn-sm" data-action="{{ add_action }}">
+			<i class="fa-solid fa-plus me-1"></i>{{ add_label }}
+		</button>
+	</div>
+	<div class="card-body">
+		{% if collection_errors|default('')|trim %}
+			<div class="form-error">
+				{{ collection_errors|raw }}
+			</div>
+		{% endif %}
+
+		<div class="collection-form-entry-list {{ list_class|default('') }}" data-{{ controller_name }}-target="entries">
+			{{ entries|raw }}
+		</div>
+
+		<div class="text-muted {{ has_entries ? 'd-none' : '' }}" data-{{ controller_name }}-target="emptyState">
+			{{ empty_text }}
+		</div>
+
+		{% if summary|default('')|trim %}
+			{{ summary|raw }}
+		{% endif %}
+
+		<template data-{{ controller_name }}-target="prototype">
+			{{ prototype|raw }}
+		</template>
+	</div>
+</div>

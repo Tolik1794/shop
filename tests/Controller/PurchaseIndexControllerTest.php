@@ -64,6 +64,7 @@ class PurchaseIndexControllerTest extends WebTestCase
 		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Purchases');
 		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'New');
 		self::assertSelectorNotExists('main.content h1');
+		self::assertSelectorExists('main.purchase-form.collection-form');
 		self::assertSelectorExists('#purchase-form > .form-actions');
 		self::assertSelectorTextContains('.form-actions', 'Save');
 		self::assertSelectorTextContains('.form-actions', 'Save and continue');
@@ -88,9 +89,12 @@ class PurchaseIndexControllerTest extends WebTestCase
 		self::assertSelectorNotExists('main.content h1');
 		self::assertSelectorExists('#purchase-form > .form-actions');
 		self::assertSelectorExists('.purchase-entry');
+		self::assertSelectorExists('.purchase-entry.collection-form-entry');
 		self::assertSelectorExists('.purchase-entry-list');
+		self::assertSelectorExists('.purchase-entry-list.collection-form-entry-list');
 		self::assertSelectorExists('.purchase-entry__fields');
 		self::assertSelectorExists('.purchase-entry > .purchase-entry__remove[data-action="purchase-form#removeEntry"]');
+		self::assertSelectorExists('.purchase-entry > .collection-form-entry__remove.purchase-entry__remove');
 		self::assertSelectorExists('.purchase-entry__top-row > .purchase-entry__field--product');
 		self::assertSelectorExists('.purchase-entry__top-row > .purchase-entry__field--warehouse');
 		self::assertSelectorExists('.purchase-entry__numbers-row > .purchase-entry__field--quantity');

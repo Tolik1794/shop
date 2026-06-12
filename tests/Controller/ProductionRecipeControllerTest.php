@@ -42,9 +42,45 @@ class ProductionRecipeControllerTest extends WebTestCase
 		$this->client->request('GET', sprintf('/admin/store/%d/production/recipe/%d/edit', $store->getId(), $recipe->getId()));
 
 		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('.navbar-page-header__title', 'Edit production recipe');
+		self::assertSelectorTextContains('.navbar-page-header__subtitle', $recipe->getProduct()?->getName());
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Production recipes');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', $recipe->getName());
+		self::assertSelectorNotExists('main.content h1');
+		self::assertSelectorExists('main.production-recipe-form.collection-form');
+		self::assertSelectorExists('#production-recipe-form > .form-actions');
+		self::assertSelectorTextContains('.form-actions', 'Save');
+		self::assertSelectorTextContains('.form-actions', 'Save and continue');
+		self::assertSelectorTextContains('.form-actions', 'Cancel');
+		self::assertSelectorExists('.production-recipe-item.collection-form-entry');
+		self::assertSelectorExists('.production-recipe-item > .collection-form-entry__remove[data-action="production-form#removeEntry"]');
+		self::assertSelectorExists('.collection-form-entry__top-row .collection-form-entry__field--primary');
+		self::assertSelectorExists('.collection-form-entry__numbers-row .collection-form-entry__field--quantity');
+		self::assertSelectorCount(1, '.collection-form-entry-list .collection-form-entry__numbers-row .collection-form-entry__field--number');
+		self::assertSelectorExists('.collection-form-summary [data-production-form-target~="summaryEntryCount"]');
+		self::assertSelectorTextContains('.collection-form-summary', 'Material count');
 		self::assertSelectorExists(sprintf('select[name="production_recipe[items][0][material]"] option[value="%d"][selected]', $material->getId()));
 		self::assertSelectorExists('input[name="production_recipe[items][0][quantity]"][value="2.5"]');
 		self::assertSelectorExists('input[name="production_recipe[items][0][wastePercent]"][value="7.50"]');
+	}
+
+	public function testNewFormUsesSharedCollectionPattern(): void
+	{
+		$store = $this->createStore('recipe-new-layout-' . uniqid());
+		$this->entityManager->flush();
+
+		$this->client->request('GET', sprintf('/admin/store/%d/production/recipe/new', $store->getId()));
+
+		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('.navbar-page-header__title', 'New production recipe');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'New');
+		self::assertSelectorNotExists('main.content h1');
+		self::assertSelectorExists('#production-recipe-form > .form-actions');
+		self::assertSelectorTextContains('button[data-action="production-form#addEntry"]', 'Add material');
+		self::assertSelectorExists('.collection-form-entry-list[data-production-form-target~="entries"]');
+		self::assertSelectorExists('.collection-form-summary__empty[data-production-form-target~="summaryEmpty"]');
+		self::assertSelectorExists('.collection-form-summary__content[data-production-form-target~="summaryContent"]');
+		self::assertSelectorExists('template[data-production-form-target~="prototype"] .collection-form-entry');
 	}
 
 	public function testEditAcceptsOutputSelectedThroughAjaxSearch(): void

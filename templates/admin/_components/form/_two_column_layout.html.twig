@@ -1,0 +1,14 @@
+{#
+    Reusable two-column admin form layout.
+
+    Required params: primary, secondary.
+    Optional params: primary_class, secondary_class.
+#}
+<div class="row g-3">
+	<div class="{{ primary_class|default('col-12 col-xl-4') }}">
+		{{ primary|raw }}
+	</div>
+	<div class="{{ secondary_class|default('col-12 col-xl-8') }}">
+		{{ secondary|raw }}
+	</div>
+</div>

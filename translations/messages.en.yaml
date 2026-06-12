@@ -764,6 +764,20 @@ admin:
   production:
     order: 'Production order'
     recipe: 'Production recipe'
+    recipe_form:
+      title:
+        new: 'New production recipe'
+        edit: 'Edit production recipe'
+      sections:
+        general: 'General'
+        materials: 'Materials'
+      actions:
+        add_material: 'Add material'
+      empty:
+        materials: 'No materials added.'
+      summary:
+        empty: 'Add materials to build the recipe.'
+        material_count: 'Material count'
   payment:
     title: 'Payment'
 auth:

@@ -1,78 +1,99 @@
 {% extends 'admin/_store_components/layout.html.twig' %}
 
-{% block title %}Production recipe{% endblock %}
+{% block title %}{{ 'admin.production.recipe'|trans }}{% endblock %}
 
 {% block navbar_breadcrumb %}
-	{{ include('admin/_components/_breadcrumb.html.twig', {
-		breadcrumb_class: 'mb-0',
-		items: [
-			{
-				label: 'Production recipes',
-				url: entity.id
-					? path('app_admin_production_recipe_index', {store_id: app.request.attributes.get('store_id'), id: entity.id, page: recipe_index_page})
-					: path('app_admin_production_recipe_index', {store_id: app.request.attributes.get('store_id')})
-			},
-			{label: entity.id ? entity.name : 'New'}
-		]
+	{% set page_breadcrumb %}
+		{{ include('admin/_components/_resource_breadcrumb.html.twig', {
+			section_label: 'admin.menu.production_recipes'|trans,
+			section_url: entity.id
+				? path('app_admin_production_recipe_index', {store_id: app.request.attributes.get('store_id'), id: entity.id, page: recipe_index_page})
+				: path('app_admin_production_recipe_index', {store_id: app.request.attributes.get('store_id')}),
+			current_label: entity.id ? entity.name : 'admin.common.new'|trans
+		}) }}
+	{% endset %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: entity.id ? 'admin.production.recipe_form.title.edit'|trans : 'admin.production.recipe_form.title.new'|trans,
+		subtitle: entity.product ? entity.product.name : '',
+		breadcrumb: page_breadcrumb
 	}) }}
 {% endblock %}
 
 {% block main_content %}
-	<main class="content" {{ stimulus_controller('production-form select-two') }}>
+	<main class="content collection-form production-recipe-form" {{ stimulus_controller('production-form select-two') }}>
 		<div class="container-fluid p-0">
-			<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-				<div>
-					<h1 class="h3 mb-1">{{ entity.id ? 'Production recipe' : 'New production recipe' }}</h1>
-					<div class="text-muted">{{ entity.product ? entity.product.name : '' }}</div>
+			{% if form.vars.errors|length > 0 %}
+				<div class="form-error mb-3">
+					{{ form_errors(form) }}
 				</div>
-				<div class="d-flex flex-wrap gap-2">
-					<button form="production-recipe-form" type="submit" class="btn btn-primary">{{ 'Save'|trans }}</button>
-					<button form="production-recipe-form" name="save" value="stay" type="submit" class="btn btn-outline-primary">{{ 'Save and continue'|trans }}</button>
-					<a href="{{ path('app_admin_production_recipe_index', app.request.query.all|merge({store_id: app.request.attributes.get('store_id'), id: entity.id, page: recipe_index_page})) }}" class="btn btn-light">{{ 'Cancel'|trans }}</a>
-				</div>
-			</div>
+			{% endif %}
 
 			{{ form_start(form, {attr: {id: 'production-recipe-form', 'data-select-two-target': 'form'}}) }}
-				{{ form_errors(form) }}
-				<div class="row g-3">
-					<div class="col-12 col-xl-4">
-						<div class="card">
-							<div class="card-header">
-								<h5 class="card-title mb-0">{{ 'General'|trans }}</h5>
-							</div>
-							<div class="card-body">
-								{{ form_row(form.name) }}
-								{{ form_row(form.product) }}
-								{{ form_row(form.isDefault) }}
-								{{ form_row(form.status) }}
+				{% set general_card %}
+					<div class="card">
+						<div class="card-header">
+							<h5 class="card-title mb-0">{{ 'admin.production.recipe_form.sections.general'|trans }}</h5>
+						</div>
+						<div class="card-body">
+							{{ form_row(form.name) }}
+							{{ form_row(form.product) }}
+							{{ form_row(form.isDefault) }}
+							{{ form_row(form.status) }}
+						</div>
+					</div>
+				{% endset %}
+
+				{% set recipe_items %}
+					{% for item in form.items %}
+						{{ include('admin/production_recipe/_item_row.html.twig', {item: item}) }}
+					{% endfor %}
+				{% endset %}
+
+				{% set recipe_summary %}
+					<div class="collection-form-summary">
+						<div class="collection-form-summary__empty {{ form.items|length > 0 ? 'd-none' : '' }}" data-production-form-target="summaryEmpty">
+							<i class="fa-solid fa-chart-simple"></i>
+							<span>{{ 'admin.production.recipe_form.summary.empty'|trans }}</span>
+						</div>
+						<div class="collection-form-summary__content {{ form.items|length > 0 ? '' : 'd-none' }}" data-production-form-target="summaryContent">
+							<div class="collection-form-summary__metric">
+								<span>{{ 'admin.production.recipe_form.summary.material_count'|trans }}</span>
+								<strong data-production-form-target="summaryEntryCount">{{ form.items|length }}</strong>
 							</div>
 						</div>
 					</div>
-					<div class="col-12 col-xl-8">
-						<div class="card">
-							<div class="card-header d-flex justify-content-between align-items-center">
-								<h5 class="card-title mb-0">{{ 'Materials'|trans }}</h5>
-								<button type="button" class="btn btn-light btn-sm" data-action="production-form#addEntry">
-									<i class="fa-solid fa-plus me-1"></i>{{ 'Add material'|trans }}
-								</button>
-							</div>
-							<div class="card-body">
-								<div data-production-form-target="entries">
-									{% for item in form.items %}
-										{{ include('admin/production_recipe/_item_row.html.twig', {item: item}) }}
-									{% endfor %}
-								</div>
-								<div class="text-muted {{ form.items|length > 0 ? 'd-none' : '' }}" data-production-form-target="emptyState">
-									{{ 'No materials added.'|trans }}
-								</div>
-								<template data-production-form-target="prototype">
-									{{ include('admin/production_recipe/_item_row.html.twig', {item: form.items.vars.prototype}) }}
-								</template>
-							</div>
-						</div>
-					</div>
-				</div>
+				{% endset %}
+
+				{% set recipe_prototype %}
+					{{ include('admin/production_recipe/_item_row.html.twig', {item: form.items.vars.prototype}) }}
+				{% endset %}
+
+				{% set items_card %}
+					{{ include('admin/_components/form/_collection_card.html.twig', {
+						title: 'admin.production.recipe_form.sections.materials'|trans,
+						add_label: 'admin.production.recipe_form.actions.add_material'|trans,
+						add_action: 'production-form#addEntry',
+						controller_name: 'production-form',
+						collection_errors: form.items.vars.errors|length > 0 ? form_errors(form.items) : '',
+						entries: recipe_items,
+						has_entries: form.items|length > 0,
+						empty_text: 'admin.production.recipe_form.empty.materials'|trans,
+						summary: recipe_summary,
+						prototype: recipe_prototype
+					}) }}
+				{% endset %}
+
+				{{ include('admin/_components/form/_two_column_layout.html.twig', {
+					primary: general_card,
+					secondary: items_card
+				}) }}
+
 				{{ form_widget(form._token) }}
+
+				{{ include('admin/_components/_form_actions.html.twig', {
+					cancel_url: path('app_admin_production_recipe_index', app.request.query.all|merge({store_id: app.request.attributes.get('store_id'), id: entity.id, page: recipe_index_page})),
+					context: entity.name
+				}) }}
 			{{ form_end(form, {'render_rest': false}) }}
 		</div>
 	</main>
