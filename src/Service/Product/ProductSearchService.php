@@ -48,6 +48,7 @@ class ProductSearchService
 	{
 		return match ($context) {
 			ProductSearchContext::ORDER => true,
+			ProductSearchContext::PURCHASE => $product->isCanBePurchased(),
 			ProductSearchContext::PRODUCTION_OUTPUT => $product->isCanBeManufactured()
 				&& $product->getProductKind() !== ProductKindEnum::SERVICE,
 			ProductSearchContext::PRODUCTION_MATERIAL => $product->getProductKind() === ProductKindEnum::MATERIAL,

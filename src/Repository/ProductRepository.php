@@ -99,7 +99,11 @@ class ProductRepository extends ServiceEntityRepository
 			->orderBy('product.name', 'ASC')
 			->setMaxResults($limit);
 
-		if ($context === ProductSearchContext::PRODUCTION_OUTPUT) {
+		if ($context === ProductSearchContext::PURCHASE) {
+			$qb
+				->andWhere('product.canBePurchased = :canBePurchased')
+				->setParameter('canBePurchased', true);
+		} elseif ($context === ProductSearchContext::PRODUCTION_OUTPUT) {
 			$qb
 				->andWhere('product.canBeManufactured = :canBeManufactured')
 				->andWhere('product.productKind != :serviceKind')
@@ -159,23 +163,6 @@ class ProductRepository extends ServiceEntityRepository
 	{
 		return $this->findAvailableByStoreQB($store)
 			->andWhere('product.name like :search OR product.code like :search')
-			->setParameter('search', '%' . $search . '%')
-			->orderBy('product.name', 'ASC')
-			->setMaxResults($limit)
-			->setFirstResult($offset)
-			->getQuery()
-			->getResult();
-	}
-
-	/**
-	 * @return Product[]
-	 */
-	public function findPurchasableChoicesByStoreAndSearch(Store $store, string $search, int $limit = 20, int $offset = 0): array
-	{
-		return $this->findAvailableByStoreQB($store)
-			->andWhere('product.canBePurchased = :canBePurchased')
-			->andWhere('product.name like :search OR product.code like :search')
-			->setParameter('canBePurchased', true)
 			->setParameter('search', '%' . $search . '%')
 			->orderBy('product.name', 'ASC')
 			->setMaxResults($limit)

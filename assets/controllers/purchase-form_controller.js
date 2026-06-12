@@ -45,6 +45,10 @@ export default class extends Controller {
         row.querySelectorAll('select.select2').forEach((select) => this.initializeSelect2(select))
     }
 
+    initializeSelect2(select) {
+        initializeCollectionSelect2(select, true)
+    }
+
     recalculate() {
         let entryCount = 0
         let totalQuantity = 0

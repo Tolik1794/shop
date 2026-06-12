@@ -120,6 +120,60 @@ class PurchaseIndexControllerTest extends WebTestCase
 		self::assertSelectorTextNotContains('.col-12.col-xl-8', 'Total base');
 	}
 
+	public function testPurchaseProductSearchUsesSharedRankingFiltersAndPagination(): void
+	{
+		$this->client->loginUser($this->createUser('purchase-product-search-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('purchase-product-search-store-' . uniqid());
+		$otherStore = $this->createStore('purchase-product-search-other-store-' . uniqid());
+		[, $firstProduct] = $this->createWarehouseAndProduct($store, 'purchase-product-search-first');
+		[, $secondProduct] = $this->createWarehouseAndProduct($store, 'purchase-product-search-second');
+		[, $notPurchasable] = $this->createWarehouseAndProduct($store, 'purchase-product-search-disabled');
+		[, $otherStoreProduct] = $this->createWarehouseAndProduct($otherStore, 'purchase-product-search-other');
+
+		$purchaseCategory = $firstProduct->getCategory();
+		self::assertInstanceOf(Category::class, $purchaseCategory);
+		$purchaseCategory->setName('Purchase category match');
+		$secondProduct->setCategory($purchaseCategory);
+		$notPurchasable->setCategory($purchaseCategory);
+		$otherStoreProduct->getCategory()?->setName('Purchase category match');
+		$firstProduct->setName('Shared Alpha product');
+		$secondProduct->setName('Shared Beta product');
+		$notPurchasable->setName('Shared Disabled product');
+		$otherStoreProduct->setName('Shared Other product');
+		$firstProduct->setCode('shared-purchase-a');
+		$secondProduct->setCode('shared-purchase-b');
+		$notPurchasable->setCode('shared-purchase-disabled')->setCanBePurchased(false);
+		$otherStoreProduct->setCode('shared-purchase-other');
+		$this->entityManager->flush();
+
+		$this->client->request('GET', sprintf(
+			'/api/admin/store/%d/purchase/product-search?q=shared%%20category&page=1&limit=1',
+			$store->getId(),
+		));
+
+		self::assertResponseIsSuccessful();
+		$firstPage = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertCount(1, $firstPage['results']);
+		self::assertSame($firstProduct->getId(), $firstPage['results'][0]['id']);
+		self::assertSame(['more' => true], $firstPage['pagination']);
+
+		$this->client->request('GET', sprintf(
+			'/api/admin/store/%d/purchase/product-search?q=shared%%20category&page=2&limit=1',
+			$store->getId(),
+		));
+
+		self::assertResponseIsSuccessful();
+		$secondPage = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame([$secondProduct->getId()], array_column($secondPage['results'], 'id'));
+		self::assertSame(['more' => false], $secondPage['pagination']);
+
+		$this->client->request('GET', sprintf('/api/admin/store/%d/purchase/product-search?q=sh', $store->getId()));
+
+		self::assertResponseIsSuccessful();
+		$shortQuery = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame(['results' => [], 'pagination' => ['more' => false]], $shortQuery);
+	}
+
 	public function testPurchaseFormShowsEntryValidationErrorsInline(): void
 	{
 		$this->client->loginUser($this->createUser('purchase-form-validation-admin-' . uniqid() . '@example.com'));

@@ -48,6 +48,22 @@ class ProductSearchServiceTest extends TestCase
 		self::assertTrue($result['hasMore']);
 	}
 
+	public function testPurchaseContextOnlyReturnsPurchasableProducts(): void
+	{
+		$store = new Store();
+		$purchasable = $this->product('Purchasable product', 'purchase-a', ProductKindEnum::FINISHED_PRODUCT)
+			->setCanBePurchased(true);
+		$notPurchasable = $this->product('Unavailable product', 'purchase-b', ProductKindEnum::FINISHED_PRODUCT)
+			->setCanBePurchased(false);
+		$repository = $this->createMock(ProductRepository::class);
+		$repository->method('findForProductSearch')->willReturn([$notPurchasable, $purchasable]);
+		$search = new ProductSearchService($repository);
+
+		$result = $search->search($store, 'purchase', ProductSearchContext::PURCHASE);
+
+		self::assertSame([$purchasable], $result['products']);
+	}
+
 	private function product(string $name, string $code, ProductKindEnum $kind, bool $manufacturable = false): Product
 	{
 		return (new Product())
