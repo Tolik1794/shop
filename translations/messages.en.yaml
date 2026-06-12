@@ -764,6 +764,21 @@ admin:
   production:
     order: 'Production order'
     recipe: 'Production recipe'
+    order_form:
+      title:
+        new: 'New production order'
+        edit: 'Edit production order #%id%'
+      sections:
+        create_from_recipe: 'Create from recipe'
+        general: 'General'
+        materials: 'Materials'
+      actions:
+        add_material: 'Add material'
+      empty:
+        materials: 'No materials added.'
+      summary:
+        empty: 'Add materials to build the production plan.'
+        material_count: 'Material count'
     recipe_form:
       title:
         new: 'New production recipe'

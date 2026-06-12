@@ -796,6 +796,21 @@ admin:
   production:
     order: 'Виробниче замовлення'
     recipe: 'Виробничий рецепт'
+    order_form:
+      title:
+        new: 'Нове виробниче замовлення'
+        edit: 'Редагування виробничого замовлення #%id%'
+      sections:
+        create_from_recipe: 'Створити з рецепта'
+        general: 'Загальна інформація'
+        materials: 'Матеріали'
+      actions:
+        add_material: 'Додати матеріал'
+      empty:
+        materials: 'Матеріали не додані.'
+      summary:
+        empty: 'Додайте матеріали, щоб сформувати виробничий план.'
+        material_count: 'Кількість матеріалів'
     recipe_form:
       title:
         new: 'Новий виробничий рецепт'

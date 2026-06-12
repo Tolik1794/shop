@@ -36,6 +36,53 @@ class ProductionOrderControllerTest extends WebTestCase
 		$this->entityManager = static::getContainer()->get(EntityManagerInterface::class);
 	}
 
+	public function testNewFormUsesSharedAdminFormPattern(): void
+	{
+		$this->client->loginUser($this->createUser('production-new-form-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('production-new-form-' . uniqid());
+
+		$this->client->request('GET', sprintf('/admin/store/%d/production/order/new', $store->getId()));
+
+		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('.navbar-page-header__title', 'New production order');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Production orders');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'New');
+		self::assertSelectorNotExists('main.content h1');
+		self::assertSelectorExists('main.production-order-create-form');
+		self::assertSelectorTextContains('.card-title', 'Create from recipe');
+		self::assertSelectorExists('#production-order-create-form > .form-actions');
+		self::assertSelectorTextContains('.form-actions', 'Save');
+		self::assertSelectorTextContains('.form-actions', 'Save and continue');
+		self::assertSelectorTextContains('.form-actions', 'Cancel');
+	}
+
+	public function testEditFormUsesSharedCollectionPatternAndDisplaysSavedValues(): void
+	{
+		$this->client->loginUser($this->createUser('production-edit-form-admin-' . uniqid() . '@example.com'));
+		[$store, $order] = $this->createInProgressProductionOrder('production-edit-form-' . uniqid());
+		$order->setStatus(ProductionOrderStatus::DRAFT);
+		$this->entityManager->flush();
+		$material = $order->getMaterials()->first();
+		self::assertInstanceOf(ProductionOrderMaterial::class, $material);
+
+		$this->client->request('GET', sprintf('/admin/store/%d/production/order/%d/edit', $store->getId(), $order->getId()));
+
+		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('.navbar-page-header__title', sprintf('Edit production order #%d', $order->getId()));
+		self::assertSelectorTextContains('.navbar-page-header__subtitle', $order->getProduct()?->getName());
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Production orders');
+		self::assertSelectorNotExists('main.content h1');
+		self::assertSelectorExists('main.production-order-form.collection-form');
+		self::assertSelectorExists('#production-order-form > .form-actions');
+		self::assertSelectorTextContains('button[data-action="production-form#addEntry"]', 'Add material');
+		self::assertSelectorExists('.production-order-material.collection-form-entry--persisted[data-collection-entry-state="persisted"]');
+		self::assertSelectorExists('template .production-order-material.collection-form-entry--new[data-collection-entry-state="new"]');
+		self::assertSelectorExists('.collection-form-summary [data-production-form-target~="summaryEntryCount"]');
+		self::assertSelectorTextContains('.collection-form-summary', 'Material count');
+		self::assertSelectorExists(sprintf('select[name="production_order[materials][0][material]"] option[value="%d"][selected]', $material->getMaterial()?->getId()));
+		self::assertSelectorExists('input[name="production_order[materials][0][plannedQuantity]"]');
+	}
+
 	public function testCompletePostsProductionDocumentAndConsumesReservedMaterial(): void
 	{
 		$this->client->loginUser($this->createUser('production-complete-admin-' . uniqid() . '@example.com'));
@@ -129,6 +176,21 @@ class ProductionOrderControllerTest extends WebTestCase
 		$this->entityManager->flush();
 
 		return $user;
+	}
+
+	private function createStore(string $slug): Store
+	{
+		$store = (new Store())
+			->setName($slug)
+			->setSlug($slug)
+			->setPhone('+380000000000')
+			->setEmail($slug . '@example.com')
+			->setBaseCurrency($this->createCurrency());
+
+		$this->entityManager->persist($store);
+		$this->entityManager->flush();
+
+		return $store;
 	}
 
 	/**

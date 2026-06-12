@@ -1,13 +1,30 @@
-<div class="border rounded p-3 mb-3" data-production-form-target="row">
-	<div class="row g-3 align-items-end">
-		<div class="col-12 col-lg-4">{{ form_row(material.material) }}</div>
-		<div class="col-6 col-lg-2">{{ form_row(material.plannedQuantity) }}</div>
-		<div class="col-6 col-lg-2">{{ form_row(material.wastePercent) }}</div>
-		<div class="col-12 col-lg-3">{{ form_row(material.comment) }}</div>
-		<div class="col-12 col-lg-1 text-lg-end">
-			<button type="button" class="btn btn-light btn-sm" data-action="production-form#removeEntry">
-				<i class="fa-solid fa-trash"></i>
-			</button>
+{% set fields %}
+	<div class="collection-form-entry__top-row">
+		<div class="collection-form-entry__field collection-form-entry__field--primary">
+			{{ form_row(material.material, {attr: {
+				'data-action': 'change->production-form#updateSummary'
+			}}) }}
+		</div>
+		<div class="collection-form-entry__field collection-form-entry__field--secondary">
+			{{ form_row(material.comment) }}
 		</div>
 	</div>
-</div>
+	<div class="collection-form-entry__numbers-row">
+		<div class="collection-form-entry__field collection-form-entry__field--quantity">
+			{{ form_row(material.plannedQuantity, {attr: {class: 'form-control-sm'}}) }}
+		</div>
+		<div class="collection-form-entry__field collection-form-entry__field--number">
+			{{ form_row(material.wastePercent, {attr: {class: 'form-control-sm'}}) }}
+		</div>
+	</div>
+{% endset %}
+
+{{ include('admin/_components/form/_collection_entry.html.twig', {
+	controller_name: 'production-form',
+	remove_action: 'production-form#removeEntry',
+	row_class: 'production-order-material',
+	fields: fields,
+	persisted: material.vars.data.id|default(null) is not null,
+	valid: material.vars.valid,
+	errors: material.vars.errors|length > 0 ? form_errors(material) : ''
+}) }}

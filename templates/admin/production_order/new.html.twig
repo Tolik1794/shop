@@ -1,46 +1,51 @@
 {% extends 'admin/_store_components/layout.html.twig' %}
 
-{% block title %}New production order{% endblock %}
+{% block title %}{{ 'admin.production.order_form.title.new'|trans }}{% endblock %}
 
 {% block navbar_breadcrumb %}
-	{{ include('admin/_components/_resource_breadcrumb.html.twig', {
-		section_label: 'Production orders',
-		section_url: path('app_admin_production_order_index', {store_id: app.request.attributes.get('store_id')}),
-		current_label: 'New'
+	{% set page_breadcrumb %}
+		{{ include('admin/_components/_resource_breadcrumb.html.twig', {
+			section_label: 'admin.menu.production_orders'|trans,
+			section_url: path('app_admin_production_order_index', {store_id: app.request.attributes.get('store_id')}),
+			current_label: 'admin.common.new'|trans
+		}) }}
+	{% endset %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: 'admin.production.order_form.title.new'|trans,
+		breadcrumb: page_breadcrumb
 	}) }}
 {% endblock %}
 
 {% block main_content %}
-	<main class="content" {{ stimulus_controller('select-two') }}>
+	<main class="content production-order-create-form" {{ stimulus_controller('select-two') }}>
 		<div class="container-fluid p-0">
-			<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-				<div>
-					<h1 class="h3 mb-1">{{ 'New production order'|trans }}</h1>
+			{% if form.vars.errors|length > 0 %}
+				<div class="form-error mb-3">
+					{{ form_errors(form) }}
 				</div>
-				<div class="d-flex flex-wrap gap-2">
-					<button form="production-order-create-form" type="submit" class="btn btn-primary">{{ 'Create'|trans }}</button>
-					<button form="production-order-create-form" name="save" value="stay" type="submit" class="btn btn-outline-primary">{{ 'Create and continue'|trans }}</button>
-					<a href="{{ path('app_admin_production_order_index', {store_id: app.request.attributes.get('store_id')}) }}" class="btn btn-light">{{ 'Cancel'|trans }}</a>
-				</div>
-			</div>
+			{% endif %}
 
-			<div class="card">
-				<div class="card-header">
-					<h5 class="card-title mb-0">{{ 'Create from recipe'|trans }}</h5>
-				</div>
-				<div class="card-body">
-					{{ form_start(form, {attr: {id: 'production-order-create-form', 'data-select-two-target': 'form'}}) }}
-						{{ form_errors(form) }}
+			{{ form_start(form, {attr: {id: 'production-order-create-form', 'data-select-two-target': 'form'}}) }}
+				<div class="card">
+					<div class="card-header">
+						<h5 class="card-title mb-0">{{ 'admin.production.order_form.sections.create_from_recipe'|trans }}</h5>
+					</div>
+					<div class="card-body">
 						{{ form_row(form.recipe) }}
 						{{ form_row(form.warehouse) }}
 						{{ form_row(form.plannedQuantity) }}
 						{{ form_row(form.plannedStartAt) }}
 						{{ form_row(form.plannedEndAt) }}
 						{{ form_row(form.comment) }}
-						{{ form_widget(form._token) }}
-					{{ form_end(form, {'render_rest': false}) }}
+					</div>
 				</div>
-			</div>
+
+				{{ form_widget(form._token) }}
+
+				{{ include('admin/_components/_form_actions.html.twig', {
+					cancel_url: path('app_admin_production_order_index', {store_id: app.request.attributes.get('store_id')})
+				}) }}
+			{{ form_end(form, {'render_rest': false}) }}
 		</div>
 	</main>
 {% endblock %}
