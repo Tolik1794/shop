@@ -72,9 +72,6 @@ export default class extends Controller {
                 && unitCost === 0
                 && !hasSalePrice
 
-            row.classList.toggle('is-empty', isEmpty)
-            row.classList.toggle('is-filled', !isEmpty)
-
             if (isEmpty) {
                 return
             }

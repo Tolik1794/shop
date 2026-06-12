@@ -90,6 +90,9 @@ class PurchaseIndexControllerTest extends WebTestCase
 		self::assertSelectorExists('#purchase-form > .form-actions');
 		self::assertSelectorExists('.purchase-entry');
 		self::assertSelectorExists('.purchase-entry.collection-form-entry');
+		self::assertSelectorExists('.purchase-entry.collection-form-entry--persisted[data-collection-entry-state="persisted"]');
+		self::assertSelectorExists('template .purchase-entry.collection-form-entry--new[data-collection-entry-state="new"]');
+		self::assertSelectorNotExists('.purchase-entry.is-empty, .purchase-entry.is-filled');
 		self::assertSelectorExists('.purchase-entry-list');
 		self::assertSelectorExists('.purchase-entry-list.collection-form-entry-list');
 		self::assertSelectorExists('.purchase-entry__fields');

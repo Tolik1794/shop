@@ -2,9 +2,11 @@
     Reusable compact collection row. Field layout and optional summary are caller-owned.
 
     Required params: controller_name, remove_action, fields.
-    Optional params: row_class, fields_class, summary, errors, valid.
+    Optional params: row_class, fields_class, summary, errors, valid, persisted.
 #}
-<div class="collection-form-entry {{ row_class|default('') }} border rounded mb-2 {{ (valid is defined ? valid : true) ? '' : 'border-danger' }}"
+{% set entry_state = persisted|default(false) ? 'persisted' : 'new' %}
+<div class="collection-form-entry collection-form-entry--{{ entry_state }} {{ row_class|default('') }} border rounded mb-2 {{ (valid is defined ? valid : true) ? '' : 'border-danger' }}"
+		data-collection-entry-state="{{ entry_state }}"
 		data-{{ controller_name }}-target="row">
 	<button type="button"
 			class="btn btn-sm collection-form-entry__remove {{ remove_class|default('') }}"

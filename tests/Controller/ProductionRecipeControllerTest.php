@@ -53,6 +53,8 @@ class ProductionRecipeControllerTest extends WebTestCase
 		self::assertSelectorTextContains('.form-actions', 'Save and continue');
 		self::assertSelectorTextContains('.form-actions', 'Cancel');
 		self::assertSelectorExists('.production-recipe-item.collection-form-entry');
+		self::assertSelectorExists('.production-recipe-item.collection-form-entry--persisted[data-collection-entry-state="persisted"]');
+		self::assertSelectorExists('template .production-recipe-item.collection-form-entry--new[data-collection-entry-state="new"]');
 		self::assertSelectorExists('.production-recipe-item > .collection-form-entry__remove[data-action="production-form#removeEntry"]');
 		self::assertSelectorExists('.collection-form-entry__top-row .collection-form-entry__field--primary');
 		self::assertSelectorExists('.collection-form-entry__numbers-row .collection-form-entry__field--quantity');
@@ -80,7 +82,8 @@ class ProductionRecipeControllerTest extends WebTestCase
 		self::assertSelectorExists('.collection-form-entry-list[data-production-form-target~="entries"]');
 		self::assertSelectorExists('.collection-form-summary__empty[data-production-form-target~="summaryEmpty"]');
 		self::assertSelectorExists('.collection-form-summary__content[data-production-form-target~="summaryContent"]');
-		self::assertSelectorExists('template[data-production-form-target~="prototype"] .collection-form-entry');
+		self::assertSelectorExists('template[data-production-form-target~="prototype"] .collection-form-entry--new[data-collection-entry-state="new"]');
+		self::assertSelectorNotExists('template[data-production-form-target~="prototype"] .collection-form-entry--persisted');
 	}
 
 	public function testEditAcceptsOutputSelectedThroughAjaxSearch(): void

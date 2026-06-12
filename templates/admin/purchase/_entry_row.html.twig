@@ -59,6 +59,7 @@
 	fields_class: 'purchase-entry__fields',
 	fields: fields,
 	summary: summary,
+	persisted: entry.vars.data.id|default(null) is not null,
 	valid: entry.vars.valid,
 	errors: entry.vars.errors|length > 0 ? form_errors(entry) : '',
 	errors_class: 'purchase-entry__errors'

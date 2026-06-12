@@ -21,6 +21,7 @@
 	remove_action: 'production-form#removeEntry',
 	row_class: 'production-recipe-item',
 	fields: fields,
+	persisted: item.vars.data.id|default(null) is not null,
 	valid: item.vars.valid,
 	errors: item.vars.errors|length > 0 ? form_errors(item) : ''
 }) }}

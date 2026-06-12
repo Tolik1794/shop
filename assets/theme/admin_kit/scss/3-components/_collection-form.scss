@@ -7,8 +7,8 @@
 		position: relative;
 		padding: .75rem;
 		padding-right: 3.5rem;
-		background: mix($primary, $white, 3%);
-		border-left: 3px solid rgba($primary, .35) !important;
+		background: $white;
+		border-left: 3px solid $gray-300 !important;
 
 		.form-label {
 			margin-bottom: .15rem;
@@ -23,6 +23,11 @@
 			margin-top: .1rem;
 			font-size: .7rem;
 		}
+	}
+
+	.collection-form-entry--persisted {
+		background: mix($primary, $white, 3%);
+		border-left-color: rgba($primary, .35) !important;
 	}
 
 	.collection-form-entry__fields {
