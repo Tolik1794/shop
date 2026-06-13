@@ -1,0 +1,49 @@
+<div class="mb-3"
+     data-controller="recipe-price"
+     data-recipe-price-url-value="{{ path('app_api_admin_product_price_recipe_calculation', {store_id: app.request.attributes.get('store_id'), product_id: product.id}) }}"
+     data-recipe-price-price-input-id-value="{{ form.price.vars.id }}"
+     data-recipe-price-currency-select-id-value="{{ form.currency.vars.id }}"
+     data-recipe-price-messages-value="{{ {
+         missingCosts: 'admin.product_price.recipe_calculation.warning.missing_costs'|trans,
+         missingMarkup: 'admin.product_price.recipe_calculation.warning.missing_markup'|trans,
+         zeroCost: 'admin.product_price.recipe_calculation.warning.zero_cost'|trans,
+         missingRate: 'admin.product_price.recipe_calculation.error.missing_exchange_rate'|trans,
+         failed: 'admin.product_price.recipe_calculation.error.failed'|trans,
+     }|json_encode|e('html_attr') }}"
+>
+    <button type="button" class="btn btn-light btn-sm" data-recipe-price-target="button" data-action="recipe-price#calculate">
+        <i class="fa-solid fa-calculator me-1"></i>{{ 'admin.product_price.recipe_calculation.button'|trans }}
+    </button>
+
+    <div class="mt-2 d-none" data-recipe-price-target="breakdown">
+        <h6 class="mb-2">{{ 'admin.product_price.recipe_calculation.breakdown_title'|trans }} (<span data-recipe-price-target="recipeName"></span>)</h6>
+        <table class="table table-sm">
+            <thead>
+            <tr>
+                <th>{{ 'admin.product_price.recipe_calculation.table.component'|trans }}</th>
+                <th class="text-end">{{ 'admin.product_price.recipe_calculation.table.quantity'|trans }}</th>
+                <th class="text-end">{{ 'admin.product_price.recipe_calculation.table.unit_cost'|trans }}</th>
+                <th class="text-end">{{ 'admin.product_price.recipe_calculation.table.line_total'|trans }}</th>
+            </tr>
+            </thead>
+            <tbody data-recipe-price-target="rows"></tbody>
+            <tfoot>
+            <tr>
+                <th colspan="3" class="text-end">{{ 'admin.product_price.recipe_calculation.totals.cost_base'|trans }}</th>
+                <th class="text-end" data-recipe-price-target="costBase"></th>
+            </tr>
+            <tr>
+                <th colspan="3" class="text-end">{{ 'admin.product_price.recipe_calculation.totals.markup_percent'|trans }}</th>
+                <th class="text-end" data-recipe-price-target="markupPercent"></th>
+            </tr>
+            <tr>
+                <th colspan="3" class="text-end">{{ 'admin.product_price.recipe_calculation.totals.final_price'|trans }}</th>
+                <th class="text-end" data-recipe-price-target="finalPrice"></th>
+            </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <div class="alert alert-warning mt-2 mb-0 d-none" data-recipe-price-target="warning"></div>
+    <div class="alert alert-danger mt-2 mb-0 d-none" data-recipe-price-target="error"></div>
+</div>

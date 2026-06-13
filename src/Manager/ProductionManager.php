@@ -12,6 +12,7 @@ use App\Entity\Store;
 use App\Entity\User\User;
 use App\Entity\Warehouse;
 use App\Entity\WarehouseStock;
+use App\Enum\ActiveStatusEnum;
 use App\Enum\ProductKindEnum;
 use App\Exception\StockOperationException;
 use App\Repository\ProductionOrderRepository;
@@ -19,6 +20,7 @@ use App\Repository\ProductionRecipeRepository;
 use App\Repository\WarehouseStockRepository;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\InventoryPostingService;
+use App\Service\Lifecycle\ReferenceArchivePolicy;
 use App\Service\Production\ProductionOrderFactory;
 use App\Service\Order\StockReplenishmentQueue;
 use App\Service\WarehouseStockService;
@@ -40,6 +42,7 @@ class ProductionManager extends AbstractManager
 		private readonly StatusTransitionService $statusTransitionService,
 		private readonly UserManager $userManager,
 		private readonly ConcurrencyGuard $concurrencyGuard,
+		private readonly ReferenceArchivePolicy $referenceArchivePolicy,
 	)
 	{
 	}
@@ -97,6 +100,45 @@ class ProductionManager extends AbstractManager
 		}
 
 		parent::delete($entity);
+	}
+
+	/**
+	 * Default and status flags stay manageable even for recipes locked by completed
+	 * production, so these methods intentionally skip the recipe lock check.
+	 */
+	public function setDefaultRecipe(ProductionRecipe $recipe): void
+	{
+		if ($recipe->isDefault()) {
+			return;
+		}
+
+		$this->entityManager->wrapInTransaction(function () use ($recipe): void {
+			$currentDefault = $this->getRecipeRepository()->findDefaultForProduct($recipe->getProduct());
+
+			if ($currentDefault instanceof ProductionRecipe && $currentDefault->getId() !== $recipe->getId()) {
+				$currentDefault
+					->setIsDefault(false)
+					->setUpdatedAt(new DateTimeImmutable());
+				// The partial unique index on (store, product) WHERE is_default is not
+				// deferrable, so the previous default must hit the database first.
+				$this->entityManager->flush();
+			}
+
+			$recipe
+				->setIsDefault(true)
+				->setUpdatedAt(new DateTimeImmutable());
+			$this->entityManager->flush();
+		});
+	}
+
+	public function setRecipeStatus(ProductionRecipe $recipe, ActiveStatusEnum $status): void
+	{
+		if ($recipe->getStatus() === $status) {
+			return;
+		}
+
+		$this->referenceArchivePolicy->changeRecipeStatus($recipe, $status);
+		$this->save($recipe);
 	}
 
 	public function saveOrder(ProductionOrder $order, iterable $removedMaterials = []): void

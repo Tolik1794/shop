@@ -7,6 +7,8 @@ use App\Entity\ProductPrice;
 use App\Entity\Store;
 use App\Form\Admin\Type\ProductPriceType;
 use App\Manager\ProductPriceManager;
+use App\Enum\ActiveStatusEnum;
+use App\Repository\ProductionRecipeRepository;
 use App\Repository\ProductRepository;
 use App\Tools\AbstractAdvancedController;
 use Knp\Component\Pager\PaginatorInterface;
@@ -27,6 +29,7 @@ class ProductPriceController extends AbstractAdvancedController
 	public function __construct(
 		private readonly ProductPriceManager $productPriceManager,
 		private readonly ProductRepository $productRepository,
+		private readonly ProductionRecipeRepository $productionRecipeRepository,
 	)
 	{
 	}
@@ -119,6 +122,7 @@ class ProductPriceController extends AbstractAdvancedController
 			'product_price_index_page' => $productPrice->getId() ? $this->productPriceManager->getRepository()->getIndexPage($productPrice, self::DEFAULT_PAGE_LIMIT) : null,
 			'entity' => $productPrice,
 			'form' => $form,
+			'has_default_recipe' => $this->hasUsableRecipe($product),
 		]);
 	}
 
@@ -166,6 +170,7 @@ class ProductPriceController extends AbstractAdvancedController
 			'product_price_index_page' => $this->productPriceManager->getRepository()->getIndexPage($productPrice, self::DEFAULT_PAGE_LIMIT),
 			'entity' => $productPrice,
 			'form' => $form,
+			'has_default_recipe' => $this->hasUsableRecipe($product),
 		]);
 	}
 
@@ -185,6 +190,13 @@ class ProductPriceController extends AbstractAdvancedController
 			'entity' => $productPrice,
 			'query_params' => $request->query->all(),
 		]);
+	}
+
+	private function hasUsableRecipe(Product $product): bool
+	{
+		$recipe = $this->productionRecipeRepository->findDefaultForProduct($product);
+
+		return $recipe !== null && $recipe->getStatus() === ActiveStatusEnum::ACTIVE;
 	}
 
 	private function resolveProduct(Request $request, Store $store): Product

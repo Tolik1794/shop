@@ -80,6 +80,50 @@ class WarehouseStockRepository extends ServiceEntityRepository
 		]);
 	}
 
+	/**
+	 * Current cost of a product across its store's warehouses: average cost weighted
+	 * by on-hand quantity, falling back to the latest non-zero average cost when
+	 * nothing is on hand. Null means the cost is unknown.
+	 */
+	public function getStoreAverageCost(Product $product): ?string
+	{
+		$store = $product->getStore();
+
+		if ($store === null) {
+			return null;
+		}
+
+		$row = $this->createQueryBuilder('warehouseStock')
+			->select('SUM(warehouseStock.quantityOnHand * warehouseStock.averageCost) AS totalCost')
+			->addSelect('SUM(warehouseStock.quantityOnHand) AS totalQuantity')
+			->innerJoin('warehouseStock.warehouse', 'warehouse')
+			->andWhere('warehouseStock.product = :product')
+			->andWhere('warehouse.store = :store')
+			->setParameter('product', $product)
+			->setParameter('store', $store)
+			->getQuery()
+			->getSingleResult();
+
+		if ((float) $row['totalQuantity'] > 0) {
+			return number_format((float) $row['totalCost'] / (float) $row['totalQuantity'], 4, '.', '');
+		}
+
+		$averageCost = $this->createQueryBuilder('warehouseStock')
+			->select('warehouseStock.averageCost')
+			->innerJoin('warehouseStock.warehouse', 'warehouse')
+			->andWhere('warehouseStock.product = :product')
+			->andWhere('warehouse.store = :store')
+			->andWhere('warehouseStock.averageCost > 0')
+			->setParameter('product', $product)
+			->setParameter('store', $store)
+			->orderBy('warehouseStock.id', 'DESC')
+			->setMaxResults(1)
+			->getQuery()
+			->getOneOrNullResult();
+
+		return $averageCost['averageCost'] ?? null;
+	}
+
 	public function getIndexPage(WarehouseStock $warehouseStock, int $limit = 20): int
 	{
 		$product = $warehouseStock->getProduct();

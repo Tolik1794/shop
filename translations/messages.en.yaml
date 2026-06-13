@@ -485,6 +485,26 @@ admin:
       spare_part: 'Spare parts'
       hardware: 'Hardware'
       related: 'Related'
+  product_price:
+    recipe_calculation:
+      button: 'Calculate from recipe'
+      breakdown_title: 'Recipe calculation'
+      table:
+        component: 'Component'
+        quantity: 'Quantity (incl. waste)'
+        unit_cost: 'Unit cost'
+        line_total: 'Line total'
+      totals:
+        cost_base: 'Cost base'
+        markup_percent: 'Markup, %'
+        final_price: 'Final price'
+      warning:
+        missing_costs: 'Unknown cost for components:'
+        missing_markup: 'No markup configured for the product (category or store).'
+        zero_cost: 'Recipe cost is zero, the price was not calculated.'
+      error:
+        missing_exchange_rate: 'No exchange rate for the selected currency.'
+        failed: 'Calculation failed. Please try again.'
   order:
     title:
       new: 'New order'

@@ -63,6 +63,15 @@ class MarkupPricingServiceTest extends TestCase
 		self::assertNull($this->service->calculateSalePrice('100.0000', $product));
 	}
 
+	public function testPriceFromCostIgnoresAutoPricingFlag(): void
+	{
+		$product = $this->product(storeMarkup: '30.0000');
+		$product->setAutoPricing(false);
+
+		self::assertNull($this->service->calculateSalePrice('100.0000', $product));
+		self::assertSame('130.0000', $this->service->priceFromCost('100.0000', $product));
+	}
+
 	public function testZeroOrNegativeCostReturnsNull(): void
 	{
 		$product = $this->product(storeMarkup: '30.0000');

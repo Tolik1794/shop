@@ -8,6 +8,7 @@ use App\Entity\CustomerLabel;
 use App\Entity\InventoryReason;
 use App\Entity\LegalEntity;
 use App\Entity\Product;
+use App\Entity\ProductionRecipe;
 use App\Entity\ProductPrice;
 use App\Entity\Supplier;
 use App\Entity\Unit;
@@ -36,6 +37,21 @@ class ReferenceArchivePolicy
 			->setStatus(ActiveStatusEnum::INACTIVE)
 			->setDeletedAt($archivedAt)
 			->setUpdatedAt($archivedAt);
+	}
+
+	/**
+	 * Toggles the active/inactive status of a production recipe. Lives here so that
+	 * status writes stay inside approved lifecycle boundaries (see WorkflowStatusDriftTest).
+	 */
+	public function changeRecipeStatus(ProductionRecipe $recipe, ActiveStatusEnum $status): void
+	{
+		if (!in_array($status, ActiveStatusEnum::userSelectableCases(), true)) {
+			throw new RuntimeException('Production recipe status is not allowed.');
+		}
+
+		$recipe
+			->setStatus($status)
+			->setUpdatedAt(new DateTimeImmutable());
 	}
 
 	public function supports(object $reference): bool

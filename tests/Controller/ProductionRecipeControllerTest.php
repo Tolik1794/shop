@@ -4,6 +4,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Category;
 use App\Entity\Currency;
+use App\Entity\Permission;
 use App\Entity\Product;
 use App\Entity\ProductionOrder;
 use App\Entity\ProductionOrderStatus;
@@ -13,6 +14,9 @@ use App\Entity\Store;
 use App\Entity\Unit;
 use App\Entity\User\RoleEnum;
 use App\Entity\User\User;
+use App\Entity\User\UserPermissionOverride;
+use App\Enum\ActiveStatusEnum;
+use App\Enum\PermissionOverrideEffect;
 use App\Enum\ProductKindEnum;
 use App\Manager\ProductionManager;
 use DateTime;
@@ -182,6 +186,150 @@ class ProductionRecipeControllerTest extends WebTestCase
 		self::assertResponseIsSuccessful();
 	}
 
+	public function testSetDefaultUnsetsPreviousDefault(): void
+	{
+		[$store, $recipe] = $this->createRecipe('recipe-default-' . uniqid());
+		$recipe->setIsDefault(true);
+		$secondRecipe = (new ProductionRecipe())
+			->setStore($store)
+			->setProduct($recipe->getProduct())
+			->setName('Second recipe ' . uniqid());
+		$this->entityManager->persist($secondRecipe);
+		$this->entityManager->flush();
+		$firstId = (int) $recipe->getId();
+		$secondId = (int) $secondRecipe->getId();
+
+		$token = $this->quickActionToken($store->getId(), $secondId, 'set-default');
+		$this->client->request('POST', sprintf('/admin/store/%d/production/recipe/%d/set-default', $store->getId(), $secondId), [
+			'_token' => $token,
+		]);
+
+		self::assertResponseRedirects();
+		$this->entityManager->clear();
+		$repository = $this->entityManager->getRepository(ProductionRecipe::class);
+		self::assertFalse($repository->find($firstId)?->isDefault());
+		self::assertTrue($repository->find($secondId)?->isDefault());
+	}
+
+	public function testSetDefaultWorksOnLockedRecipe(): void
+	{
+		[$store, $recipe] = $this->createLockedRecipe('recipe-default-locked-' . uniqid());
+		$recipeId = (int) $recipe->getId();
+
+		$token = $this->quickActionToken($store->getId(), $recipeId, 'set-default');
+		$this->client->request('POST', sprintf('/admin/store/%d/production/recipe/%d/set-default', $store->getId(), $recipeId), [
+			'_token' => $token,
+		]);
+
+		self::assertResponseRedirects();
+		$this->entityManager->clear();
+		self::assertTrue($this->entityManager->getRepository(ProductionRecipe::class)->find($recipeId)?->isDefault());
+	}
+
+	public function testDeactivateAndActivateWorkOnLockedRecipe(): void
+	{
+		[$store, $recipe] = $this->createLockedRecipe('recipe-status-locked-' . uniqid());
+		$recipeId = (int) $recipe->getId();
+
+		$token = $this->quickActionToken($store->getId(), $recipeId, 'deactivate');
+		$this->client->request('POST', sprintf('/admin/store/%d/production/recipe/%d/deactivate', $store->getId(), $recipeId), [
+			'_token' => $token,
+		]);
+
+		self::assertResponseRedirects();
+		$this->entityManager->clear();
+		self::assertSame(ActiveStatusEnum::INACTIVE, $this->entityManager->getRepository(ProductionRecipe::class)->find($recipeId)?->getStatus());
+
+		$token = $this->quickActionToken($store->getId(), $recipeId, 'activate');
+		$this->client->request('POST', sprintf('/admin/store/%d/production/recipe/%d/activate', $store->getId(), $recipeId), [
+			'_token' => $token,
+		]);
+
+		self::assertResponseRedirects();
+		$this->entityManager->clear();
+		self::assertSame(ActiveStatusEnum::ACTIVE, $this->entityManager->getRepository(ProductionRecipe::class)->find($recipeId)?->getStatus());
+	}
+
+	public function testLockedRecipeShowStillRendersQuickActionButtons(): void
+	{
+		[$store, $recipe] = $this->createLockedRecipe('recipe-locked-buttons-' . uniqid());
+
+		$this->client->request('GET', sprintf('/admin/store/%d/production/recipe/%d/show', $store->getId(), $recipe->getId()));
+
+		self::assertResponseIsSuccessful();
+		self::assertSelectorNotExists(sprintf('a[href*="/production/recipe/%d/edit"]', $recipe->getId()));
+		self::assertSelectorExists('.card-body form[action$="/set-default"] input.form-check-input[type="checkbox"]');
+		self::assertSelectorExists('.card-body form[action$="/deactivate"] input.form-check-input[type="checkbox"][checked]');
+	}
+
+	public function testQuickActionReturnsJsonFragments(): void
+	{
+		[$store, $recipe] = $this->createRecipe('recipe-json-' . uniqid());
+		$recipeId = (int) $recipe->getId();
+
+		$token = $this->quickActionToken($store->getId(), $recipeId, 'set-default');
+		$this->client->request(
+			'POST',
+			sprintf('/admin/store/%d/production/recipe/%d/set-default', $store->getId(), $recipeId),
+			['_token' => $token],
+			[],
+			['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'],
+		);
+
+		self::assertResponseIsSuccessful();
+		$data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame('success', $data['flashes'][0]['type'] ?? null);
+		self::assertStringContainsString('data-card-id="' . $recipeId . '"', $data['fragments']['card']);
+		self::assertStringContainsString('id="' . $recipeId . '"', $data['fragments']['row']);
+	}
+
+	public function testQuickActionRejectsInvalidCsrfToken(): void
+	{
+		[$store, $recipe] = $this->createRecipe('recipe-csrf-' . uniqid());
+		$recipeId = (int) $recipe->getId();
+
+		$this->client->request(
+			'POST',
+			sprintf('/admin/store/%d/production/recipe/%d/set-default', $store->getId(), $recipeId),
+			['_token' => 'invalid'],
+			[],
+			['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'],
+		);
+
+		self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+		$data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame('danger', $data['flashes'][0]['type'] ?? null);
+		$this->entityManager->clear();
+		self::assertFalse($this->entityManager->getRepository(ProductionRecipe::class)->find($recipeId)?->isDefault());
+	}
+
+	public function testQuickActionDeniedForRecipeOutsideStore(): void
+	{
+		[, $recipe] = $this->createRecipe('recipe-foreign-' . uniqid());
+		$otherStore = $this->createStore('recipe-other-store-' . uniqid());
+		$this->entityManager->flush();
+
+		$this->client->request('POST', sprintf('/admin/store/%d/production/recipe/%d/set-default', $otherStore->getId(), $recipe->getId()), [
+			'_token' => 'anything',
+		]);
+
+		self::assertResponseStatusCodeSame(Response::HTTP_NOT_FOUND);
+	}
+
+	public function testQuickActionsRequireManagePermission(): void
+	{
+		[$store, $recipe] = $this->createRecipe('recipe-permission-' . uniqid());
+		$user = $this->createUser('production-recipe-limited-' . uniqid() . '@example.com');
+		$this->denyPermission($user, 'production_recipe.manage');
+		$this->client->loginUser($user);
+
+		$this->client->request('POST', sprintf('/admin/store/%d/production/recipe/%d/set-default', $store->getId(), $recipe->getId()), [
+			'_token' => 'anything',
+		]);
+
+		self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+	}
+
 	public function testProductionSearchEndpointsApplyContextFilters(): void
 	{
 		[$store, $recipe, $material] = $this->createRecipe('recipe-search-' . uniqid());
@@ -205,6 +353,52 @@ class ProductionRecipeControllerTest extends WebTestCase
 		$materialData = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
 		self::assertSame($material->getId(), $materialData['results'][0]['id'] ?? null);
 		self::assertSame(['more' => false], $materialData['pagination']);
+	}
+
+	/**
+	 * @return array{Store, ProductionRecipe}
+	 */
+	private function createLockedRecipe(string $slug): array
+	{
+		[$store, $recipe] = $this->createRecipe($slug);
+		$order = (new ProductionOrder())
+			->setStore($store)
+			->setProduct($recipe->getProduct())
+			->setRecipe($recipe)
+			->setStatus(ProductionOrderStatus::COMPLETED)
+			->setPlannedQuantity('1.0000')
+			->setCompletedQuantity('1.0000')
+			->setCompletedAt(new DateTimeImmutable());
+		$this->entityManager->persist($order);
+		$this->entityManager->flush();
+
+		return [$store, $recipe];
+	}
+
+	private function quickActionToken(int $storeId, int $recipeId, string $action): string
+	{
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/production/recipe/%d/show', $storeId, $recipeId));
+
+		return (string) $crawler->filter(sprintf('form[action$="/%s"] input[name="_token"]', $action))->attr('value');
+	}
+
+	private function denyPermission(User $user, string $code): void
+	{
+		$permission = $this->entityManager->getRepository(Permission::class)->findOneBy(['code' => $code]);
+		if (!$permission instanceof Permission) {
+			$permission = (new Permission())
+				->setCode($code)
+				->setName($code)
+				->setCategory('Production');
+			$this->entityManager->persist($permission);
+		}
+
+		$user->addPermissionOverride(
+			(new UserPermissionOverride())
+				->setPermission($permission)
+				->setEffect(PermissionOverrideEffect::DENY)
+		);
+		$this->entityManager->flush();
 	}
 
 	/**

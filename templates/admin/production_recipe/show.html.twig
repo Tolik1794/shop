@@ -18,8 +18,52 @@
 			<tbody>
 			<tr><th>{{ 'Product'|trans }}</th><td>{{ entity.product.name }}</td></tr>
 			<tr><th>{{ 'Product code'|trans }}</th><td>{{ entity.product.code }}</td></tr>
-			<tr><th>{{ 'Default'|trans }}</th><td>{{ entity.default ? 'Yes'|trans : 'No'|trans }}</td></tr>
-			<tr><th>{{ 'Status'|trans }}</th><td>{{ entity.status.value }}</td></tr>
+			<tr>
+				<th>{{ 'Default'|trans }}</th>
+				<td>
+					{% if is_granted('production_recipe.manage') %}
+						{% if entity.default %}
+							<div class="form-check form-switch mb-0">
+								<input class="form-check-input" type="checkbox" checked disabled title="{{ 'Set as default'|trans }}">
+							</div>
+						{% else %}
+							<form method="post"
+								  action="{{ path('app_admin_production_recipe_set_default', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}"
+								  class="d-inline" data-action="submit->reload-card#submitQuickAction">
+								<input type="hidden" name="_token" value="{{ csrf_token('set_default_production_recipe_' ~ entity.id) }}">
+								<div class="form-check form-switch mb-0">
+									<input class="form-check-input" type="checkbox" role="switch" title="{{ 'Set as default'|trans }}" onchange="this.form.requestSubmit()">
+								</div>
+							</form>
+						{% endif %}
+					{% else %}
+						{{ entity.default ? 'Yes'|trans : 'No'|trans }}
+					{% endif %}
+				</td>
+			</tr>
+			<tr>
+				<th>{{ 'Status'|trans }}</th>
+				<td>
+					{% if is_granted('production_recipe.manage') and entity.status.value in ['active', 'inactive'] %}
+						{% set is_active = entity.status.value == 'active' %}
+						<form method="post"
+							  action="{{ is_active
+								  ? path('app_admin_production_recipe_deactivate', {store_id: app.request.attributes.get('store_id'), id: entity.id})
+								  : path('app_admin_production_recipe_activate', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}"
+							  class="d-inline" data-action="submit->reload-card#submitQuickAction">
+							<input type="hidden" name="_token" value="{{ is_active
+								? csrf_token('deactivate_production_recipe_' ~ entity.id)
+								: csrf_token('activate_production_recipe_' ~ entity.id) }}">
+							<div class="form-check form-switch mb-0">
+								<input class="form-check-input" type="checkbox" role="switch" id="recipe-status-switch-{{ entity.id }}" {{ is_active ? 'checked' : '' }} onchange="this.form.requestSubmit()">
+								<label class="form-check-label" for="recipe-status-switch-{{ entity.id }}">{{ entity.status.value }}</label>
+							</div>
+						</form>
+					{% else %}
+						{{ entity.status.value }}
+					{% endif %}
+				</td>
+			</tr>
 			<tr><th>{{ 'Updated'|trans }}</th><td>{{ entity.updatedAt|date('Y-m-d H:i') }}</td></tr>
 			</tbody>
 		</table>

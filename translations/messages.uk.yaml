@@ -515,6 +515,26 @@ admin:
       spare_part: 'Запчастини'
       hardware: 'Фурнітура'
       related: 'Супутні'
+  product_price:
+    recipe_calculation:
+      button: 'Розрахувати з рецепту'
+      breakdown_title: 'Розрахунок за рецептом'
+      table:
+        component: 'Компонент'
+        quantity: 'Кількість (з відходами)'
+        unit_cost: 'Собівартість за одиницю'
+        line_total: 'Сума'
+      totals:
+        cost_base: 'База собівартості'
+        markup_percent: 'Націнка, %'
+        final_price: 'Кінцева ціна'
+      warning:
+        missing_costs: 'Невідома собівартість компонентів:'
+        missing_markup: 'Для товару не налаштована націнка (категорія або магазин).'
+        zero_cost: 'Собівартість за рецептом дорівнює нулю, ціну не розраховано.'
+      error:
+        missing_exchange_rate: 'Немає курсу обміну для вибраної валюти.'
+        failed: 'Не вдалося виконати розрахунок. Спробуйте ще раз.'
   order:
     title:
       new: 'Нове замовлення'
@@ -929,6 +949,14 @@ Production recipe must contain at least one material.: 'Виробничий р�
 Production recipe material must belong to recipe store.: 'Матеріал виробничого рецепта має належати магазину рецепта.'
 Service product cannot be production material.: 'Послуга не може бути матеріалом виробництва.'
 Production recipe material quantity must be greater than zero.: 'Кількість матеріалу виробничого рецепта має бути більшою за нуль.'
+Set as default: 'Зробити типовим'
+Activate: 'Активувати'
+Deactivate: 'Деактивувати'
+Production recipe set as default.: 'Виробничий рецепт зроблено типовим.'
+Production recipe activated.: 'Виробничий рецепт активовано.'
+Production recipe deactivated.: 'Виробничий рецепт деактивовано.'
+Production recipe action token is invalid.: 'Невірний токен дії виробничого рецепта.'
+Production recipe status is not allowed.: 'Статус виробничого рецепта не дозволений.'
 Select warehouse: 'Оберіть склад'
 Plan production: 'Запланувати виробництво'
 Sales order: 'Замовлення продажу'

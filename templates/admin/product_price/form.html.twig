@@ -45,6 +45,9 @@
 
                         {% for name, widget in form %}
                             {{ form_row(widget) }}
+                            {% if name == 'price' and has_default_recipe|default(false) %}
+                                {{ include('admin/product_price/_recipe_price.html.twig') }}
+                            {% endif %}
                         {% endfor %}
 
                     </div>

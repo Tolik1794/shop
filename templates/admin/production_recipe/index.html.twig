@@ -29,21 +29,7 @@
 
 {% set table_body %}
 	{% for entity in pagination %}
-		<tr
-				id="{{ entity.id }}"
-				data-id-column="id"
-				class="{{ first_entity and entity.id == first_entity.id ? 'table-active' : '' }}"
-				data-action="click->reload-card#reloadCard click->reload-card#tableActivate"
-				data-link="{{ path('app_admin_production_recipe_show', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}"
-				data-breadcrumb-label="{{ entity.name }}"
-				onclick="document.getElementById('first-tab').click()"
-		>
-			<td><strong>{{ entity.name }}</strong></td>
-			<td>{{ entity.product.name }}</td>
-			<td>{{ entity.default ? 'Yes' : 'No' }}</td>
-			<td>{{ entity.status.value }}</td>
-			<td>{{ entity.items|length }}</td>
-		</tr>
+		{{ include('admin/production_recipe/_index_row.html.twig', {entity: entity, first_entity: first_entity}) }}
 	{% endfor %}
 {% endset %}
 

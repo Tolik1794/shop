@@ -7,6 +7,7 @@ use App\Entity\ProductionRecipeItem;
 use App\Entity\Store;
 use App\Form\Admin\FilterType\ProductionRecipeFilterType;
 use App\Form\Admin\Type\ProductionRecipeType;
+use App\Enum\ActiveStatusEnum;
 use App\Manager\ProductionManager;
 use App\Service\FilterFormHandler;
 use App\Tools\AbstractAdvancedController;
@@ -23,6 +24,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[Route('/admin/store/{store_id}/production/recipe', name: 'app_admin_production_recipe_'), IsGranted('production_recipe.view')]
 class ProductionRecipeController extends AbstractAdvancedController
 {
+	use QuickActionResponseTrait;
+
 	private const int DEFAULT_PAGE_LIMIT = 20;
 
 	public function __construct(private readonly ProductionManager $productionManager)
@@ -168,6 +171,104 @@ class ProductionRecipeController extends AbstractAdvancedController
 			'query_params' => $request->query->all(),
 			'recipe_locked' => $this->productionManager->isRecipeLocked($recipe),
 		]);
+	}
+
+	#[Route('/{id}/set-default', name: 'set_default', methods: ['POST'])]
+	#[IsGranted('production_recipe.manage')]
+	public function setDefault(
+		Request $request,
+		#[MapEntity(expr: 'repository.find(store_id)')]
+		Store $store,
+		ProductionRecipe $recipe,
+	): Response
+	{
+		$this->denyRecipeOutsideStore($recipe, $store);
+
+		if (!$this->isCsrfTokenValid('set_default_production_recipe_' . $recipe->getId(), (string) $request->request->get('_token'))) {
+			$this->addFlash('danger', 'Production recipe action token is invalid.');
+
+			return $this->quickActionResponse($request, $store, $recipe, Response::HTTP_UNPROCESSABLE_ENTITY);
+		}
+
+		try {
+			$this->productionManager->setDefaultRecipe($recipe);
+			$this->addFlash('success', 'Production recipe set as default.');
+		} catch (RuntimeException $exception) {
+			$this->addFlash('danger', $exception->getMessage());
+
+			return $this->quickActionResponse($request, $store, $recipe, Response::HTTP_UNPROCESSABLE_ENTITY);
+		}
+
+		return $this->quickActionResponse($request, $store, $recipe);
+	}
+
+	#[Route('/{id}/activate', name: 'activate', methods: ['POST'])]
+	#[IsGranted('production_recipe.manage')]
+	public function activate(
+		Request $request,
+		#[MapEntity(expr: 'repository.find(store_id)')]
+		Store $store,
+		ProductionRecipe $recipe,
+	): Response
+	{
+		return $this->changeStatus($request, $store, $recipe, ActiveStatusEnum::ACTIVE);
+	}
+
+	#[Route('/{id}/deactivate', name: 'deactivate', methods: ['POST'])]
+	#[IsGranted('production_recipe.manage')]
+	public function deactivate(
+		Request $request,
+		#[MapEntity(expr: 'repository.find(store_id)')]
+		Store $store,
+		ProductionRecipe $recipe,
+	): Response
+	{
+		return $this->changeStatus($request, $store, $recipe, ActiveStatusEnum::INACTIVE);
+	}
+
+	private function changeStatus(Request $request, Store $store, ProductionRecipe $recipe, ActiveStatusEnum $status): Response
+	{
+		$this->denyRecipeOutsideStore($recipe, $store);
+		$tokenId = ($status === ActiveStatusEnum::ACTIVE ? 'activate' : 'deactivate') . '_production_recipe_' . $recipe->getId();
+
+		if (!$this->isCsrfTokenValid($tokenId, (string) $request->request->get('_token'))) {
+			$this->addFlash('danger', 'Production recipe action token is invalid.');
+
+			return $this->quickActionResponse($request, $store, $recipe, Response::HTTP_UNPROCESSABLE_ENTITY);
+		}
+
+		try {
+			$this->productionManager->setRecipeStatus($recipe, $status);
+			$this->addFlash('success', $status === ActiveStatusEnum::ACTIVE ? 'Production recipe activated.' : 'Production recipe deactivated.');
+		} catch (RuntimeException $exception) {
+			$this->addFlash('danger', $exception->getMessage());
+
+			return $this->quickActionResponse($request, $store, $recipe, Response::HTTP_UNPROCESSABLE_ENTITY);
+		}
+
+		return $this->quickActionResponse($request, $store, $recipe);
+	}
+
+	private function quickActionResponse(Request $request, Store $store, ProductionRecipe $recipe, int $status = Response::HTTP_OK): Response
+	{
+		if (!$this->wantsQuickActionJson($request)) {
+			return $this->redirectToRoute('app_admin_production_recipe_index', [
+				'store_id' => $store->getId(),
+				'id' => $recipe->getId(),
+			]);
+		}
+
+		return $this->quickActionJsonResponse($request, [
+			'card' => $this->renderView('admin/production_recipe/show.html.twig', [
+				'entity' => $recipe,
+				'query_params' => $request->query->all(),
+				'recipe_locked' => $this->productionManager->isRecipeLocked($recipe),
+			]),
+			'row' => $this->renderView('admin/production_recipe/_index_row.html.twig', [
+				'entity' => $recipe,
+				'first_entity' => $recipe,
+			]),
+		], $status);
 	}
 
 	private function createRecipeForm(ProductionRecipe $recipe, Store $store): FormInterface

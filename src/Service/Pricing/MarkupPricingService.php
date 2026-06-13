@@ -36,6 +36,15 @@ class MarkupPricingService
 			return null;
 		}
 
+		return $this->priceFromCost($unitCostBase, $product);
+	}
+
+	/**
+	 * Computes cost + markup regardless of the product autoPricing flag.
+	 * Used by explicit, user-requested recalculations.
+	 */
+	public function priceFromCost(string $unitCostBase, Product $product): ?string
+	{
 		$cost = (float)$unitCostBase;
 
 		if ($cost <= 0) {
