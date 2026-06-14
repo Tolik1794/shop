@@ -14,7 +14,67 @@
             <div class="col-sm-6">{{ form_row(form.customerName, {attr: form.customerName.vars.attr|merge({form: order_form_id})}) }}</div>
             <div class="col-sm-6">{{ form_row(form.customerLastName, {attr: form.customerLastName.vars.attr|merge({form: order_form_id})}) }}</div>
             <div class="col-sm-6">{{ form_row(form.currency, {attr: form.currency.vars.attr|merge({form: order_form_id, 'data-action': 'change->order-form#changed'})}) }}</div>
-            <div class="col-12">{{ form_row(form.deliveryAddress, {attr: form.deliveryAddress.vars.attr|merge({form: order_form_id, rows: 2, placeholder: 'admin.order.fields.delivery_address_placeholder'|trans})}) }}</div>
+            <div class="col-12">
+                <div {{ stimulus_controller('delivery-address', {
+                    citiesUrl: path('app_api_admin_delivery_cities', {store_id: app.request.attributes.get('store_id'), carrier_id: 'CARRIER_ID'}),
+                    warehousesUrl: path('app_api_admin_delivery_warehouses', {store_id: app.request.attributes.get('store_id'), carrier_id: 'CARRIER_ID'})
+                }) }}>
+                    <h6 class="mb-2">{{ 'delivery.address.title'|trans }}</h6>
+                    <div class="row g-2">
+                        <div class="col-sm-6">
+                            <label class="form-label mb-1">{{ 'delivery.address.carrier'|trans }}</label>
+                            {{ form_widget(form.deliveryCarrier, {attr: form.deliveryCarrier.vars.attr|merge({form: order_form_id})}) }}
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label mb-1">{{ 'delivery.address.type'|trans }}</label>
+                            <div>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input" type="radio" name="delivery_address_type_toggle" id="da-type-warehouse" value="warehouse" checked
+                                           data-delivery-address-target="typeToggle" data-action="change->delivery-address#typeChanged">
+                                    <label class="form-check-label" for="da-type-warehouse">{{ 'delivery.address.type_warehouse'|trans }}</label>
+                                </div>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input" type="radio" name="delivery_address_type_toggle" id="da-type-postomat" value="postomat"
+                                           data-delivery-address-target="typeToggle" data-action="change->delivery-address#typeChanged">
+                                    <label class="form-check-label" for="da-type-postomat">{{ 'delivery.address.type_postomat'|trans }}</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label mb-1">{{ 'delivery.address.city'|trans }}</label>
+                            <select class="form-control" data-delivery-address-target="citySelect" data-placeholder="{{ 'delivery.address.search_city'|trans }}">
+                                {% if form.vars.value and form.vars.value.deliveryCityRef %}
+                                    <option value="{{ form.vars.value.deliveryCityRef }}" selected>{{ form.vars.value.deliveryCityName }}</option>
+                                {% endif %}
+                            </select>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label mb-1">{{ 'delivery.address.warehouse'|trans }}</label>
+                            <select class="form-control" data-delivery-address-target="warehouseSelect" data-placeholder="{{ 'delivery.address.search_warehouse'|trans }}">
+                                {% if form.vars.value and form.vars.value.deliveryWarehouseRef %}
+                                    <option value="{{ form.vars.value.deliveryWarehouseRef }}" selected>{{ form.vars.value.deliveryWarehouseName }}</option>
+                                {% endif %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <small class="text-danger d-block mt-1" data-delivery-address-target="notice" hidden></small>
+
+                    <div class="d-none">
+                        {{ form_widget(form.deliveryType, {attr: form.deliveryType.vars.attr|merge({form: order_form_id})}) }}
+                        {{ form_widget(form.deliveryCityRef, {attr: form.deliveryCityRef.vars.attr|merge({form: order_form_id})}) }}
+                        {{ form_widget(form.deliveryCityName, {attr: form.deliveryCityName.vars.attr|merge({form: order_form_id})}) }}
+                        {{ form_widget(form.deliveryWarehouseRef, {attr: form.deliveryWarehouseRef.vars.attr|merge({form: order_form_id})}) }}
+                        {{ form_widget(form.deliveryWarehouseName, {attr: form.deliveryWarehouseName.vars.attr|merge({form: order_form_id})}) }}
+                    </div>
+
+                    <div class="mt-2">
+                        <label class="form-label mb-1">{{ 'delivery.address.manual'|trans }}</label>
+                        {{ form_widget(form.deliveryAddress, {attr: form.deliveryAddress.vars.attr|merge({form: order_form_id, rows: 2, placeholder: 'admin.order.fields.delivery_address_placeholder'|trans})}) }}
+                        <small class="text-muted d-block" data-delivery-address-target="missingWarning" hidden>{{ 'delivery.address.missing_measurements'|trans }}</small>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>

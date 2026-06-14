@@ -1,0 +1,76 @@
+{% if is_granted('delivery.declaration.view') %}
+	{% set store_id = app.request.attributes.get('store_id') %}
+	<h6 class="mt-4 mb-2">{{ 'delivery.declaration.title'|trans }}</h6>
+
+	{% if declaration %}
+		<table class="table table-sm mb-2">
+			<tbody>
+				<tr>
+					<th>{{ 'delivery.carrier.name'|trans }}</th>
+					<td>{{ declaration.carrier.name }}</td>
+				</tr>
+				<tr>
+					<th>{{ 'delivery.declaration.number'|trans }}</th>
+					<td>{{ declaration.externalNumber ?: '—' }}</td>
+				</tr>
+				<tr>
+					<th>{{ 'delivery.declaration.status'|trans }}</th>
+					<td><span class="badge bg-info">{{ ('delivery.status.' ~ declaration.status.value)|trans }}</span></td>
+				</tr>
+				<tr>
+					<th>{{ 'delivery.declaration.cost'|trans }}</th>
+					<td>{{ declaration.cost is not null ? declaration.cost|money : '—' }}</td>
+				</tr>
+				{% if declaration.errorMessage %}
+					<tr>
+						<th>{{ 'delivery.declaration.error'|trans }}</th>
+						<td class="text-danger">{{ declaration.errorMessage }}</td>
+					</tr>
+				{% endif %}
+				{% if declaration.trackingUrl %}
+					<tr>
+						<th>{{ 'delivery.declaration.tracking'|trans }}</th>
+						<td><a href="{{ declaration.trackingUrl }}" target="_blank" rel="noopener">{{ declaration.trackingUrl }}</a></td>
+					</tr>
+				{% endif %}
+			</tbody>
+		</table>
+
+		<div class="d-flex gap-2">
+			{% if declaration.status.trackable %}
+				<form method="post" action="{{ path('app_admin_shipping_declaration_refresh', {store_id: store_id, id: declaration.id}) }}" class="d-inline">
+					<input type="hidden" name="_token" value="{{ csrf_token('refresh_declaration_' ~ declaration.id) }}">
+					<button class="btn btn-sm btn-light" type="submit"><i class="fa-solid fa-arrows-rotate me-1"></i>{{ 'delivery.declaration.track_refresh'|trans }}</button>
+				</form>
+			{% endif %}
+			{% if declaration.status.cancelable and is_granted('delivery.declaration.cancel') %}
+				<form method="post" action="{{ path('app_admin_shipping_declaration_cancel', {store_id: store_id, id: declaration.id}) }}" class="d-inline" onsubmit="return confirm('{{ 'delivery.declaration.confirm_cancel'|trans }}');">
+					<input type="hidden" name="_token" value="{{ csrf_token('cancel_declaration_' ~ declaration.id) }}">
+					<button class="btn btn-sm btn-outline-danger" type="submit"><i class="fa-solid fa-ban me-1"></i>{{ 'delivery.declaration.cancel'|trans }}</button>
+				</form>
+			{% endif %}
+		</div>
+	{% elseif is_granted('delivery.declaration.create') %}
+		{% if carriers|length > 0 %}
+			<form method="post" action="{{ path('app_admin_shipping_declaration_generate', {store_id: store_id, id: document.id}) }}" class="row g-2 align-items-end">
+				<input type="hidden" name="_token" value="{{ csrf_token('generate_declaration_' ~ document.id) }}">
+				<div class="col-auto">
+					<label class="form-label mb-1">{{ 'delivery.declaration.select_carrier'|trans }}</label>
+					{% set preferredCarrierId = document.order and document.order.deliveryCarrier ? document.order.deliveryCarrier.id : null %}
+					<select name="carrier" class="form-select form-select-sm">
+						{% for storeCarrier in carriers %}
+							<option value="{{ storeCarrier.carrier.id }}" {{ storeCarrier.carrier.id == preferredCarrierId ? 'selected' : '' }}>{{ storeCarrier.carrier.name }}</option>
+						{% endfor %}
+					</select>
+				</div>
+				<div class="col-auto">
+					<button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-file-circle-plus me-1"></i>{{ 'delivery.declaration.generate'|trans }}</button>
+				</div>
+			</form>
+		{% else %}
+			<p class="text-muted mb-0">{{ 'delivery.carrier.empty'|trans }}</p>
+		{% endif %}
+	{% else %}
+		<p class="text-muted mb-0">{{ 'delivery.declaration.none'|trans }}</p>
+	{% endif %}
+{% endif %}

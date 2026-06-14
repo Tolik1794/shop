@@ -4,11 +4,15 @@ namespace App\Form\Admin\Type;
 
 use App\Entity\Currency;
 use App\Entity\Customer;
+use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\Order;
 use App\Entity\Store;
+use App\Enum\DeliveryAddressType;
 use App\Repository\CustomerRepository;
+use App\Repository\Delivery\StoreDeliveryCarrierRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\CallbackTransformer;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TelType;
@@ -23,6 +27,10 @@ use Symfony\Component\Validator\Constraints\Regex;
 
 class OrderType extends AbstractType
 {
+	public function __construct(private readonly StoreDeliveryCarrierRepository $storeDeliveryCarrierRepository)
+	{
+	}
+
 	public function buildForm(FormBuilderInterface $builder, array $options): void
 	{
 		/** @var Store|null $store */
@@ -97,8 +105,41 @@ class OrderType extends AbstractType
 				'required' => true,
 				'attr' => ['class' => 'select2'],
 			])
+			->add('deliveryCarrier', EntityType::class, [
+				'class' => DeliveryCarrier::class,
+				'choices' => $this->enabledCarriers($store),
+				'choice_label' => 'name',
+				'required' => false,
+				'placeholder' => 'delivery.address.none_carrier',
+				'attr' => [
+					'class' => 'select2',
+					'data-delivery-address-target' => 'carrier',
+					'data-action' => 'change->delivery-address#carrierChanged',
+				],
+			])
+			->add('deliveryType', HiddenType::class, [
+				'required' => false,
+				'attr' => ['data-delivery-address-target' => 'type'],
+			])
+			->add('deliveryCityRef', HiddenType::class, [
+				'required' => false,
+				'attr' => ['data-delivery-address-target' => 'cityRef'],
+			])
+			->add('deliveryCityName', HiddenType::class, [
+				'required' => false,
+				'attr' => ['data-delivery-address-target' => 'cityName'],
+			])
+			->add('deliveryWarehouseRef', HiddenType::class, [
+				'required' => false,
+				'attr' => ['data-delivery-address-target' => 'warehouseRef'],
+			])
+			->add('deliveryWarehouseName', HiddenType::class, [
+				'required' => false,
+				'attr' => ['data-delivery-address-target' => 'warehouseName'],
+			])
 			->add('deliveryAddress', TextareaType::class, [
 				'required' => false,
+				'attr' => ['data-delivery-address-target' => 'address'],
 			])
 			->add('orderEntries', CollectionType::class, [
 				'entry_type' => OrderEntryType::class,
@@ -122,6 +163,12 @@ class OrderType extends AbstractType
 				'label' => false,
 			]);
 
+		// Store the delivery type enum through a plain hidden input set by JS.
+		$builder->get('deliveryType')->addModelTransformer(new CallbackTransformer(
+			static fn (?DeliveryAddressType $type): ?string => $type?->value,
+			static fn (?string $value): ?DeliveryAddressType => $value !== null && $value !== '' ? DeliveryAddressType::tryFrom($value) : null,
+		));
+
 		$builder->addEventListener(FormEvents::POST_SET_DATA, static function (FormEvent $event): void {
 			$order = $event->getData();
 			$form = $event->getForm();
@@ -130,6 +177,21 @@ class OrderType extends AbstractType
 				$form->get('version')->setData((string) $order->getVersion());
 			}
 		});
+	}
+
+	/**
+	 * @return DeliveryCarrier[]
+	 */
+	private function enabledCarriers(?Store $store): array
+	{
+		if (!$store instanceof Store) {
+			return [];
+		}
+
+		return array_values(array_filter(array_map(
+			static fn ($storeCarrier): ?DeliveryCarrier => $storeCarrier->getCarrier(),
+			$this->storeDeliveryCarrierRepository->findEnabledForStore($store),
+		)));
 	}
 
 	public function configureOptions(OptionsResolver $resolver): void

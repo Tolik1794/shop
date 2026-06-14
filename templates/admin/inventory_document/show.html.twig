@@ -89,6 +89,13 @@
 			</tbody>
 		</table>
 
+		{% if entity.type.value == 'sale_shipment' %}
+			{{ render(controller('App\\Controller\\Admin\\Delivery\\ShippingDeclarationController::documentSection', {
+				store_id: app.request.attributes.get('store_id'),
+				id: entity.id
+			})) }}
+		{% endif %}
+
 		<h6 class="mt-4 mb-2">{{ 'Stock movements'|trans }}</h6>
 		<table class="table table-sm mb-0">
 			<thead>

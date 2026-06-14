@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Entity\Delivery\ShippingDeclaration;
 use App\Entity\User\User;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
@@ -112,6 +113,12 @@ class InventoryDocument implements WorkflowSubjectInterface
 	#[ORM\OneToMany(mappedBy: 'inventoryDocument', targetEntity: InventoryDocumentLine::class, cascade: ['persist'], orphanRemoval: true)]
 	private Collection $lines;
 
+	/**
+	 * @var Collection<int, ShippingDeclaration>
+	 */
+	#[ORM\OneToMany(mappedBy: 'inventoryDocument', targetEntity: ShippingDeclaration::class)]
+	private Collection $shippingDeclarations;
+
 	public function __construct()
 	{
 		$this->type = InventoryDocumentType::STOCK_ADJUSTMENT;
@@ -121,6 +128,7 @@ class InventoryDocument implements WorkflowSubjectInterface
 		$this->updatedAt = new DateTimeImmutable();
 		$this->reversalDocuments = new ArrayCollection();
 		$this->lines = new ArrayCollection();
+		$this->shippingDeclarations = new ArrayCollection();
 	}
 
 	public function getId(): ?int { return $this->id; }
@@ -217,5 +225,27 @@ class InventoryDocument implements WorkflowSubjectInterface
 		}
 
 		return $this;
+	}
+
+	/**
+	 * @return Collection<int, ShippingDeclaration>
+	 */
+	public function getShippingDeclarations(): Collection
+	{
+		return $this->shippingDeclarations;
+	}
+
+	/**
+	 * The active (non-canceled, non-failed) declaration occupying this shipment, if any.
+	 */
+	public function getActiveShippingDeclaration(): ?ShippingDeclaration
+	{
+		foreach ($this->shippingDeclarations as $declaration) {
+			if ($declaration->getStatus()->isActive()) {
+				return $declaration;
+			}
+		}
+
+		return null;
 	}
 }

@@ -1,0 +1,12 @@
+{% if is_granted('delivery.declaration.create') and carriers|length > 0 %}
+	<div class="d-inline-flex align-items-center gap-2 ms-2">
+		<select class="form-select form-select-sm w-auto" data-bulk-declaration-target="carrier" aria-label="{{ 'delivery.declaration.select_carrier'|trans }}">
+			{% for storeCarrier in carriers %}
+				<option value="{{ storeCarrier.carrier.id }}">{{ storeCarrier.carrier.name }}</option>
+			{% endfor %}
+		</select>
+		<button type="button" class="btn btn-sm btn-primary" data-action="bulk-declaration#submit">
+			<i class="fa-solid fa-file-circle-plus me-1"></i>{{ 'delivery.declaration.generate_bulk'|trans }}
+		</button>
+	</div>
+{% endif %}

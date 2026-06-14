@@ -95,6 +95,10 @@ entity Product {
     * unit: Unit
     baseSalePrice: decimal(14, 4)?
     * autoPricing: bool
+    weight: decimal(10, 3)?
+    lengthCm: decimal(10, 2)?
+    widthCm: decimal(10, 2)?
+    heightCm: decimal(10, 2)?
     * status: ActiveStatusEnum
     * createdAt: DateTimeImmutable
     * updatedAt: DateTimeImmutable

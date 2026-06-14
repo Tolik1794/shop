@@ -7,6 +7,13 @@
 	data-history-link="{{ path('app_admin_inventory_document_history', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}"
 	data-breadcrumb-label="{{ entity.number }}"
 >
+	{% if is_granted('delivery.declaration.create') %}
+		<td class="text-center" data-action="click->bulk-declaration#stop">
+			{% if entity.type.value == 'sale_shipment' %}
+				<input type="checkbox" value="{{ entity.id }}" data-bulk-declaration-target="checkbox" data-action="click->bulk-declaration#stop">
+			{% endif %}
+		</td>
+	{% endif %}
 	<td>{{ entity.documentDate|date('Y-m-d') }}</td>
 	<td><strong>{{ entity.number }}</strong></td>
 	<td>{{ entity.type.value }}</td>

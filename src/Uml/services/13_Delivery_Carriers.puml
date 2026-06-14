@@ -1,0 +1,116 @@
+@startuml
+
+title 13. Delivery carriers service architecture
+
+hide circle
+skinparam linetype ortho
+
+interface DeliveryProviderInterface <<tag: app.delivery_provider>> {
+	+ getCode(): string
+	+ getSettingFields(): CarrierSettingField[]
+	+ createDeclaration(req, creds): DeliveryDeclarationResult
+	+ trackStatus(number, creds): DeliveryTrackingResult
+	+ cancelDeclaration(externalId, creds): DeliveryDeclarationResult
+}
+
+class NovaPoshtaProvider <<adapter>> {
+	+ getCode(): "nova_poshta"
+}
+
+class DeliveryProviderRegistry <<service>> {
+	- providers: iterable
+	+ get(code): DeliveryProviderInterface
+	+ getOrNull(code): ?DeliveryProviderInterface
+	+ has(code): bool
+}
+
+class CarrierSettingField <<value object>> {
+	+ key: string
+	+ label: string
+	+ type: string
+	+ sensitive: bool
+	+ required: bool
+}
+
+class DeliveryShipmentRequest <<value object>> {
+	+ sender: ShipmentParty
+	+ recipient: ShipmentParty
+	+ parcels: ShipmentParcel[]
+	+ options: array
+}
+
+class DeliveryDeclarationResult <<value object>>
+class DeliveryTrackingResult <<value object>>
+class BulkDeclarationResult <<value object>>
+class CarrierCredentials <<value object>>
+
+class CredentialCipher <<service>> {
+	+ encrypt(plain): string
+	+ decrypt(token): ?string
+	.. libsodium secretbox, key from APP_SECRET ..
+}
+
+class StoreDeliveryCarrierManager <<service>> {
+	+ findEnabled(store, carrier): ?StoreDeliveryCarrier
+	+ applyConfiguration(sc, values, fields): void
+	+ decryptCredentials(sc): CarrierCredentials
+}
+
+class DeliveryShipmentRequestFactory <<service>> {
+	+ build(shipment, storeCarrier): DeliveryShipmentRequest
+}
+
+class ShippingDeclarationService <<service>> {
+	+ generate(shipment, carrier, actor): ShippingDeclaration
+	+ generateBulk(shipments, carrier, actor): BulkDeclarationResult
+	+ cancel(declaration, actor): ShippingDeclaration
+	.. two-phase: reserve(tx) -> call(no tx) -> finalize(tx) ..
+}
+
+class ShippingStatusUpdater <<service>> {
+	+ refresh(declaration): bool
+	+ refreshTrackable(limit): int
+}
+
+class ConcurrencyGuard <<service>>
+entity ShippingDeclaration <<versioned>>
+entity StoreDeliveryCarrier
+entity InventoryDocument <<SALE_SHIPMENT>>
+
+DeliveryProviderInterface <|.. NovaPoshtaProvider
+DeliveryProviderRegistry o--> DeliveryProviderInterface : resolves by code
+
+ShippingDeclarationService --> DeliveryProviderRegistry
+ShippingDeclarationService --> DeliveryShipmentRequestFactory
+ShippingDeclarationService --> StoreDeliveryCarrierManager
+ShippingDeclarationService --> ConcurrencyGuard
+ShippingDeclarationService --> ShippingDeclaration : reserves / finalizes
+ShippingDeclarationService ..> DeliveryShipmentRequest
+ShippingDeclarationService ..> BulkDeclarationResult
+
+ShippingStatusUpdater --> DeliveryProviderRegistry
+ShippingStatusUpdater --> StoreDeliveryCarrierManager
+ShippingStatusUpdater --> ConcurrencyGuard
+ShippingStatusUpdater --> ShippingDeclaration : updates status
+
+StoreDeliveryCarrierManager --> CredentialCipher
+StoreDeliveryCarrierManager --> StoreDeliveryCarrier
+StoreDeliveryCarrierManager ..> CarrierCredentials
+
+DeliveryShipmentRequestFactory --> InventoryDocument
+DeliveryShipmentRequestFactory --> StoreDeliveryCarrier
+
+DeliveryProviderInterface ..> CarrierSettingField
+DeliveryProviderInterface ..> DeliveryDeclarationResult
+DeliveryProviderInterface ..> DeliveryTrackingResult
+DeliveryProviderInterface ..> CarrierCredentials
+
+note bottom of ShippingDeclarationService
+  External carrier HTTP never runs inside a DB transaction.
+  Reserve a PENDING declaration under a row lock, call the
+  carrier outside the transaction, then finalize under a lock.
+  One active declaration per shipment document; bulk isolates
+  failures per item.
+end note
+
+@enduml

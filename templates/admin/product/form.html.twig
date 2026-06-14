@@ -79,6 +79,16 @@
                                 <div class="col-12 col-sm-4">{{ form_row(form.canBeManufactured) }}</div>
                             </div>
                         </div>
+                        <div class="col-12">
+                            <h6 class="mt-2 mb-2">{{ 'delivery.product.title'|trans }}</h6>
+                            <p class="text-muted small mb-2">{{ 'delivery.product.hint'|trans }}</p>
+                            <div class="row g-2">
+                                <div class="col-6 col-md-3">{{ form_row(form.weight) }}</div>
+                                <div class="col-6 col-md-3">{{ form_row(form.lengthCm) }}</div>
+                                <div class="col-6 col-md-3">{{ form_row(form.widthCm) }}</div>
+                                <div class="col-6 col-md-3">{{ form_row(form.heightCm) }}</div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>

@@ -1,0 +1,105 @@
+@startuml
+
+title Shop database - Delivery carriers
+
+!include ./_common.puml
+
+enum ShippingDeclarationStatus {
+    pending
+    created
+    in_transit
+    delivered
+    returned
+    canceled
+    failed
+}
+
+entity DeliveryCarrier {
+    * id: int
+    --
+    * code: string(64) <<unique>>
+    * name: string(255)
+    * active: bool
+    * createdAt: DateTimeImmutable
+    * updatedAt: DateTimeImmutable
+}
+
+entity StoreDeliveryCarrier {
+    * id: int
+    --
+    * store: Store
+    * carrier: DeliveryCarrier
+    * enabled: bool
+    credentials: text? <<encrypted>>
+    settings: json?
+    * createdAt: DateTimeImmutable
+    * updatedAt: DateTimeImmutable
+}
+
+entity ShippingDeclaration {
+    * id: int
+    --
+    * version: int <<optimistic lock>>
+    * store: Store
+    * inventoryDocument: InventoryDocument
+    * carrier: DeliveryCarrier
+    * status: ShippingDeclarationStatus
+    externalNumber: string(255)?
+    externalId: string(255)?
+    trackingUrl: string(1024)?
+    cost: decimal(14, 4)?
+    currency: Currency?
+    estimatedDeliveryDate: DateTimeImmutable?
+    recipientSnapshot: json?
+    requestPayload: json?
+    lastResponse: json?
+    errorMessage: text?
+    lastStatusCheckedAt: DateTimeImmutable?
+    createdBy: User?
+    canceledBy: User?
+    * createdAt: DateTimeImmutable
+    * updatedAt: DateTimeImmutable
+    canceledAt: DateTimeImmutable?
+}
+
+DeliveryCarrier ||--o{ StoreDeliveryCarrier : per-store config
+DeliveryCarrier ||--o{ ShippingDeclaration : generated via
+Store ||--o{ StoreDeliveryCarrier : available carriers
+Store ||--o{ ShippingDeclaration : store scope
+InventoryDocument ||--o{ ShippingDeclaration : sale shipment waybills
+DeliveryCarrier |o--o{ Order : selected delivery carrier
+Currency |o--o{ ShippingDeclaration : declared cost currency
+User |o--o{ ShippingDeclaration : creates/cancels
+
+note right of DeliveryCarrier
+  Global carrier catalog. code maps to a registered
+  delivery provider adapter (e.g. "nova_poshta").
+  Globally toggled by active; concrete availability
+  per store depends on StoreDeliveryCarrier.enabled.
+end note
+
+note right of StoreDeliveryCarrier
+  Per-store enablement and configuration of a catalog carrier.
+  Unique (store_id, carrier_id).
+  credentials is an opaque ciphertext blob (sodium, key derived
+  from APP_SECRET); decrypted only when calling the carrier API.
+  settings holds non-sensitive provider settings (sender
+  city/warehouse, default service type, payer, etc.).
+end note
+
+note right of ShippingDeclaration
+  Waybill / declaration (ТТН) generated for a SALE_SHIPMENT
+  inventory document through a carrier provider.
+
+  Mutable business document with externally driven state:
+  - version + row locks protect status changes / cancel.
+  - status is set from the carrier API (not the workflow engine).
+  - one active declaration per inventory document at a time
+    (PENDING/CREATED/IN_TRANSIT/DELIVERED/RETURNED); a new one
+    can be generated only after the previous is CANCELED/FAILED.
+  - recipientSnapshot preserves what was sent at generation time.
+  - external HTTP runs OUTSIDE the DB transaction (two-phase:
+    reserve PENDING row -> call carrier -> finalize result).
+end note
+
+@enduml

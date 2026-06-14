@@ -78,6 +78,12 @@ package "11 Tax" as Tax {
     entity TaxReportDraft
 }
 
+package "12 Delivery carriers" as Delivery {
+    entity DeliveryCarrier
+    entity StoreDeliveryCarrier
+    entity ShippingDeclaration
+}
+
 Store ||--o{ Product
 Store ||--o{ Warehouse
 Store ||--o{ Order
@@ -157,6 +163,14 @@ ProductionOrder ||--o{ ProductionOrderMaterial
 ProductionOrder ||--o{ InventoryDocument
 OrderEntry |o--o{ ProductionOrder
 
+DeliveryCarrier ||--o{ StoreDeliveryCarrier
+DeliveryCarrier ||--o{ ShippingDeclaration
+DeliveryCarrier |o--o{ Order
+Store ||--o{ StoreDeliveryCarrier
+Store ||--o{ ShippingDeclaration
+InventoryDocument ||--o{ ShippingDeclaration
+Currency |o--o{ ShippingDeclaration
+
 note bottom
   Detailed diagrams are split by bounded context in this directory:
   01_Core_Store_Users.puml
@@ -170,6 +184,7 @@ note bottom
   09_Status_And_Audit.puml
   10_Database_Invariants_And_Indexes.puml
   11_Tax.puml
+  12_Delivery.puml
 end note
 
 @enduml

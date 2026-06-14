@@ -270,6 +270,8 @@ export default class extends Controller {
         }
 
         row.dataset.productId = product.id || ''
+        row.dataset.weight = product.weight || ''
+        row.dataset.volume = product.volume || ''
         row.dataset.batchLayers = JSON.stringify(layers)
         row.dataset.sourceType = product.sourceType || (product.warehouseId ? 'stock' : 'production')
         if (sourceSelect) {

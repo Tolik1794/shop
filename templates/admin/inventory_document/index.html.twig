@@ -27,10 +27,14 @@
 			<li><a class="dropdown-item" href="{{ path('app_admin_inventory_document_supplier_return_new', {store_id: app.request.attributes.get('store_id')}) }}">{{ 'Supplier return'|trans }}</a></li>
 		</ul>
 	</div>
+	{{ render(controller('App\\Controller\\Admin\\Delivery\\ShippingDeclarationController::bulkToolbar', {
+		store_id: app.request.attributes.get('store_id')
+	})) }}
 {% endset %}
 
 {% set table_head %}
 	<tr>
+		{% if is_granted('delivery.declaration.create') %}<th class="text-center" style="width: 1%;"><input type="checkbox" data-action="bulk-declaration#toggleAll" aria-label="{{ 'delivery.declaration.generate_bulk'|trans }}"></th>{% endif %}
 		<th>{{ 'Date'|trans }}</th>
 		<th>{{ 'Number'|trans }}</th>
 		<th>{{ 'Type'|trans }}</th>
@@ -47,7 +51,11 @@
 {% endset %}
 
 {% block main_content %}
-	<main class="content" {{ stimulus_controller('reload-card') }}>
+	<main class="content" {{ stimulus_controller('reload-card') }} {{ stimulus_controller('bulk-declaration', {
+		url: path('app_admin_shipping_declaration_bulk', {store_id: app.request.attributes.get('store_id')}),
+		token: csrf_token('bulk_declaration_' ~ app.request.attributes.get('store_id')),
+		emptyMessage: 'delivery.declaration.no_selection'|trans
+	}) }}>
 		<div class="container-fluid p-0">
 			{{ include('admin/_components/_quick_action_flashes.html.twig') }}
 

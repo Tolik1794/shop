@@ -50,6 +50,10 @@ class ProductType extends AbstractType
 		        'attr' => ['class' => 'select2'],
 	        ])
 	        ->add('baseSalePrice')
+	        ->add('weight', null, ['required' => false, 'label' => 'delivery.product.weight'])
+	        ->add('lengthCm', null, ['required' => false, 'label' => 'delivery.product.length'])
+	        ->add('widthCm', null, ['required' => false, 'label' => 'delivery.product.width'])
+	        ->add('heightCm', null, ['required' => false, 'label' => 'delivery.product.height'])
 	        ->add('canBeSold')
 	        ->add('canBePurchased')
 	        ->add('canBeManufactured')

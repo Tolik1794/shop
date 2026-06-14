@@ -43,6 +43,8 @@
         data-order-entry-target="row"
         data-index="{{ entry.vars.name }}"
         data-product-id="{{ product ? product.id : '' }}"
+        data-weight="{{ product and product.weight is not null ? product.weight : '' }}"
+        data-volume="{{ product and product.lengthCm is not null and product.widthCm is not null and product.heightCm is not null ? (product.lengthCm * product.widthCm * product.heightCm / 1000) : '' }}"
         data-batch-id="{{ warehouseStockBatch ? warehouseStockBatch.id : '' }}"
         data-source-type="{{ sourceType }}"
         data-available="{{ available|number_format(4, '.', '') }}"

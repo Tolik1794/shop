@@ -21,6 +21,8 @@ class WorkflowStatusDriftTest extends TestCase
 			'src/Manager/TaxPeriodManager.php',
 			'src/Manager/TaxReportDraftManager.php',
 			'src/Service/BusinessDocumentStatusSynchronizer.php',
+			'src/Service/Delivery/ShippingDeclarationService.php',
+			'src/Service/Delivery/ShippingStatusUpdater.php',
 			'src/Service/InventoryPostingService.php',
 			'src/Service/Lifecycle/ReferenceArchivePolicy.php',
 			'src/Service/StockReservationService.php',

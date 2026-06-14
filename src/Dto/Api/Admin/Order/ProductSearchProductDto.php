@@ -7,6 +7,7 @@ use App\Entity\Product;
 use App\Entity\ProductDiscountRule;
 use App\Entity\Store;
 use App\Entity\Warehouse;
+use App\Service\Delivery\Measurement\ProductMeasurementCalculator;
 use App\Service\Order\OrderBatchPricingService;
 use App\Service\Discount\ProductDiscountResolver;
 use JsonSerializable;
@@ -29,6 +30,8 @@ class ProductSearchProductDto implements JsonSerializable
 		private readonly ?ProductSearchProductionOptionDto $productionOption,
 		private readonly array $discountRules = [],
 		private readonly ?int $defaultDiscountRuleId = null,
+		private readonly ?string $weight = null,
+		private readonly ?string $volume = null,
 	)
 	{
 	}
@@ -124,6 +127,7 @@ class ProductSearchProductDto implements JsonSerializable
 		$defaultDiscountRule = $productDiscountResolver instanceof ProductDiscountResolver
 			? $productDiscountResolver->defaultRule($product, $store)
 			: null;
+		$measurement = new ProductMeasurementCalculator();
 		$hasFallbackOption = $allStockOptionCount === 0 && !$product->isCanBeManufactured();
 
 		if ($hasFallbackOption && in_array(self::fallbackOptionKey($product), $excludedOptionKeys, true)) {
@@ -147,6 +151,8 @@ class ProductSearchProductDto implements JsonSerializable
 			productionOption: $productionOption,
 			discountRules: $discountRules,
 			defaultDiscountRuleId: $defaultDiscountRule?->getId(),
+			weight: $measurement->weightKg($product),
+			volume: $measurement->volumeLiters($product),
 		);
 	}
 
@@ -175,6 +181,8 @@ class ProductSearchProductDto implements JsonSerializable
 			'productionOption' => $this->productionOption,
 			'discountRules' => $this->discountRules,
 			'defaultDiscountRuleId' => $this->defaultDiscountRuleId,
+			'weight' => $this->weight,
+			'volume' => $this->volume,
 		];
 	}
 

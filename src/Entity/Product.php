@@ -43,6 +43,22 @@ class Product
 	#[ORM\Column]
 	private bool $autoPricing = true;
 
+	/** Physical weight in kilograms, used for delivery carrier calculations. */
+	#[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 3, nullable: true)]
+	private ?string $weight = null;
+
+	/** Package length in centimeters; with width/height derives shipping volume. */
+	#[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2, nullable: true)]
+	private ?string $lengthCm = null;
+
+	/** Package width in centimeters. */
+	#[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2, nullable: true)]
+	private ?string $widthCm = null;
+
+	/** Package height in centimeters. */
+	#[ORM\Column(type: Types::DECIMAL, precision: 10, scale: 2, nullable: true)]
+	private ?string $heightCm = null;
+
 	#[ORM\Column(length: 255, enumType: ActiveStatusEnum::class)]
 	private ActiveStatusEnum $status;
 
@@ -196,6 +212,54 @@ class Product
 	public function setAutoPricing(bool $autoPricing): static
 	{
 		$this->autoPricing = $autoPricing;
+
+		return $this;
+	}
+
+	public function getWeight(): ?string
+	{
+		return $this->weight;
+	}
+
+	public function setWeight(?string $weight): static
+	{
+		$this->weight = $weight;
+
+		return $this;
+	}
+
+	public function getLengthCm(): ?string
+	{
+		return $this->lengthCm;
+	}
+
+	public function setLengthCm(?string $lengthCm): static
+	{
+		$this->lengthCm = $lengthCm;
+
+		return $this;
+	}
+
+	public function getWidthCm(): ?string
+	{
+		return $this->widthCm;
+	}
+
+	public function setWidthCm(?string $widthCm): static
+	{
+		$this->widthCm = $widthCm;
+
+		return $this;
+	}
+
+	public function getHeightCm(): ?string
+	{
+		return $this->heightCm;
+	}
+
+	public function setHeightCm(?string $heightCm): static
+	{
+		$this->heightCm = $heightCm;
 
 		return $this;
 	}

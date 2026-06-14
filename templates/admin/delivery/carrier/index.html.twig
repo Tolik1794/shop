@@ -1,0 +1,70 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ 'delivery.carrier.title'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+    {{ include('admin/_components/_resource_breadcrumb.html.twig', {
+        section_label: 'delivery.carrier.title'|trans,
+        section_url: path('app_admin_delivery_carrier_index', {store_id: app.request.attributes.get('store_id')}),
+        current_label: ''
+    }) }}
+{% endblock %}
+
+{% block main_content %}
+    <main class="content">
+        <div class="container-fluid p-0">
+            {{ include('admin/_components/_quick_action_flashes.html.twig') }}
+
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">{{ 'delivery.carrier.title'|trans }}</h5>
+                    <h6 class="card-subtitle text-muted">{{ 'delivery.carrier.subtitle'|trans }}</h6>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover my-0">
+                        <thead>
+                            <tr>
+                                <th>{{ 'delivery.carrier.name'|trans }}</th>
+                                <th>{{ 'delivery.carrier.status'|trans }}</th>
+                                <th>{{ 'delivery.carrier.integration'|trans }}</th>
+                                <th class="text-end">{{ 'Actions'|trans }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in rows %}
+                                <tr>
+                                    <td>{{ row.carrier.name }}</td>
+                                    <td>
+                                        {% if row.enabled %}
+                                            <span class="badge bg-success">{{ 'delivery.carrier.enabled'|trans }}</span>
+                                        {% elseif row.configured %}
+                                            <span class="badge bg-secondary">{{ 'delivery.carrier.disabled'|trans }}</span>
+                                        {% else %}
+                                            <span class="badge bg-light text-dark">{{ 'delivery.carrier.not_configured'|trans }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if row.integration_available %}
+                                            <span class="text-success"><i class="fa-solid fa-plug-circle-check me-1"></i>{{ 'delivery.carrier.integration_available'|trans }}</span>
+                                        {% else %}
+                                            <span class="text-muted"><i class="fa-solid fa-plug-circle-xmark me-1"></i>{{ 'delivery.carrier.integration_pending'|trans }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        {% if is_granted('delivery.carrier.manage') %}
+                                            <a class="btn btn-sm btn-light" href="{{ path('app_admin_delivery_carrier_configure', {store_id: store.id, carrier_id: row.carrier.id}) }}">
+                                                <i class="fa-solid fa-gear me-1"></i>{{ 'delivery.carrier.configure'|trans }}
+                                            </a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% else %}
+                                <tr><td colspan="4" class="text-muted">{{ 'delivery.carrier.empty'|trans }}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+{% endblock %}

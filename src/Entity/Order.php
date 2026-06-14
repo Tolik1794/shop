@@ -2,7 +2,9 @@
 
 namespace App\Entity;
 
+use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\User\User;
+use App\Enum\DeliveryAddressType;
 use App\Enum\PaymentStatusEnum;
 use App\Workflow\WorkflowSubjectInterface;
 use DateTimeImmutable;
@@ -49,6 +51,28 @@ class Order implements WorkflowSubjectInterface
 
 	#[ORM\Column(type: Types::TEXT, nullable: true)]
 	private ?string $deliveryAddress = null;
+
+	#[ORM\ManyToOne]
+	private ?DeliveryCarrier $deliveryCarrier = null;
+
+	#[ORM\Column(length: 32, enumType: DeliveryAddressType::class, nullable: true)]
+	private ?DeliveryAddressType $deliveryType = null;
+
+	/** Carrier reference of the recipient city (e.g. Nova Poshta CityRef). */
+	#[ORM\Column(length: 255, nullable: true)]
+	private ?string $deliveryCityRef = null;
+
+	/** Human-readable city name snapshot for display and address composition. */
+	#[ORM\Column(length: 255, nullable: true)]
+	private ?string $deliveryCityName = null;
+
+	/** Carrier reference of the recipient warehouse/postomat. */
+	#[ORM\Column(length: 255, nullable: true)]
+	private ?string $deliveryWarehouseRef = null;
+
+	/** Human-readable warehouse/postomat name snapshot. */
+	#[ORM\Column(length: 255, nullable: true)]
+	private ?string $deliveryWarehouseName = null;
 
 	#[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 4)]
 	private ?string $totalAmount = null;
@@ -209,6 +233,18 @@ class Order implements WorkflowSubjectInterface
 	public function setCustomerEmailSnapshot(?string $customerEmailSnapshot): self { $this->customerEmailSnapshot = $customerEmailSnapshot; return $this; }
 	public function getDeliveryAddress(): ?string { return $this->deliveryAddress; }
 	public function setDeliveryAddress(?string $deliveryAddress): self { $this->deliveryAddress = $deliveryAddress; return $this; }
+	public function getDeliveryCarrier(): ?DeliveryCarrier { return $this->deliveryCarrier; }
+	public function setDeliveryCarrier(?DeliveryCarrier $deliveryCarrier): self { $this->deliveryCarrier = $deliveryCarrier; return $this; }
+	public function getDeliveryType(): ?DeliveryAddressType { return $this->deliveryType; }
+	public function setDeliveryType(?DeliveryAddressType $deliveryType): self { $this->deliveryType = $deliveryType; return $this; }
+	public function getDeliveryCityRef(): ?string { return $this->deliveryCityRef; }
+	public function setDeliveryCityRef(?string $deliveryCityRef): self { $this->deliveryCityRef = $deliveryCityRef; return $this; }
+	public function getDeliveryCityName(): ?string { return $this->deliveryCityName; }
+	public function setDeliveryCityName(?string $deliveryCityName): self { $this->deliveryCityName = $deliveryCityName; return $this; }
+	public function getDeliveryWarehouseRef(): ?string { return $this->deliveryWarehouseRef; }
+	public function setDeliveryWarehouseRef(?string $deliveryWarehouseRef): self { $this->deliveryWarehouseRef = $deliveryWarehouseRef; return $this; }
+	public function getDeliveryWarehouseName(): ?string { return $this->deliveryWarehouseName; }
+	public function setDeliveryWarehouseName(?string $deliveryWarehouseName): self { $this->deliveryWarehouseName = $deliveryWarehouseName; return $this; }
 	public function getTotalAmount(): ?string { return $this->totalAmount; }
 	public function setTotalAmount(string $totalAmount): self { $this->totalAmount = $totalAmount; return $this; }
 	public function getTotalAmountBase(): ?string { return $this->totalAmountBase; }
