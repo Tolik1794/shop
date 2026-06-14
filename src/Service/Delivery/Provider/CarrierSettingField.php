@@ -18,6 +18,9 @@ final readonly class CarrierSettingField
 	public const string TYPE_NUMBER = 'number';
 	public const string SCOPE_ACCOUNT = 'account';
 	public const string SCOPE_DISPATCH = 'dispatch';
+	public const string SECTION_CONNECTION = 'connection';
+	public const string SECTION_DEFAULTS = 'defaults';
+	public const string SECTION_DISPATCH = 'dispatch';
 
 	public function __construct(
 		public string $key,
@@ -27,6 +30,7 @@ final readonly class CarrierSettingField
 		public bool $required = false,
 		public ?string $help = null,
 		public string $scope = self::SCOPE_ACCOUNT,
+		public string $section = self::SECTION_DEFAULTS,
 	)
 	{
 	}

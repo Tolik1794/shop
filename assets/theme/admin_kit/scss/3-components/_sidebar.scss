@@ -183,6 +183,12 @@ a.sidebar-link {
   }
 }
 
+.sidebar-dropdown .sidebar-dropdown {
+  margin-left: .75rem;
+  margin-right: 0;
+  border-left-color: rgba($gray-200, .16);
+}
+
 // Sidebar brand
 .sidebar-brand {
   font-weight: $sidebar-brand-font-weight;

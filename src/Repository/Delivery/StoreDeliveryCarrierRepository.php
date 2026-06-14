@@ -28,6 +28,19 @@ class StoreDeliveryCarrierRepository extends ServiceEntityRepository
 		return $this->findOneBy(['store' => $store, 'carrier' => $carrier]);
 	}
 
+	/** @return StoreDeliveryCarrier[] */
+	public function findForStore(Store $store): array
+	{
+		return $this->createQueryBuilder('storeCarrier')
+			->innerJoin('storeCarrier.carrier', 'carrier')
+			->addSelect('carrier')
+			->andWhere('storeCarrier.store = :store')
+			->setParameter('store', $store)
+			->orderBy('carrier.name', 'ASC')
+			->getQuery()
+			->getResult();
+	}
+
 	/**
 	 * Enabled carriers for a store, ready to be offered for declaration generation.
 	 *

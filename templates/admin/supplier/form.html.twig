@@ -1,12 +1,19 @@
 {% extends 'admin/_store_components/layout.html.twig' %}
 
-{% block title %}Supplier{% endblock %}
+{% block title %}{{ entity.id ? 'admin.supplier.title.edit'|trans : 'admin.supplier.title.new'|trans }}{% endblock %}
 
 {% block navbar_breadcrumb %}
-    {{ include('admin/_components/_resource_breadcrumb.html.twig', {
-        section_label: 'Suppliers',
-        section_url: path('app_admin_supplier_index', {store_id: app.request.attributes.get('store_id')}),
-        current_label: entity.id ? entity.name : 'New'
+    {% set page_breadcrumb %}
+        {{ include('admin/_components/_resource_breadcrumb.html.twig', {
+            section_label: 'Suppliers'|trans,
+            section_url: path('app_admin_supplier_index', {store_id: app.request.attributes.get('store_id')}),
+            current_label: entity.id ? entity.name : 'admin.common.new'|trans
+        }) }}
+    {% endset %}
+    {{ include('admin/_components/_navbar_header.html.twig', {
+        title: entity.id ? 'admin.supplier.title.edit'|trans : 'admin.supplier.title.new'|trans,
+        subtitle: entity.id ? entity.name : '',
+        breadcrumb: page_breadcrumb
     }) }}
 {% endblock %}
 

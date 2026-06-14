@@ -16,7 +16,7 @@ class DispatchLocationCarrierType extends AbstractType
 	{
 		$builder->add('enabled', CheckboxType::class, ['required' => false, 'label' => 'delivery.field.enabled']);
 		foreach ($options['fields'] as $field) {
-			$builder->add($field->key, TextType::class, ['mapped' => false, 'required' => $field->required, 'label' => $field->label, 'help' => $field->help]);
+			$builder->add($field->key, TextType::class, ['mapped' => false, 'required' => false, 'label' => $field->label, 'help' => $field->help]);
 		}
 	}
 

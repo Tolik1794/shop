@@ -1,0 +1,4 @@
+interface:
+  display_name: "Shop Dynamic Collection Form"
+  short_description: "Build dynamic Symfony collection admin forms"
+  default_prompt: "Use $shop-dynamic-collection-form to create a dynamic collection admin form consistent with the purchase form."

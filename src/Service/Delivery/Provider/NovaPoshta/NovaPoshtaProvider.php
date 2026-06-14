@@ -42,11 +42,11 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 	public function getSettingFields(): array
 	{
 		return [
-			new CarrierSettingField('apiKey', 'delivery.field.api_key', CarrierSettingField::TYPE_PASSWORD, sensitive: true, required: true),
-			new CarrierSettingField('senderRef', 'delivery.field.np_sender_ref', help: 'delivery.field.np_ref_help'),
-			new CarrierSettingField('senderContactRef', 'delivery.field.np_sender_contact_ref', scope: CarrierSettingField::SCOPE_DISPATCH),
-			new CarrierSettingField('senderCityRef', 'delivery.field.np_sender_city_ref', scope: CarrierSettingField::SCOPE_DISPATCH),
-			new CarrierSettingField('senderWarehouseRef', 'delivery.field.np_sender_warehouse_ref', scope: CarrierSettingField::SCOPE_DISPATCH),
+			new CarrierSettingField('apiKey', 'delivery.field.api_key', CarrierSettingField::TYPE_PASSWORD, sensitive: true, required: true, section: CarrierSettingField::SECTION_CONNECTION),
+			new CarrierSettingField('senderRef', 'delivery.field.np_sender_ref', required: true, help: 'delivery.field.np_ref_help', section: CarrierSettingField::SECTION_CONNECTION),
+			new CarrierSettingField('senderContactRef', 'delivery.field.np_sender_contact_ref', required: true, scope: CarrierSettingField::SCOPE_DISPATCH, section: CarrierSettingField::SECTION_DISPATCH),
+			new CarrierSettingField('senderCityRef', 'delivery.field.np_sender_city_ref', required: true, scope: CarrierSettingField::SCOPE_DISPATCH, section: CarrierSettingField::SECTION_DISPATCH),
+			new CarrierSettingField('senderWarehouseRef', 'delivery.field.np_sender_warehouse_ref', required: true, scope: CarrierSettingField::SCOPE_DISPATCH, section: CarrierSettingField::SECTION_DISPATCH),
 			new CarrierSettingField('serviceType', 'delivery.field.np_service_type', help: 'delivery.field.np_service_type_help'),
 			new CarrierSettingField('payerType', 'delivery.field.np_payer_type'),
 			new CarrierSettingField('paymentMethod', 'delivery.field.np_payment_method'),

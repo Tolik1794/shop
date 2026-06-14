@@ -1,0 +1,4 @@
+interface:
+  display_name: "Shop Basic Admin Form"
+  short_description: "Create consistent Symfony admin CRUD forms"
+  default_prompt: "Use $shop-basic-admin-form to create a basic admin CRUD form consistent with the supplier form."

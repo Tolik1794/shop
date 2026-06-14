@@ -231,6 +231,10 @@ const initializeSidebarCollapse = () => {
         return;
       }
 
+      if(link.closest(".sidebar-dropdown")) {
+        return;
+      }
+
       event.preventDefault();
       event.stopPropagation();
       const item = link.closest(".sidebar-item");
@@ -264,6 +268,11 @@ const initializeSidebarCollapse = () => {
 
       const link = event.target.closest('.js-sidebar [data-bs-toggle="collapse"]');
       if(link) {
+        if(link.closest(".sidebar-dropdown")) {
+          cancelSubmenuClose();
+          return;
+        }
+
         const item = link.closest(".sidebar-item");
         if(item) {
           cancelSubmenuClose();

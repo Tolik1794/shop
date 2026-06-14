@@ -7,6 +7,8 @@ use App\Entity\Store;
 use App\Form\Admin\Type\StoreDeliveryCarrierType;
 use App\Repository\Delivery\DeliveryCarrierRepository;
 use App\Repository\Delivery\DispatchLocationRepository;
+use App\Repository\Delivery\DispatchLocationCarrierRepository;
+use App\Service\Delivery\DeliveryConfigurationInspector;
 use App\Service\Delivery\Provider\DeliveryProviderRegistry;
 use App\Service\Delivery\StoreDeliveryCarrierManager;
 use App\Tools\AbstractAdvancedController;
@@ -29,6 +31,8 @@ class StoreDeliveryCarrierController extends AbstractAdvancedController
 		private readonly DeliveryProviderRegistry $providerRegistry,
 		private readonly DeliveryCarrierRepository $carrierRepository,
 		private readonly DispatchLocationRepository $dispatchLocationRepository,
+		private readonly DispatchLocationCarrierRepository $dispatchLocationCarrierRepository,
+		private readonly DeliveryConfigurationInspector $configurationInspector,
 	)
 	{
 	}
@@ -37,14 +41,26 @@ class StoreDeliveryCarrierController extends AbstractAdvancedController
 	public function index(#[MapEntity(expr: 'repository.find(store_id)')] Store $store): Response
 	{
 		$rows = [];
+		$storeCarriersByCarrier = [];
+		foreach ($this->storeCarrierManager->getRepository()->findForStore($store) as $storeCarrier) {
+			$storeCarriersByCarrier[$storeCarrier->getCarrier()?->getId()] = $storeCarrier;
+		}
+		$mappingsByStoreCarrier = [];
+		foreach ($this->dispatchLocationCarrierRepository->findForStore($store) as $mapping) {
+			$mappingsByStoreCarrier[$mapping->getStoreDeliveryCarrier()?->getId()][] = $mapping;
+		}
+
 		foreach ($this->carrierRepository->findActiveOrdered() as $carrier) {
-			$storeCarrier = $this->storeCarrierManager->getRepository()->findOneForStoreAndCarrier($store, $carrier);
+			$storeCarrier = $storeCarriersByCarrier[$carrier->getId()] ?? null;
+			$provider = $this->providerRegistry->getOrNull($carrier->getCode() ?? '');
 
 			$rows[] = [
 				'carrier' => $carrier,
+				'storeCarrier' => $storeCarrier,
 				'enabled' => $storeCarrier?->isEnabled() ?? false,
 				'configured' => $storeCarrier !== null,
-				'integration_available' => $this->providerRegistry->has($carrier->getCode() ?? ''),
+				'integration_available' => $provider !== null,
+				'summary' => $this->configurationInspector->inspect($storeCarrier, $provider, $mappingsByStoreCarrier[$storeCarrier?->getId()] ?? []),
 			];
 		}
 
@@ -70,6 +86,8 @@ class StoreDeliveryCarrierController extends AbstractAdvancedController
 			$provider?->getSettingFields() ?? [],
 			static fn ($field): bool => $field->scope === \App\Service\Delivery\Provider\CarrierSettingField::SCOPE_ACCOUNT,
 		));
+		$connectionFields = array_values(array_filter($fields, static fn ($field): bool => $field->section === \App\Service\Delivery\Provider\CarrierSettingField::SECTION_CONNECTION));
+		$defaultFields = array_values(array_filter($fields, static fn ($field): bool => $field->section !== \App\Service\Delivery\Provider\CarrierSettingField::SECTION_CONNECTION));
 
 		$form = $this->createForm(StoreDeliveryCarrierType::class, $storeCarrier, [
 			'method' => 'POST',
@@ -108,6 +126,13 @@ class StoreDeliveryCarrierController extends AbstractAdvancedController
 			'has_secret' => $values['__hasSecret'] ?? false,
 			'storeCarrier' => $storeCarrier,
 			'dispatchLocations' => $this->dispatchLocationRepository->findBy(['store' => $store], ['name' => 'ASC']),
+			'connection_fields' => $connectionFields,
+			'default_fields' => $defaultFields,
+			'summary' => $this->configurationInspector->inspect(
+				$storeCarrier,
+				$provider,
+				$storeCarrier->getId() !== null ? $this->dispatchLocationCarrierRepository->findForStoreCarrier($storeCarrier) : [],
+			),
 		]);
 	}
 }

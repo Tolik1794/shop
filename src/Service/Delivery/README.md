@@ -79,6 +79,10 @@ EntityManager і це зламало б решту елементів масов
   (`Order.deliveryCityRef`/`deliveryWarehouseRef`) і ТК (`Order.deliveryCarrier`)
   підставляються у декларацію через `DeliveryShipmentRequestFactory`.
 - Per-store конфіг: `/admin/store/{store_id}/delivery/carrier` (право `delivery.carrier.*`).
+- Delivery admin UX об’єднано в `Склад` → `Доставка`: список служб показує readiness
+  API та проблеми, а форма фізичної точки одним submit зберігає базові дані й
+  `DispatchLocationCarrier` для всіх підключених служб. Контакти відправника
+  залишаються перевикористовуваними, але створюються/редагуються inline у формі точки.
 - Генерація на складських документах (`InventoryDocument` типу `SALE_SHIPMENT`,
   стан `DRAFT` або `POSTED`): поодинока — на картці документа; масова — чекбокси +
   тулбар у списку складських документів (право `delivery.declaration.create`).

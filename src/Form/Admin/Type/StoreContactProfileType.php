@@ -16,7 +16,7 @@ class StoreContactProfileType extends AbstractType
 	public function buildForm(FormBuilderInterface $builder, array $options): void
 	{
 		$builder
-			->add('name', null, ['label' => 'delivery.dispatch.contact_profile'])
+			->add('name', null, ['label' => 'delivery.dispatch.sender_contact'])
 			->add('contactName', null, ['required' => false, 'label' => 'delivery.dispatch.contact_name'])
 			->add('phone', TelType::class, ['label' => 'admin.common.phone'])
 			->add('email', EmailType::class, ['required' => false, 'label' => 'admin.common.email'])

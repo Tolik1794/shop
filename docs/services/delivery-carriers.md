@@ -94,3 +94,8 @@ normalization. No orchestration changes are required.
 Provider configuration fields declare account or dispatch scope. API keys,
 counterparty identifiers and common defaults belong to the account; city,
 branch and sender-contact refs belong to `DispatchLocationCarrier`.
+
+The provider field schema also assigns account fields to connection or default
+sections. `DeliveryConfigurationInspector` uses required-field metadata to build
+admin readiness summaries without making live carrier API requests. Incomplete
+configuration remains saveable; readiness only explains what is missing.

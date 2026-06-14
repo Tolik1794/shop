@@ -21,7 +21,7 @@ class WarehouseType extends AbstractType
 	            'choices' => $options['dispatch_locations'],
 	            'required' => false,
 	            'placeholder' => 'delivery.dispatch.location_placeholder',
-	            'label' => 'delivery.dispatch.location',
+	            'label' => 'delivery.dispatch.primary_location',
 	            'attr' => ['class' => 'select2'],
             ])
         ;

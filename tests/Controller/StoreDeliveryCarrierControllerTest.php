@@ -41,6 +41,11 @@ class StoreDeliveryCarrierControllerTest extends WebTestCase
 
 		self::assertResponseIsSuccessful();
 		self::assertSelectorTextContains('body', 'Nova Poshta');
+		self::assertSelectorTextContains('thead', 'API status');
+		self::assertSelectorTextContains('thead', 'Configured locations');
+		self::assertSelectorTextContains('thead', 'Configuration issues');
+		self::assertSelectorTextContains('.delivery-navigation', 'Dispatch locations');
+		self::assertSelectorExists('#menu-warehouse #menu-delivery');
 	}
 
 	public function testConfigureEnablesCarrier(): void
@@ -54,6 +59,15 @@ class StoreDeliveryCarrierControllerTest extends WebTestCase
 			sprintf('/admin/store/%d/delivery/carrier/%d/configure', $store->getId(), $carrier->getId()),
 		);
 		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('.navbar-page-header__title', 'Nova Poshta');
+		self::assertSelectorTextContains('.navbar-page-header__subtitle', 'Carrier availability and API settings for this store.');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Delivery carriers');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Nova Poshta');
+		self::assertSelectorTextContains('body', 'Overview');
+		self::assertSelectorTextContains('body', 'API connection');
+		self::assertSelectorTextContains('body', 'Default settings');
+		self::assertSelectorTextContains('body', 'Dispatch locations');
+		self::assertSelectorExists('.form-actions');
 
 		$form = $crawler->filter('form')->form();
 		$form['store_delivery_carrier[enabled]']->tick();
