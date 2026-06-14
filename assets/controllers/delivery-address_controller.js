@@ -12,20 +12,42 @@ export default class extends Controller {
     static targets = [
         'carrier', 'type', 'cityRef', 'cityName', 'warehouseRef', 'warehouseName',
         'address', 'citySelect', 'warehouseSelect', 'typeToggle', 'missingWarning', 'notice',
+        'structuredField', 'warehouseField', 'warehouseLabel', 'addressField', 'addressLabel', 'manualAction',
+        'structuredAction', 'commentField', 'preview', 'previewCarrier', 'previewType', 'previewCity',
+        'previewDestination', 'dimensionsWarning',
     ]
-    static values = { citiesUrl: String, warehousesUrl: String }
+    static values = {
+        citiesUrl: String,
+        warehousesUrl: String,
+        lookupFailed: String,
+        warehousePlaceholderDisabled: String,
+        warehousePlaceholderEnabled: String,
+        initialType: String,
+    }
 
     connect() {
-        if (!window.$ || !$.fn.select2) {
-            return
+        this.refreshMeasurements = this.refreshMeasurements.bind(this)
+        document.addEventListener('product-search:add', this.refreshMeasurements)
+        document.addEventListener('order-entry:changed', this.refreshMeasurements)
+        document.addEventListener('order-entry:remove', this.refreshMeasurements)
+
+        if (window.$ && $.fn.select2) {
+            this.initCitySelect()
+            this.initWarehouseSelect()
         }
 
-        this.initCitySelect()
-        this.initWarehouseSelect()
+        this.syncInitialType()
         this.refreshAvailability()
+        this.refreshMode()
+        this.refreshPreview()
+        this.refreshMeasurements()
     }
 
     disconnect() {
+        document.removeEventListener('product-search:add', this.refreshMeasurements)
+        document.removeEventListener('order-entry:changed', this.refreshMeasurements)
+        document.removeEventListener('order-entry:remove', this.refreshMeasurements)
+
         if (window.$ && $.fn.select2) {
             this.destroy(this.citySelectTarget)
             this.destroy(this.warehouseSelectTarget)
@@ -48,6 +70,7 @@ export default class extends Controller {
                     this.showNotice(data.notice)
                     return data
                 },
+                error: () => this.showNotice(this.lookupFailedValue),
             },
         }).on('select2:select', () => self.cityChanged()).on('select2:clear', () => self.cityChanged())
     }
@@ -77,6 +100,7 @@ export default class extends Controller {
                     this.showNotice(data.notice)
                     return data
                 },
+                error: () => this.showNotice(this.lookupFailedValue),
             },
         }).on('select2:select', () => self.warehouseChanged()).on('select2:clear', () => self.warehouseChanged())
     }
@@ -90,6 +114,7 @@ export default class extends Controller {
         this.warehouseNameTarget.value = ''
         this.refreshAvailability()
         this.compose()
+        this.refreshPreview()
     }
 
     cityChanged() {
@@ -102,6 +127,7 @@ export default class extends Controller {
         this.warehouseNameTarget.value = ''
         this.refreshAvailability()
         this.compose()
+        this.refreshPreview()
     }
 
     warehouseChanged() {
@@ -110,43 +136,71 @@ export default class extends Controller {
         this.warehouseNameTarget.value = warehouse ? warehouse.text : ''
         this.typeTarget.value = this.toggleValue()
         this.compose()
+        this.refreshPreview()
     }
 
     typeChanged() {
         this.typeTarget.value = this.toggleValue()
-        // Type filter changed: clear warehouse so the user re-picks from the filtered list.
-        this.clearSelect(this.warehouseSelectTarget)
-        this.warehouseRefTarget.value = ''
-        this.warehouseNameTarget.value = ''
+        this.clearWarehouse()
+        if (this.isCourier()) {
+            this.addressTarget.value = ''
+        }
+        this.refreshMode()
+        this.refreshAvailability()
         this.compose()
+        this.refreshPreview()
+    }
+
+    manualMode() {
+        this.typeTarget.value = 'manual'
+        this.clearStructuredSelection()
+        this.showNotice('')
+        this.refreshMode()
+        this.refreshPreview()
+        this.addressTarget.focus()
+    }
+
+    structuredMode() {
+        this.typeTarget.value = 'warehouse'
+        const warehouseToggle = this.typeToggleTargets.find((toggle) => toggle.value === 'warehouse')
+        if (warehouseToggle) {
+            warehouseToggle.checked = true
+        }
+        this.refreshMode()
+        this.refreshAvailability()
+        this.refreshPreview()
     }
 
     // Enables city/warehouse only when a carrier is selected.
     refreshAvailability() {
-        const enabled = this.carrierId() !== ''
+        const enabled = this.carrierId() !== '' && !this.isManual()
+        const warehouseEnabled = enabled && this.cityRefTarget.value !== '' && !this.isCourier()
         this.citySelectTarget.disabled = !enabled
-        this.warehouseSelectTarget.disabled = !enabled || this.cityRefTarget.value === ''
+        this.warehouseSelectTarget.disabled = !warehouseEnabled
+        this.updateWarehousePlaceholder(warehouseEnabled)
     }
 
     showNotice(text) {
         if (this.hasNoticeTarget) {
-            this.noticeTarget.textContent = text || ''
             this.noticeTarget.hidden = !text
         }
     }
 
     compose() {
+        if (this.isManual() || this.isCourier()) {
+            return
+        }
+
         const parts = [this.cityNameTarget.value, this.warehouseNameTarget.value].filter((value) => value && value.trim() !== '')
 
-        if (parts.length > 0) {
-            this.addressTarget.value = parts.join(', ')
-        }
+        this.addressTarget.value = parts.join(', ')
     }
 
     measure() {
         let weight = 0
         let volume = 0
         let missing = false
+        let hasEntries = false
 
         // The order settings card is associated to the form via the HTML form
         // attribute and may live outside <form>, so query rows document-wide
@@ -157,6 +211,7 @@ export default class extends Controller {
             if (quantity <= 0) {
                 return
             }
+            hasEntries = true
             const rowWeight = parseFloat(row.dataset.weight)
             const rowVolume = parseFloat(row.dataset.volume)
             if (Number.isNaN(rowWeight) || Number.isNaN(rowVolume)) {
@@ -171,7 +226,7 @@ export default class extends Controller {
         })
 
         if (this.hasMissingWarningTarget) {
-            this.missingWarningTarget.hidden = !missing
+            this.missingWarningTarget.hidden = !hasEntries || !missing
         }
 
         return { weight: weight > 0 ? weight.toFixed(3) : '', volume: volume > 0 ? volume.toFixed(3) : '' }
@@ -195,13 +250,125 @@ export default class extends Controller {
         return this.toggleValue() === 'postomat' ? 'postomat' : 'branch'
     }
 
+    syncInitialType() {
+        const value = this.typeTarget.value || this.initialTypeValue || this.toggleValue()
+        this.typeTarget.value = value
+        const toggle = this.typeToggleTargets.find((candidate) => candidate.value === value)
+        if (toggle) {
+            toggle.checked = true
+        }
+    }
+
+    refreshMode() {
+        const manual = this.isManual()
+        const courier = this.isCourier()
+        this.structuredFieldTargets.forEach((field) => {
+            field.hidden = manual
+        })
+        this.warehouseFieldTarget.hidden = manual || courier
+        this.addressFieldTarget.hidden = !manual && !courier
+        if (this.hasCommentFieldTarget) {
+            this.commentFieldTarget.hidden = !courier
+        }
+        this.manualActionTarget.hidden = manual
+        this.structuredActionTarget.hidden = !manual
+        this.warehouseLabelTarget.textContent = this.typeTarget.value === 'postomat'
+            ? this.warehouseLabelTarget.dataset.postomatLabel
+            : this.warehouseLabelTarget.dataset.warehouseLabel
+        this.addressLabelTarget.textContent = courier
+            ? this.addressLabelTarget.dataset.courierLabel
+            : this.addressLabelTarget.dataset.manualLabel
+    }
+
+    refreshPreview() {
+        const carrier = this.carrierId() !== '' && this.carrierTarget.selectedOptions.length > 0
+            ? this.carrierTarget.selectedOptions[0].text.trim()
+            : ''
+        const type = this.typeLabel()
+        const city = this.isManual() ? '' : this.cityNameTarget.value.trim()
+        const destination = this.isManual()
+            ? this.addressTarget.value.trim()
+            : (this.isCourier() ? this.addressTarget.value : this.warehouseNameTarget.value).trim()
+
+        this.previewCarrierTarget.textContent = carrier
+        this.previewTypeTarget.textContent = type
+        this.previewCityTarget.textContent = city
+        this.previewDestinationTarget.textContent = destination
+        this.previewValueTargets().forEach((target) => {
+            target.hidden = target.textContent.trim() === ''
+        })
+        this.previewTarget.hidden = destination === ''
+    }
+
+    addressChanged() {
+        this.refreshPreview()
+    }
+
+    refreshMeasurements() {
+        this.measure()
+    }
+
+    isManual() {
+        return this.typeTarget.value === 'manual'
+    }
+
+    isCourier() {
+        return this.typeTarget.value === 'courier'
+    }
+
+    typeLabel() {
+        if (this.isManual()) {
+            return this.addressLabelTarget.dataset.manualLabel
+        }
+
+        const toggle = this.typeToggleTargets.find((candidate) => candidate.value === this.typeTarget.value)
+        const label = toggle ? document.querySelector(`label[for="${toggle.id}"]`) : null
+        return label ? label.textContent.trim() : ''
+    }
+
+    previewValueTargets() {
+        return [
+            this.previewCarrierTarget,
+            this.previewTypeTarget,
+            this.previewCityTarget,
+            this.previewDestinationTarget,
+        ]
+    }
+
+    clearStructuredSelection() {
+        this.clearSelect(this.citySelectTarget)
+        this.cityRefTarget.value = ''
+        this.cityNameTarget.value = ''
+        this.clearWarehouse()
+    }
+
+    clearWarehouse() {
+        this.clearSelect(this.warehouseSelectTarget)
+        this.warehouseRefTarget.value = ''
+        this.warehouseNameTarget.value = ''
+    }
+
+    updateWarehousePlaceholder(enabled) {
+        const placeholder = enabled ? this.warehousePlaceholderEnabledValue : this.warehousePlaceholderDisabledValue
+        this.warehouseSelectTarget.dataset.placeholder = placeholder
+
+        if (window.$ && $(this.warehouseSelectTarget).data('select2')) {
+            const renderedPlaceholder = $(this.warehouseSelectTarget).next('.select2').find('.select2-selection__placeholder')
+            renderedPlaceholder.text(placeholder)
+        }
+    }
+
     selected(select) {
         const data = $(select).select2('data')
         return data && data.length > 0 ? { id: data[0].id, text: data[0].text } : null
     }
 
     clearSelect(select) {
-        $(select).val(null).trigger('change')
+        if (window.$ && $(select).data('select2')) {
+            $(select).val(null).trigger('change')
+        } else {
+            select.value = ''
+        }
     }
 
     destroy(select) {

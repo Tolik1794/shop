@@ -11,6 +11,7 @@ use App\Entity\Store;
 use App\Entity\Customer;
 use App\Entity\User\User;
 use App\Enum\CommentTypeEnum;
+use App\Enum\DeliveryAddressType;
 use App\Exception\ConcurrencyConflictException;
 use App\Exception\ProductionDemandException;
 use App\Form\Admin\FilterType\OrderFilterType;
@@ -177,6 +178,7 @@ class OrderController extends AbstractAdvancedController
 			try {
 				$this->orderManager->saveOrder($order);
 				$this->saveDraftComments($form, $order);
+				$this->saveDeliveryComment($form, $order);
 			} catch (ConcurrencyConflictException $exception) {
 				$form->addError(new FormError($exception->getMessage()));
 
@@ -251,6 +253,7 @@ class OrderController extends AbstractAdvancedController
 
 			try {
 				$this->orderManager->saveOrder($order, $removedEntries);
+				$this->saveDeliveryComment($form, $order);
 			} catch (ConcurrencyConflictException $exception) {
 				$form->addError(new FormError($exception->getMessage()));
 
@@ -850,6 +853,7 @@ class OrderController extends AbstractAdvancedController
 			'method' => 'POST',
 			'store' => $store,
 			'can_discount_override' => $this->isGranted(OrderEntryDiscountService::OVERRIDE_PERMISSION),
+			'can_comment' => $this->isGranted('order.comment.manage'),
 			'attr' => [
 				'data-select-two-target' => 'form',
 			],
@@ -894,6 +898,18 @@ class OrderController extends AbstractAdvancedController
 		}
 
 		return trim((string) $form->get($name)->getData());
+	}
+
+	private function saveDeliveryComment(FormInterface $form, Order $order): void
+	{
+		$user = $this->getUser();
+		$body = $this->getSubmittedString($form, 'deliveryComment');
+
+		if (!$user instanceof User || $order->getDeliveryType() !== DeliveryAddressType::COURIER || $body === '') {
+			return;
+		}
+
+		$this->orderCommentManager->create($order, $user, $body, CommentTypeEnum::GENERAL);
 	}
 
 	private function saveDraftComments(FormInterface $form, Order $order): void

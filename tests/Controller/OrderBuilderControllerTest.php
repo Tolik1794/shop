@@ -14,6 +14,7 @@ use App\Entity\OrderHistory;
 use App\Entity\OrderHistorySource;
 use App\Entity\OrderStatus;
 use App\Entity\Payment;
+use App\Entity\Permission;
 use App\Entity\Product;
 use App\Entity\ProductDiscountRule;
 use App\Entity\ProductDiscountTarget;
@@ -22,14 +23,17 @@ use App\Entity\Store;
 use App\Entity\Unit;
 use App\Entity\User\RoleEnum;
 use App\Entity\User\User;
+use App\Entity\User\UserPermissionOverride;
 use App\Entity\Warehouse;
 use App\Entity\WarehouseStock;
 use App\Entity\WarehouseStockBatch;
 use App\Enum\CommentTypeEnum;
+use App\Enum\DeliveryAddressType;
 use App\Enum\OrderDiscountModeEnum;
 use App\Enum\PaymentDirectionEnum;
 use App\Enum\PaymentStatusEnum;
 use App\Enum\PaymentTypeEnum;
+use App\Enum\PermissionOverrideEffect;
 use App\Enum\ProductDiscountTargetTypeEnum;
 use App\Enum\ProductKindEnum;
 use App\Enum\ProductRelationTypeEnum;
@@ -71,8 +75,14 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertSelectorExists('[data-controller~="draft-order-comments"] [data-draft-order-comments-target~="newImportant"]');
 		self::assertSelectorExists('[data-controller~="draft-order-comments"] .order-comment-template-chip');
 		self::assertSelectorNotExists('.order-discussion-scroll-frame--compact');
-		self::assertSelectorExists('[data-order-form-target="prototype"]');
-		self::assertSelectorExists('.order-builder > .container-fluid > .form-actions');
+			self::assertSelectorExists('[data-order-form-target="prototype"]');
+			self::assertSelectorExists('.order-delivery .btn-secondary[data-delivery-address-target~="manualAction"]');
+			self::assertSelectorCount(3, '.order-delivery-types .btn-check');
+			self::assertSelectorExists('.order-delivery-city-search .fa-magnifying-glass');
+			self::assertSelectorExists('[data-delivery-address-target~="commentField"]');
+			self::assertSelectorExists('[data-delivery-address-target~="previewCarrier"]');
+			self::assertSelectorExists('[data-delivery-address-target~="notice"] .btn-warning');
+			self::assertSelectorExists('.order-builder > .container-fluid > .form-actions');
 		self::assertSelectorCount(2, '.form-actions button[type="submit"][form="order-form-new"]');
 		self::assertSelectorExists('.form-actions button[name="save"][value="stay"][form="order-form-new"]');
 		self::assertSelectorTextContains('.form-actions', 'Save');
@@ -678,14 +688,114 @@ class OrderBuilderControllerTest extends WebTestCase
 			'order[customerName]' => $customer->getName(),
 			'order[customerLastName]' => $customer->getLastName(),
 			'order[currency]' => $store->getBaseCurrency()?->getCode(),
+			'order[deliveryType]' => DeliveryAddressType::MANUAL->value,
+			'order[deliveryCityRef]' => 'stale-city-ref',
+			'order[deliveryCityName]' => 'Stale city',
+			'order[deliveryWarehouseRef]' => 'stale-warehouse-ref',
+			'order[deliveryWarehouseName]' => 'Stale warehouse',
 			'order[deliveryAddress]' => 'Test delivery address',
+			'order[deliveryComment]' => 'Hidden stale courier comment',
 		]);
 
 		self::assertResponseRedirects(sprintf('/admin/store/%d/order/', $store->getId()));
-		self::assertNotNull($this->entityManager->getRepository(Order::class)->findOneBy([
+		$order = $this->entityManager->getRepository(Order::class)->findOneBy([
 			'store' => $store,
 			'customer' => $customer,
+		]);
+			self::assertInstanceOf(Order::class, $order);
+			self::assertSame(DeliveryAddressType::MANUAL, $order->getDeliveryType());
+			self::assertSame('Test delivery address', $order->getDeliveryAddress());
+			self::assertNull($order->getDeliveryCityRef());
+			self::assertNull($order->getDeliveryWarehouseRef());
+			self::assertNull($this->entityManager->getRepository(OrderComment::class)->findOneBy(['body' => 'Hidden stale courier comment']));
+		}
+
+	public function testNewOrderBuilderSavesCourierDeliveryAndRendersSavedType(): void
+	{
+		$this->client->loginUser($this->createUser('order-builder-courier-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('order-builder-courier-store-' . uniqid());
+		$customer = $this->createCustomer($store);
+
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/order/new', $store->getId()));
+		$this->client->submit($crawler->filter('#order-form-new')->form(), [
+			'order[customer]' => $customer->getId(),
+			'order[customerPhone]' => $customer->getPhone(),
+			'order[customerName]' => $customer->getName(),
+			'order[customerLastName]' => $customer->getLastName(),
+			'order[currency]' => $store->getBaseCurrency()?->getCode(),
+			'order[deliveryType]' => DeliveryAddressType::COURIER->value,
+			'order[deliveryCityRef]' => 'city-ref',
+			'order[deliveryCityName]' => 'Kyiv (Kyiv region)',
+			'order[deliveryWarehouseRef]' => 'stale-warehouse-ref',
+			'order[deliveryWarehouseName]' => 'Stale warehouse',
+			'order[deliveryAddress]' => 'Khreshchatyk Street, 1',
+			'order[deliveryComment]' => 'Call before courier delivery',
+		]);
+
+		self::assertResponseRedirects(sprintf('/admin/store/%d/order/', $store->getId()));
+		$order = $this->entityManager->getRepository(Order::class)->findOneBy([
+			'store' => $store,
+			'customer' => $customer,
+		]);
+		self::assertInstanceOf(Order::class, $order);
+		self::assertSame(DeliveryAddressType::COURIER, $order->getDeliveryType());
+		self::assertSame('city-ref', $order->getDeliveryCityRef());
+		self::assertSame('Kyiv (Kyiv region)', $order->getDeliveryCityName());
+		self::assertNull($order->getDeliveryWarehouseRef());
+		self::assertSame('Khreshchatyk Street, 1', $order->getDeliveryAddress());
+		$comment = $this->entityManager->getRepository(OrderComment::class)->findOneBy([
+			'order' => $order,
+			'body' => 'Call before courier delivery',
+		]);
+		self::assertInstanceOf(OrderComment::class, $comment);
+		self::assertSame(CommentTypeEnum::GENERAL, $comment->getType());
+
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/order/%d/edit', $store->getId(), $order->getId()));
+
+		self::assertResponseIsSuccessful();
+		self::assertSelectorExists('#da-type-courier[checked]');
+		self::assertSelectorExists('[data-delivery-address-target~="preview"]');
+
+		$this->client->submit($crawler->filter(sprintf('#order-form-%d', $order->getId()))->form(), [
+			'order[deliveryComment]' => 'Second courier instruction',
+		]);
+
+		self::assertResponseRedirects();
+		self::assertNotNull($this->entityManager->getRepository(OrderComment::class)->findOneBy([
+			'order' => $order,
+			'body' => 'Second courier instruction',
 		]));
+	}
+
+	public function testInvalidOrderSubmitDoesNotSaveDeliveryComment(): void
+	{
+		$this->client->loginUser($this->createUser('order-builder-invalid-delivery-comment-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('order-builder-invalid-delivery-comment-store-' . uniqid());
+
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/order/new', $store->getId()));
+		$this->client->submit($crawler->filter('#order-form-new')->form(), [
+			'order[customerPhone]' => '',
+			'order[customerName]' => '',
+			'order[customerLastName]' => '',
+			'order[currency]' => $store->getBaseCurrency()?->getCode(),
+			'order[deliveryComment]' => 'Must not be saved',
+		]);
+
+		self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+		self::assertNull($this->entityManager->getRepository(OrderComment::class)->findOneBy(['body' => 'Must not be saved']));
+	}
+
+	public function testDeliveryCommentFieldIsHiddenWithoutCommentPermission(): void
+	{
+		$user = $this->createUser('order-builder-no-comment-admin-' . uniqid() . '@example.com');
+		$this->denyPermission($user, 'order.comment.manage');
+		$this->client->loginUser($user);
+		$store = $this->createStore('order-builder-no-comment-store-' . uniqid());
+
+		$this->client->request('GET', sprintf('/admin/store/%d/order/new', $store->getId()));
+
+		self::assertResponseIsSuccessful();
+		self::assertSelectorNotExists('[data-delivery-address-target~="commentField"]');
 	}
 
 	public function testNewOrderBuilderFormSavesDraftCommentsWithOrder(): void
@@ -1839,6 +1949,25 @@ class OrderBuilderControllerTest extends WebTestCase
 		$this->entityManager->flush();
 
 		return $user;
+	}
+
+	private function denyPermission(User $user, string $code): void
+	{
+		$permission = $this->entityManager->getRepository(Permission::class)->findOneBy(['code' => $code]);
+		if (!$permission instanceof Permission) {
+			$permission = (new Permission())
+				->setCode($code)
+				->setName($code)
+				->setCategory('Orders');
+			$this->entityManager->persist($permission);
+		}
+
+		$user->addPermissionOverride(
+			(new UserPermissionOverride())
+				->setPermission($permission)
+				->setEffect(PermissionOverrideEffect::DENY)
+		);
+		$this->entityManager->flush();
 	}
 
 	private function createStore(string $slug): Store

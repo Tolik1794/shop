@@ -65,6 +65,16 @@ back into the configuration form.
 - Periodic status refresh: `php bin/console app:delivery:refresh-statuses [--limit=100]`
   (schedule via cron). Carrier/network errors on one declaration do not abort the batch.
 
+## Order address picker
+
+- The order form stores carrier-neutral destination snapshots in `deliveryAddress`,
+  `deliveryType`, `deliveryCityRef`/`deliveryCityName` and
+  `deliveryWarehouseRef`/`deliveryWarehouseName`.
+- Branch and postomat modes use carrier-backed city and warehouse lookup. Courier mode
+  keeps the structured city and a free-text street address. An optional courier instruction
+  is saved as a general order comment and is not sent to the carrier API. Manual mode keeps
+  only the carrier and free-text address, so carrier API failures never block saving an order.
+
 ## Adding a carrier
 
 Implement a `DeliveryProviderInterface` adapter with a unique `getCode()`, add a

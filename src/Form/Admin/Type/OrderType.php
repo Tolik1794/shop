@@ -140,7 +140,17 @@ class OrderType extends AbstractType
 			->add('deliveryAddress', TextareaType::class, [
 				'required' => false,
 				'attr' => ['data-delivery-address-target' => 'address'],
-			])
+			]);
+
+		if ($options['can_comment']) {
+			$builder->add('deliveryComment', TextareaType::class, [
+				'mapped' => false,
+				'required' => false,
+				'attr' => ['data-delivery-address-target' => 'comment'],
+			]);
+		}
+
+		$builder
 			->add('orderEntries', CollectionType::class, [
 				'entry_type' => OrderEntryType::class,
 				'entry_options' => [
@@ -168,6 +178,26 @@ class OrderType extends AbstractType
 			static fn (?DeliveryAddressType $type): ?string => $type?->value,
 			static fn (?string $value): ?DeliveryAddressType => $value !== null && $value !== '' ? DeliveryAddressType::tryFrom($value) : null,
 		));
+
+		$builder->addEventListener(FormEvents::PRE_SUBMIT, static function (FormEvent $event): void {
+			$data = $event->getData();
+
+			if (!is_array($data)) {
+				return;
+			}
+
+			$type = $data['deliveryType'] ?? null;
+			if ($type === DeliveryAddressType::MANUAL->value) {
+				$data['deliveryCityRef'] = null;
+				$data['deliveryCityName'] = null;
+			}
+			if ($type === DeliveryAddressType::MANUAL->value || $type === DeliveryAddressType::COURIER->value) {
+				$data['deliveryWarehouseRef'] = null;
+				$data['deliveryWarehouseName'] = null;
+			}
+
+			$event->setData($data);
+		});
 
 		$builder->addEventListener(FormEvents::POST_SET_DATA, static function (FormEvent $event): void {
 			$order = $event->getData();
@@ -200,9 +230,11 @@ class OrderType extends AbstractType
 			'data_class' => Order::class,
 			'store' => null,
 			'can_discount_override' => false,
+			'can_comment' => false,
 		]);
 
 		$resolver->setAllowedTypes('store', ['null', Store::class]);
 		$resolver->setAllowedTypes('can_discount_override', ['bool']);
+		$resolver->setAllowedTypes('can_comment', ['bool']);
 	}
 }

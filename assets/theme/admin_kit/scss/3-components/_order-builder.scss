@@ -387,6 +387,88 @@
 		}
 	}
 
+	.order-delivery-types {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		border: 1px solid $gray-300;
+		border-radius: $input-border-radius;
+		overflow: hidden;
+
+		.btn {
+			min-width: 0;
+			min-height: $input-height;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			border: 0;
+			border-radius: 0;
+			background: $white;
+			color: $primary;
+			white-space: normal;
+
+			&:not(:first-of-type) {
+				border-left: 1px solid $gray-300;
+			}
+
+			&:hover,
+			&:focus {
+				background: mix($primary, $white, 8%);
+				color: $primary;
+			}
+		}
+
+		.btn-check:checked + .btn {
+			background: $primary;
+			color: $white;
+			box-shadow: none;
+		}
+	}
+
+	.order-delivery-city-search {
+		position: relative;
+
+		> i {
+			position: absolute;
+			z-index: 2;
+			top: 50%;
+			left: $input-padding-x;
+			color: $gray-500;
+			transform: translateY(-50%);
+			pointer-events: none;
+		}
+
+		.select2-selection__rendered {
+			padding-left: $input-padding-x + 1.25rem !important;
+		}
+
+		.select2-selection__arrow {
+			display: none;
+		}
+	}
+
+	.order-delivery-alert {
+		padding: .625rem .75rem;
+		font-size: $font-size-sm;
+	}
+
+	.order-delivery-preview {
+		display: flex;
+		flex-wrap: wrap;
+		gap: .25rem;
+		padding: .5rem .625rem;
+		border: 1px solid $gray-200;
+		border-radius: $border-radius;
+		background: mix($primary, $white, 4%);
+		font-size: $font-size-sm;
+		line-height: 1.35;
+
+		> span:not(:first-child):not([hidden]) + span:not([hidden])::before {
+			content: "·";
+			margin-right: .25rem;
+			color: $gray-400;
+		}
+	}
+
 	// --- Empty entries state ---
 	.order-entries-empty {
 		padding: 1.75rem 1rem;

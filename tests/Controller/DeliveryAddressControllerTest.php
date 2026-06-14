@@ -48,6 +48,7 @@ class DeliveryAddressControllerTest extends WebTestCase
 		$payload = json_decode($this->client->getResponse()->getContent(), true);
 		self::assertArrayHasKey('results', $payload);
 		self::assertArrayHasKey('pagination', $payload);
+		self::assertArrayHasKey('notice', $payload);
 		self::assertSame(['more' => false], $payload['pagination']);
 	}
 
