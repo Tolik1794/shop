@@ -25,6 +25,10 @@
                 <td>{{ entity.store }}</td>
             </tr>
             <tr>
+                <th>{{ 'delivery.dispatch.location'|trans }}</th>
+                <td>{{ entity.dispatchLocation ?: '—' }}</td>
+            </tr>
+            <tr>
                 <th>{{ 'Stock'|trans }}</th>
                 <td>
                     <a href="{{ path('app_admin_warehouse_stock_index', {store_id: app.request.attributes.get('store_id'), warehouse_id: entity.id}) }}">{{ 'Open'|trans }}</a>

@@ -61,6 +61,7 @@ entity Warehouse {
     * updatedAt: DateTimeImmutable
     deletedAt: DateTimeImmutable?
     * store: Store
+    dispatchLocation: DispatchLocation?
     createdBy: User?
     updatedBy: User?
 }
@@ -183,6 +184,7 @@ Store ||--o{ InventoryDocument : owns
 Store ||--o{ InventoryReason : defines inventory reasons
 Product ||--o{ WarehouseStock : stocked as
 Warehouse ||--o{ WarehouseStock : contains
+DispatchLocation |o--o{ Warehouse : primary sender location
 WarehouseStock ||--o{ WarehouseStockBatch : split by batches
 PurchaseEntry |o--o{ WarehouseStockBatch : may create batches
 StockMovement |o--o{ WarehouseStockBatch : may create batch

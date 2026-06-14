@@ -4,6 +4,7 @@ namespace App\Controller\Admin;
 
 use App\Entity\Store;
 use App\Entity\Warehouse;
+use App\Entity\Delivery\DispatchLocation;
 use App\Form\Admin\FilterType\WarehouseFilterType;
 use App\Form\Admin\Type\WarehouseType;
 use App\Manager\WarehouseManager;
@@ -79,6 +80,7 @@ class WarehouseController extends AbstractAdvancedController
 		$warehouse->setStore($store);
 		$form = $this->createForm(WarehouseType::class, $warehouse, [
 			'method' => 'POST',
+			'dispatch_locations' => $this->warehouseManager->getEntityManager()->getRepository(DispatchLocation::class)->findBy(['store' => $store], ['name' => 'ASC']),
 		]);
 		$form->handleRequest($request);
 
@@ -108,7 +110,10 @@ class WarehouseController extends AbstractAdvancedController
 		Warehouse $warehouse,
 	): Response
 	{
-		$form = $this->createForm(WarehouseType::class, $warehouse, ['method' => 'POST']);
+		$form = $this->createForm(WarehouseType::class, $warehouse, [
+			'method' => 'POST',
+			'dispatch_locations' => $this->warehouseManager->getEntityManager()->getRepository(DispatchLocation::class)->findBy(['store' => $store], ['name' => 'ASC']),
+		]);
 		$form->handleRequest($request);
 
 		if ($form->isSubmitted() && $form->isValid()) {

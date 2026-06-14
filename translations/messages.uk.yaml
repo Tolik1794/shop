@@ -1262,6 +1262,22 @@ production_demand:
     output_warehouse_required: 'Оберіть склад готової продукції для кожної виробничої позиції.'
     active_default_recipe_required: 'Для товару "%product%" потрібен активний рецепт за замовчуванням.'
 delivery:
+    dispatch:
+        title: 'Точки відправлення'
+        locations: 'Точки відправлення'
+        contacts: 'Робочі контакти'
+        location: 'Точка відправлення'
+        location_placeholder: 'Оберіть точку відправлення'
+        contact_profile: 'Контактний профіль'
+        contact_name: 'Контактна особа'
+        city: 'Місто'
+        address: 'Адреса'
+        responsibles: 'Відповідальні користувачі'
+        add_contact: 'Додати контакт'
+        add_location: 'Додати точку'
+        manage: 'Керувати точками'
+        empty: 'Створіть точку відправлення перед налаштуванням Ref служби доставки.'
+        carrier_hint: 'Налаштуйте Ref відправника окремо для кожної фізичної точки.'
     carrier:
         title: 'Служби доставки'
         subtitle: 'Увімкніть служби доставки для цього магазину та налаштуйте їхні API-дані.'

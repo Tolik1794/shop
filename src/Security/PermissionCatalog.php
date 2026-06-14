@@ -82,6 +82,7 @@ final class PermissionCatalog
 		'tax.settings.manage' => ['Tax', 'Manage tax settings', 'Can manage legal entities and tax rate sets.'],
 		'delivery.carrier.view' => ['Delivery', 'View delivery carriers', 'Can view delivery carriers configured for a store.'],
 		'delivery.carrier.manage' => ['Delivery', 'Manage delivery carriers', 'Can enable carriers for a store and edit their settings and API credentials.'],
+		'delivery.dispatch.operate_all' => ['Delivery', 'Operate all dispatch locations', 'Can create, cancel and refresh declarations for every dispatch location.'],
 		'delivery.declaration.view' => ['Delivery', 'View shipping declarations', 'Can view generated shipping declarations (waybills).'],
 		'delivery.declaration.create' => ['Delivery', 'Generate shipping declarations', 'Can generate shipping declarations for shipment documents, individually or in bulk.'],
 		'delivery.declaration.cancel' => ['Delivery', 'Cancel shipping declarations', 'Can cancel generated shipping declarations.'],
@@ -102,7 +103,7 @@ final class PermissionCatalog
 			'customer.view', 'customer.manage', 'customer_label.view', 'customer_label.manage', 'supplier.view', 'supplier.manage',
 			'production_recipe.view', 'production_recipe.manage', 'production_order.view', 'production_order.create', 'production_order.edit', 'production_order.plan', 'production_order.reserve_materials', 'production_order.start', 'production_order.complete', 'production_order.cancel',
 			'tax.view', 'tax.income.manage', 'tax.reports.manage', 'tax.settings.manage',
-			'delivery.carrier.view', 'delivery.carrier.manage', 'delivery.declaration.view', 'delivery.declaration.create', 'delivery.declaration.cancel',
+			'delivery.carrier.view', 'delivery.carrier.manage', 'delivery.dispatch.operate_all', 'delivery.declaration.view', 'delivery.declaration.create', 'delivery.declaration.cancel',
 		],
 		'store_admin' => [
 			'user.view', 'user.edit',
@@ -117,7 +118,7 @@ final class PermissionCatalog
 			'customer.view', 'customer.manage', 'customer_label.view', 'customer_label.manage', 'supplier.view', 'supplier.manage',
 			'production_recipe.view', 'production_recipe.manage', 'production_order.view', 'production_order.create', 'production_order.edit', 'production_order.plan', 'production_order.reserve_materials', 'production_order.start', 'production_order.complete', 'production_order.cancel',
 			'tax.view', 'tax.income.manage', 'tax.reports.manage', 'tax.settings.manage',
-			'delivery.carrier.view', 'delivery.carrier.manage', 'delivery.declaration.view', 'delivery.declaration.create', 'delivery.declaration.cancel',
+			'delivery.carrier.view', 'delivery.carrier.manage', 'delivery.dispatch.operate_all', 'delivery.declaration.view', 'delivery.declaration.create', 'delivery.declaration.cancel',
 		],
 		'manager' => [
 			'store.view', 'dashboard.view',

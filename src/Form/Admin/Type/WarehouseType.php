@@ -3,6 +3,9 @@
 namespace App\Form\Admin\Type;
 
 use App\Entity\Warehouse;
+use App\Entity\Delivery\DispatchLocation;
+use App\Entity\Store;
+use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
@@ -13,6 +16,14 @@ class WarehouseType extends AbstractType
     {
         $builder
             ->add('name')
+            ->add('dispatchLocation', EntityType::class, [
+	            'class' => DispatchLocation::class,
+	            'choices' => $options['dispatch_locations'],
+	            'required' => false,
+	            'placeholder' => 'delivery.dispatch.location_placeholder',
+	            'label' => 'delivery.dispatch.location',
+	            'attr' => ['class' => 'select2'],
+            ])
         ;
     }
 
@@ -20,6 +31,8 @@ class WarehouseType extends AbstractType
     {
         $resolver->setDefaults([
             'data_class' => Warehouse::class,
+	        'dispatch_locations' => [],
         ]);
+	    $resolver->setAllowedTypes('dispatch_locations', 'array');
     }
 }

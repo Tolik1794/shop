@@ -81,6 +81,9 @@ package "11 Tax" as Tax {
 package "12 Delivery carriers" as Delivery {
     entity DeliveryCarrier
     entity StoreDeliveryCarrier
+    entity StoreContactProfile
+    entity DispatchLocation
+    entity DispatchLocationCarrier
     entity ShippingDeclaration
 }
 
@@ -167,6 +170,14 @@ DeliveryCarrier ||--o{ StoreDeliveryCarrier
 DeliveryCarrier ||--o{ ShippingDeclaration
 DeliveryCarrier |o--o{ Order
 Store ||--o{ StoreDeliveryCarrier
+Store ||--o{ StoreContactProfile
+Store ||--o{ DispatchLocation
+StoreContactProfile |o--o{ DispatchLocation
+DispatchLocation ||--o{ DispatchLocationCarrier
+StoreDeliveryCarrier ||--o{ DispatchLocationCarrier
+DispatchLocation |o--o{ Warehouse
+DispatchLocation |o--o{ ShippingDeclaration
+User }o--o{ DispatchLocation
 Store ||--o{ ShippingDeclaration
 InventoryDocument ||--o{ ShippingDeclaration
 Currency |o--o{ ShippingDeclaration

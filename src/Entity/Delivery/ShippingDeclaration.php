@@ -43,6 +43,9 @@ class ShippingDeclaration
 	#[ORM\JoinColumn(nullable: false)]
 	private ?DeliveryCarrier $carrier = null;
 
+	#[ORM\ManyToOne]
+	private ?DispatchLocation $dispatchLocation = null;
+
 	#[ORM\Column(length: 32, enumType: ShippingDeclarationStatus::class)]
 	private ShippingDeclarationStatus $status;
 
@@ -74,6 +77,10 @@ class ShippingDeclaration
 	 */
 	#[ORM\Column(type: Types::JSON, nullable: true)]
 	private ?array $recipientSnapshot = null;
+
+	/** @var array<string, mixed>|null */
+	#[ORM\Column(type: Types::JSON, nullable: true)]
+	private ?array $senderSnapshot = null;
 
 	/**
 	 * Request payload sent to the carrier (without sensitive credentials), for audit.
@@ -161,6 +168,18 @@ class ShippingDeclaration
 	public function setCarrier(?DeliveryCarrier $carrier): self
 	{
 		$this->carrier = $carrier;
+
+		return $this;
+	}
+
+	public function getDispatchLocation(): ?DispatchLocation
+	{
+		return $this->dispatchLocation;
+	}
+
+	public function setDispatchLocation(?DispatchLocation $dispatchLocation): self
+	{
+		$this->dispatchLocation = $dispatchLocation;
 
 		return $this;
 	}
@@ -263,6 +282,20 @@ class ShippingDeclaration
 	public function setRecipientSnapshot(?array $recipientSnapshot): self
 	{
 		$this->recipientSnapshot = $recipientSnapshot;
+
+		return $this;
+	}
+
+	/** @return array<string, mixed>|null */
+	public function getSenderSnapshot(): ?array
+	{
+		return $this->senderSnapshot;
+	}
+
+	/** @param array<string, mixed>|null $senderSnapshot */
+	public function setSenderSnapshot(?array $senderSnapshot): self
+	{
+		$this->senderSnapshot = $senderSnapshot;
 
 		return $this;
 	}

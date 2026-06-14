@@ -17,6 +17,12 @@
 					<th>{{ 'delivery.declaration.status'|trans }}</th>
 					<td><span class="badge bg-info">{{ ('delivery.status.' ~ declaration.status.value)|trans }}</span></td>
 				</tr>
+				{% if declaration.dispatchLocation %}
+				<tr>
+					<th>{{ 'delivery.dispatch.location'|trans }}</th>
+					<td>{{ declaration.dispatchLocation }}</td>
+				</tr>
+				{% endif %}
 				<tr>
 					<th>{{ 'delivery.declaration.cost'|trans }}</th>
 					<td>{{ declaration.cost is not null ? declaration.cost|money : '—' }}</td>

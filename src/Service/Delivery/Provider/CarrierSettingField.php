@@ -16,6 +16,8 @@ final readonly class CarrierSettingField
 	public const string TYPE_PASSWORD = 'password';
 	public const string TYPE_TEXTAREA = 'textarea';
 	public const string TYPE_NUMBER = 'number';
+	public const string SCOPE_ACCOUNT = 'account';
+	public const string SCOPE_DISPATCH = 'dispatch';
 
 	public function __construct(
 		public string $key,
@@ -24,6 +26,7 @@ final readonly class CarrierSettingField
 		public bool $sensitive = false,
 		public bool $required = false,
 		public ?string $help = null,
+		public string $scope = self::SCOPE_ACCOUNT,
 	)
 	{
 	}

@@ -36,6 +36,34 @@ entity StoreDeliveryCarrier {
     * updatedAt: DateTimeImmutable
 }
 
+entity StoreContactProfile {
+    * id: int
+    * store: Store
+    * name: string(255)
+    contactName: string(255)?
+    * phone: string(64)
+    email: string(255)?
+    * status: ActiveStatusEnum
+}
+
+entity DispatchLocation {
+    * id: int
+    * store: Store
+    * name: string(255)
+    city: string(255)?
+    address: text?
+    contactProfile: StoreContactProfile?
+    * status: ActiveStatusEnum
+}
+
+entity DispatchLocationCarrier {
+    * id: int
+    * dispatchLocation: DispatchLocation
+    * storeDeliveryCarrier: StoreDeliveryCarrier
+    * enabled: bool
+    settings: json?
+}
+
 entity ShippingDeclaration {
     * id: int
     --
@@ -43,6 +71,7 @@ entity ShippingDeclaration {
     * store: Store
     * inventoryDocument: InventoryDocument
     * carrier: DeliveryCarrier
+    dispatchLocation: DispatchLocation?
     * status: ShippingDeclarationStatus
     externalNumber: string(255)?
     externalId: string(255)?
@@ -51,6 +80,7 @@ entity ShippingDeclaration {
     currency: Currency?
     estimatedDeliveryDate: DateTimeImmutable?
     recipientSnapshot: json?
+    senderSnapshot: json?
     requestPayload: json?
     lastResponse: json?
     errorMessage: text?
@@ -65,6 +95,13 @@ entity ShippingDeclaration {
 DeliveryCarrier ||--o{ StoreDeliveryCarrier : per-store config
 DeliveryCarrier ||--o{ ShippingDeclaration : generated via
 Store ||--o{ StoreDeliveryCarrier : available carriers
+Store ||--o{ StoreContactProfile
+Store ||--o{ DispatchLocation
+StoreContactProfile |o--o{ DispatchLocation : shared contact
+DispatchLocation ||--o{ DispatchLocationCarrier : carrier refs
+StoreDeliveryCarrier ||--o{ DispatchLocationCarrier : account
+DispatchLocation |o--o{ ShippingDeclaration : sender snapshot source
+User }o--o{ DispatchLocation : responsible
 Store ||--o{ ShippingDeclaration : store scope
 InventoryDocument ||--o{ ShippingDeclaration : sale shipment waybills
 DeliveryCarrier |o--o{ Order : selected delivery carrier

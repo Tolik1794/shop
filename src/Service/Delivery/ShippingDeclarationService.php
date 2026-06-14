@@ -4,6 +4,7 @@ namespace App\Service\Delivery;
 
 use App\Entity\Currency;
 use App\Entity\Delivery\DeliveryCarrier;
+use App\Entity\Delivery\DispatchLocation;
 use App\Entity\Delivery\ShippingDeclaration;
 use App\Entity\Delivery\StoreDeliveryCarrier;
 use App\Entity\InventoryDocument;
@@ -44,6 +45,8 @@ class ShippingDeclarationService
 		private readonly ConcurrencyGuard $concurrencyGuard,
 		private readonly ShippingDeclarationRepository $declarationRepository,
 		private readonly StoreDeliveryCarrierManager $storeCarrierManager,
+		private readonly DispatchContextResolver $dispatchContextResolver,
+		private readonly DispatchAccessChecker $dispatchAccessChecker,
 		private readonly DeliveryShipmentRequestFactory $requestFactory,
 		private readonly DeliveryProviderRegistry $providerRegistry,
 	)
@@ -57,13 +60,15 @@ class ShippingDeclarationService
 
 		$storeCarrier = $this->resolveStoreCarrier($shipment, $carrier);
 		$this->assertShippable($shipment);
+		$dispatchContext = $this->dispatchContextResolver->resolve($shipment, $storeCarrier);
+		$this->dispatchAccessChecker->assertCanOperate($actor, $dispatchContext->location);
 
 		// Throw outside the transaction: an exception inside wrapInTransaction closes
 		// the EntityManager, which would abort the rest of a bulk run.
-		$declaration = $this->reserveDeclaration($shipment, $carrier, $actor)
+		$declaration = $this->reserveDeclaration($shipment, $carrier, $dispatchContext->location, $actor)
 			?? throw new DeclarationAlreadyExistsException();
 
-		$request = $this->requestFactory->build($shipment, $storeCarrier);
+		$request = $this->requestFactory->build($shipment, $dispatchContext);
 		$credentials = $this->storeCarrierManager->decryptCredentials($storeCarrier);
 
 		try {
@@ -112,6 +117,12 @@ class ShippingDeclarationService
 	{
 		if (!$declaration->getStatus()->isCancelable()) {
 			throw new ShippingDeclarationException('This declaration can no longer be canceled.');
+		}
+
+		if ($declaration->getDispatchLocation() !== null) {
+			$this->dispatchAccessChecker->assertCanOperate($actor, $declaration->getDispatchLocation());
+		} else {
+			$this->dispatchAccessChecker->assertCanOperateLegacy($actor);
 		}
 
 		$carrier = $declaration->getCarrier();
@@ -175,9 +186,9 @@ class ShippingDeclarationService
 	 * and persist a PENDING declaration that reserves the slot. Returns null when an
 	 * active declaration already exists (the caller throws outside the transaction).
 	 */
-	private function reserveDeclaration(InventoryDocument $shipment, DeliveryCarrier $carrier, ?User $actor): ?ShippingDeclaration
+	private function reserveDeclaration(InventoryDocument $shipment, DeliveryCarrier $carrier, DispatchLocation $location, ?User $actor): ?ShippingDeclaration
 	{
-		return $this->entityManager->wrapInTransaction(function () use ($shipment, $carrier, $actor): ?ShippingDeclaration {
+		return $this->entityManager->wrapInTransaction(function () use ($shipment, $carrier, $location, $actor): ?ShippingDeclaration {
 			$this->concurrencyGuard->lock($shipment);
 
 			if ($this->declarationRepository->findActiveForInventoryDocument($shipment) !== null) {
@@ -188,6 +199,7 @@ class ShippingDeclarationService
 				->setStore($shipment->getStore())
 				->setInventoryDocument($shipment)
 				->setCarrier($carrier)
+				->setDispatchLocation($location)
 				->setStatus(ShippingDeclarationStatus::PENDING)
 				->setCreatedBy($actor);
 
@@ -207,6 +219,7 @@ class ShippingDeclarationService
 			$this->concurrencyGuard->lock($declaration);
 
 			$declaration
+				->setSenderSnapshot($this->partyToArray($request->sender))
 				->setRecipientSnapshot($this->partyToArray($request->recipient))
 				->setRequestPayload($this->requestToArray($request))
 				->setLastResponse($result->rawResponse)

@@ -16,6 +16,7 @@ use App\Service\Delivery\Exception\ShippingDeclarationException;
 use App\Service\Delivery\ShippingDeclarationService;
 use App\Service\Delivery\ShippingStatusUpdater;
 use App\Service\Delivery\StoreDeliveryCarrierManager;
+use App\Service\Delivery\DispatchAccessChecker;
 use App\Tools\AbstractAdvancedController;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Component\HttpFoundation\Request;
@@ -36,6 +37,7 @@ class ShippingDeclarationController extends AbstractAdvancedController
 	public function __construct(
 		private readonly ShippingDeclarationService $declarationService,
 		private readonly ShippingStatusUpdater $statusUpdater,
+		private readonly DispatchAccessChecker $dispatchAccessChecker,
 		private readonly StoreDeliveryCarrierManager $storeCarrierManager,
 		private readonly DeliveryCarrierRepository $carrierRepository,
 		private readonly InventoryDocumentRepository $inventoryDocumentRepository,
@@ -217,8 +219,17 @@ class ShippingDeclarationController extends AbstractAdvancedController
 			return $this->redirectToDocument($store, $declaration->getInventoryDocument());
 		}
 
-		$changed = $this->statusUpdater->refresh($declaration);
-		$this->addFlash('success', $changed ? 'delivery.flash.status_refreshed' : 'delivery.flash.status_unchanged');
+		try {
+			if ($declaration->getDispatchLocation() !== null) {
+				$this->dispatchAccessChecker->assertCanOperate($this->getUser(), $declaration->getDispatchLocation());
+			} else {
+				$this->dispatchAccessChecker->assertCanOperateLegacy($this->getUser());
+			}
+			$changed = $this->statusUpdater->refresh($declaration);
+			$this->addFlash('success', $changed ? 'delivery.flash.status_refreshed' : 'delivery.flash.status_unchanged');
+		} catch (ShippingDeclarationException $exception) {
+			$this->addFlash('danger', $exception->getMessage());
+		}
 
 		return $this->redirectToDocument($store, $declaration->getInventoryDocument());
 	}

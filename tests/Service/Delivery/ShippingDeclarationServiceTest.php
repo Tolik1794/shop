@@ -7,6 +7,9 @@ use App\Entity\Currency;
 use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\Delivery\ShippingDeclaration;
 use App\Entity\Delivery\StoreDeliveryCarrier;
+use App\Entity\Delivery\DispatchLocation;
+use App\Entity\Delivery\DispatchLocationCarrier;
+use App\Entity\Delivery\StoreContactProfile;
 use App\Entity\InventoryDocument;
 use App\Entity\InventoryDocumentLine;
 use App\Entity\Product;
@@ -21,6 +24,8 @@ use App\Repository\Delivery\ShippingDeclarationRepository;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\Delivery\CredentialCipher;
 use App\Service\Delivery\DeliveryShipmentRequestFactory;
+use App\Service\Delivery\DispatchAccessChecker;
+use App\Service\Delivery\DispatchContextResolver;
 use App\Service\Delivery\Dto\DeliveryDeclarationResult;
 use App\Service\Delivery\Exception\DeclarationAlreadyExistsException;
 use App\Service\Delivery\Exception\ShippingDeclarationException;
@@ -28,6 +33,8 @@ use App\Service\Delivery\Provider\DeliveryProviderRegistry;
 use App\Service\Delivery\ShippingDeclarationService;
 use App\Service\Delivery\StoreDeliveryCarrierManager;
 use App\Tests\Tools\Delivery\FakeDeliveryProvider;
+use App\Security\PermissionCatalog;
+use App\Security\PermissionChecker;
 use Closure;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -166,6 +173,8 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 			new ConcurrencyGuard($this->entityManager),
 			$this->declarationRepository(),
 			$this->storeCarrierManager(),
+			new DispatchContextResolver($this->entityManager->getRepository(DispatchLocationCarrier::class)),
+			new DispatchAccessChecker(new PermissionChecker(new PermissionCatalog())),
 			new DeliveryShipmentRequestFactory(new \App\Service\Delivery\Measurement\ProductMeasurementCalculator()),
 			$registry,
 		);
@@ -221,6 +230,11 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 			->setName('Product')->setCode('SKU-' . uniqid())
 			->setCanBeSold(true)->setCanBePurchased(false)->setCanBeManufactured(false);
 		$warehouse = (new Warehouse())->setStore($store)->setName('WH-' . uniqid());
+		$storeCarrier = $this->entityManager->getRepository(StoreDeliveryCarrier::class)->findOneBy(['store' => $store, 'carrier' => $this->carrier]);
+		$contact = (new StoreContactProfile())->setStore($store)->setName('Contact-' . uniqid())->setPhone($store->getPhone());
+		$location = (new DispatchLocation())->setStore($store)->setName('Dispatch-' . uniqid())->setCity('Kyiv')->setContactProfile($contact);
+		$warehouse->setDispatchLocation($location);
+		$locationCarrier = (new DispatchLocationCarrier())->setDispatchLocation($location)->setStoreDeliveryCarrier($storeCarrier)->setSettings(['senderCityRef' => 'city-ref']);
 
 		$document = (new InventoryDocument())
 			->setStore($store)
@@ -238,7 +252,7 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 			->setUnitPrice('50.0000')
 			->setTotalPrice('50.0000'));
 
-		foreach ([$category, $unit, $product, $warehouse, $document] as $entity) {
+		foreach ([$category, $unit, $product, $contact, $location, $locationCarrier, $warehouse, $document] as $entity) {
 			$this->entityManager->persist($entity);
 		}
 

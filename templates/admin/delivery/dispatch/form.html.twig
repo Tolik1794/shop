@@ -1,0 +1,8 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+{% block title %}{{ title|trans }}{% endblock %}
+{% block main_content %}
+<main class="content"><div class="container-fluid p-0">{{ form_start(form) }}
+	<div class="card"><div class="card-header"><h5 class="card-title mb-0">{{ title|trans }}</h5></div><div class="card-body">{{ form_widget(form) }}</div></div>
+	{{ include('admin/_components/_form_actions.html.twig', {cancel_url: path('app_admin_delivery_dispatch_index', {store_id: store.id})}) }}
+{{ form_end(form) }}</div></main>
+{% endblock %}

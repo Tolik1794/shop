@@ -872,6 +872,22 @@ production_demand:
     output_warehouse_required: 'Select a production output warehouse for every production position.'
     active_default_recipe_required: 'Product "%product%" requires an active default production recipe.'
 delivery:
+    dispatch:
+        title: 'Dispatch locations'
+        locations: 'Dispatch locations'
+        contacts: 'Operational contacts'
+        location: 'Dispatch location'
+        location_placeholder: 'Select dispatch location'
+        contact_profile: 'Contact profile'
+        contact_name: 'Contact person'
+        city: 'City'
+        address: 'Address'
+        responsibles: 'Responsible users'
+        add_contact: 'Add contact'
+        add_location: 'Add location'
+        manage: 'Manage locations'
+        empty: 'Create a dispatch location before configuring carrier sender references.'
+        carrier_hint: 'Configure sender references separately for each physical dispatch location.'
     carrier:
         title: 'Delivery carriers'
         subtitle: 'Enable carriers for this store and configure their API credentials.'

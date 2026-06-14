@@ -14,6 +14,7 @@ declarations/waybills (ТТН), track statuses and cancel through carrier APIs.
 | Results | `DeliveryDeclarationResult`, `DeliveryTrackingResult`, `BulkDeclarationResult` |
 | Credential encryption | `App\Service\Delivery\CredentialCipher` (libsodium, key from `APP_SECRET`) |
 | Per-store config lifecycle | `App\Service\Delivery\StoreDeliveryCarrierManager` |
+| Dispatch resolution | `App\Service\Delivery\DispatchContextResolver` + `DispatchAccessChecker` |
 | Request building | `App\Service\Delivery\DeliveryShipmentRequestFactory` |
 | Orchestration | `App\Service\Delivery\ShippingDeclarationService` |
 | Status polling | `App\Service\Delivery\ShippingStatusUpdater` + `app:delivery:refresh-statuses` |
@@ -21,7 +22,10 @@ declarations/waybills (ТТН), track statuses and cancel through carrier APIs.
 ## Data model
 
 - `DeliveryCarrier` — global catalog (`code` → provider adapter).
-- `StoreDeliveryCarrier` — per-store enablement; `credentials` (encrypted) + `settings` (plain JSON); unique `(store, carrier)`.
+- `StoreDeliveryCarrier` — one per-store carrier account; encrypted credentials and account-level defaults; unique `(store, carrier)`.
+- `StoreContactProfile` — reusable operational sender contact, shared by dispatch locations.
+- `DispatchLocation` — physical sender location with address, contact profile and responsible users; warehouses reference one primary location.
+- `DispatchLocationCarrier` — carrier-specific sender refs for a dispatch location; unique `(dispatch location, store carrier)`.
 - `ShippingDeclaration` — versioned business document; one active per shipment document.
 
 See `src/Uml/database/12_Delivery.puml`.
@@ -30,8 +34,9 @@ See `src/Uml/database/12_Delivery.puml`.
 
 1. **Reserve** (short transaction): lock the `SALE_SHIPMENT` inventory document,
    enforce "no active declaration", persist a `PENDING` declaration.
-2. **Call carrier** (no transaction): build the request from the document + order +
-   store carrier settings; decrypt credentials; call the provider.
+2. **Call carrier** (no transaction): resolve one physical dispatch location from
+   all shipment warehouses, merge account and location carrier settings, build the
+   request, decrypt credentials and call the provider.
 3. **Finalize** (short transaction): lock the declaration, store the result
    (`CREATED` with waybill number / `FAILED` with error).
 
@@ -47,10 +52,15 @@ Doctrine closes the EntityManager and a bulk run would abort).
   success is reported as created/skipped/failed.
 - Status is set from the carrier API, not the workflow engine; declarations do not
   change order/inventory status.
+- Every warehouse in one shipment must resolve to the same dispatch location.
+  Shipments with different dispatch locations must be split before declaration generation.
+- A responsible user may operate declarations for their dispatch locations. Users
+  with `delivery.dispatch.operate_all` may operate every location; background status
+  refresh runs in system context.
 
 ## Permissions
 
-`delivery.carrier.view`, `delivery.carrier.manage`, `delivery.declaration.view`,
+`delivery.carrier.view`, `delivery.carrier.manage`, `delivery.dispatch.operate_all`, `delivery.declaration.view`,
 `delivery.declaration.create`, `delivery.declaration.cancel`. Store scope is enforced
 by `AdminStoreAccessSubscriber` plus an explicit owner check in the controller.
 
@@ -80,3 +90,7 @@ back into the configuration form.
 Implement a `DeliveryProviderInterface` adapter with a unique `getCode()`, add a
 `DeliveryCarrier` catalog row with the same code, and map request/response plus status
 normalization. No orchestration changes are required.
+
+Provider configuration fields declare account or dispatch scope. API keys,
+counterparty identifiers and common defaults belong to the account; city,
+branch and sender-contact refs belong to `DispatchLocationCarrier`.

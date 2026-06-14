@@ -17,6 +17,13 @@
 
             <div class="card">
                 <div class="card-header">
+                    {% if is_granted('delivery.carrier.manage') %}
+                        <div class="card-actions float-end">
+                            <a class="btn btn-sm btn-light" href="{{ path('app_admin_delivery_dispatch_index', {store_id: store.id}) }}">
+                                <i class="fa-solid fa-location-dot me-1"></i>{{ 'delivery.dispatch.manage'|trans }}
+                            </a>
+                        </div>
+                    {% endif %}
                     <h5 class="card-title mb-0">{{ 'delivery.carrier.title'|trans }}</h5>
                     <h6 class="card-subtitle text-muted">{{ 'delivery.carrier.subtitle'|trans }}</h6>
                 </div>

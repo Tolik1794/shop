@@ -6,6 +6,7 @@ use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\Store;
 use App\Form\Admin\Type\StoreDeliveryCarrierType;
 use App\Repository\Delivery\DeliveryCarrierRepository;
+use App\Repository\Delivery\DispatchLocationRepository;
 use App\Service\Delivery\Provider\DeliveryProviderRegistry;
 use App\Service\Delivery\StoreDeliveryCarrierManager;
 use App\Tools\AbstractAdvancedController;
@@ -27,6 +28,7 @@ class StoreDeliveryCarrierController extends AbstractAdvancedController
 		private readonly StoreDeliveryCarrierManager $storeCarrierManager,
 		private readonly DeliveryProviderRegistry $providerRegistry,
 		private readonly DeliveryCarrierRepository $carrierRepository,
+		private readonly DispatchLocationRepository $dispatchLocationRepository,
 	)
 	{
 	}
@@ -64,7 +66,10 @@ class StoreDeliveryCarrierController extends AbstractAdvancedController
 	{
 		$storeCarrier = $this->storeCarrierManager->findOrCreate($store, $carrier);
 		$provider = $this->providerRegistry->getOrNull($carrier->getCode() ?? '');
-		$fields = $provider?->getSettingFields() ?? [];
+		$fields = array_values(array_filter(
+			$provider?->getSettingFields() ?? [],
+			static fn ($field): bool => $field->scope === \App\Service\Delivery\Provider\CarrierSettingField::SCOPE_ACCOUNT,
+		));
 
 		$form = $this->createForm(StoreDeliveryCarrierType::class, $storeCarrier, [
 			'method' => 'POST',
@@ -101,6 +106,8 @@ class StoreDeliveryCarrierController extends AbstractAdvancedController
 			'form' => $form,
 			'integration_available' => $provider !== null,
 			'has_secret' => $values['__hasSecret'] ?? false,
+			'storeCarrier' => $storeCarrier,
+			'dispatchLocations' => $this->dispatchLocationRepository->findBy(['store' => $store], ['name' => 'ASC']),
 		]);
 	}
 }

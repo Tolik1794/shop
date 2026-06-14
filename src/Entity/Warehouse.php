@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Entity\Delivery\DispatchLocation;
 use App\Entity\User\User;
 use App\Enum\ActiveStatusEnum;
 use App\Repository\WarehouseRepository;
@@ -43,6 +44,9 @@ class Warehouse
 
 	#[ORM\ManyToOne]
 	private ?User $updatedBy = null;
+
+	#[ORM\ManyToOne]
+	private ?DispatchLocation $dispatchLocation = null;
 
     #[ORM\OneToMany(mappedBy: 'warehouse', targetEntity: WarehouseStock::class)]
     private Collection $warehouseStocks;
@@ -152,6 +156,18 @@ class Warehouse
 	public function setUpdatedBy(?User $updatedBy): self
 	{
 		$this->updatedBy = $updatedBy;
+
+		return $this;
+	}
+
+	public function getDispatchLocation(): ?DispatchLocation
+	{
+		return $this->dispatchLocation;
+	}
+
+	public function setDispatchLocation(?DispatchLocation $dispatchLocation): self
+	{
+		$this->dispatchLocation = $dispatchLocation;
 
 		return $this;
 	}

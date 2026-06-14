@@ -57,7 +57,15 @@ class StoreDeliveryCarrierManager <<service>> {
 }
 
 class DeliveryShipmentRequestFactory <<service>> {
-	+ build(shipment, storeCarrier): DeliveryShipmentRequest
+	+ build(shipment, dispatchContext): DeliveryShipmentRequest
+}
+
+class DispatchContextResolver <<service>> {
+	+ resolve(shipment, storeCarrier): DispatchContext
+}
+
+class DispatchAccessChecker <<service>> {
+	+ assertCanOperate(actor, location): void
 }
 
 class ShippingDeclarationService <<service>> {
@@ -83,6 +91,8 @@ DeliveryProviderRegistry o--> DeliveryProviderInterface : resolves by code
 ShippingDeclarationService --> DeliveryProviderRegistry
 ShippingDeclarationService --> DeliveryShipmentRequestFactory
 ShippingDeclarationService --> StoreDeliveryCarrierManager
+ShippingDeclarationService --> DispatchContextResolver
+ShippingDeclarationService --> DispatchAccessChecker
 ShippingDeclarationService --> ConcurrencyGuard
 ShippingDeclarationService --> ShippingDeclaration : reserves / finalizes
 ShippingDeclarationService ..> DeliveryShipmentRequest
