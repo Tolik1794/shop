@@ -25,8 +25,20 @@
                 <td>{{ entity.store }}</td>
             </tr>
             <tr>
-                <th>{{ 'delivery.dispatch.location'|trans }}</th>
-                <td>{{ entity.dispatchLocation ?: '—' }}</td>
+                <th>{{ 'delivery.dispatch.city'|trans }}</th>
+                <td>{{ entity.city ?: '—' }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'delivery.dispatch.address'|trans }}</th>
+                <td>{{ entity.address ?: '—' }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'delivery.dispatch.responsibles'|trans }}</th>
+                <td>
+                    {% for user in entity.responsibles %}
+                        <span class="badge bg-light text-dark">{{ user.firstName }} {{ user.lastName }}</span>
+                    {% else %}—{% endfor %}
+                </td>
             </tr>
             <tr>
                 <th>{{ 'Stock'|trans }}</th>

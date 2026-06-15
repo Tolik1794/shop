@@ -75,7 +75,6 @@ final class MenuBuilder
 		$this->addSidebarLink($warehouse, 'inventory_reason.manage', 'admin.menu.inventory_reasons', 'app_admin_inventory_reason_index', $routeParameters, 'fa-circle-question');
 		$delivery = $this->createSidebarGroup('admin.menu.delivery', 'fa-truck-fast', 'menu-delivery', '#menu-warehouse');
 		$this->addSidebarLink($delivery, 'delivery.carrier.view', 'admin.menu.delivery_carriers', 'app_admin_delivery_carrier_index', $routeParameters, 'fa-plug');
-		$this->addSidebarLink($delivery, 'delivery.carrier.view', 'admin.menu.dispatch_locations', 'app_admin_delivery_dispatch_index', $routeParameters, 'fa-location-dot');
 		$this->addSidebarGroup($warehouse, $delivery);
 		$this->addSidebarGroup($menu, $warehouse);
 

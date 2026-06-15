@@ -80,10 +80,13 @@ package "11 Tax" as Tax {
 
 package "12 Delivery carriers" as Delivery {
     entity DeliveryCarrier
-    entity StoreDeliveryCarrier
-    entity StoreContactProfile
-    entity DispatchLocation
-    entity DispatchLocationCarrier
+    entity CarrierAccount
+    entity CarrierStoreLink
+    entity CarrierContact
+    entity CarrierSendingPoint
+    entity CarrierShipmentDefaults
+    entity CarrierServiceMapping
+    entity CarrierReferenceCity
     entity ShippingDeclaration
 }
 
@@ -166,18 +169,19 @@ ProductionOrder ||--o{ ProductionOrderMaterial
 ProductionOrder ||--o{ InventoryDocument
 OrderEntry |o--o{ ProductionOrder
 
-DeliveryCarrier ||--o{ StoreDeliveryCarrier
+DeliveryCarrier ||--o{ CarrierAccount
 DeliveryCarrier ||--o{ ShippingDeclaration
 DeliveryCarrier |o--o{ Order
-Store ||--o{ StoreDeliveryCarrier
-Store ||--o{ StoreContactProfile
-Store ||--o{ DispatchLocation
-StoreContactProfile |o--o{ DispatchLocation
-DispatchLocation ||--o{ DispatchLocationCarrier
-StoreDeliveryCarrier ||--o{ DispatchLocationCarrier
-DispatchLocation |o--o{ Warehouse
-DispatchLocation |o--o{ ShippingDeclaration
-User }o--o{ DispatchLocation
+LegalEntity ||--o{ CarrierAccount
+CarrierAccount ||--o{ CarrierStoreLink
+Store ||--o{ CarrierStoreLink
+CarrierAccount ||--o{ CarrierContact
+CarrierAccount ||--o{ CarrierSendingPoint
+Warehouse ||--o{ CarrierSendingPoint
+CarrierAccount ||--o{ CarrierServiceMapping
+DeliveryCarrier ||--o{ CarrierReferenceCity
+CarrierSendingPoint |o--o{ ShippingDeclaration
+User }o--o{ Warehouse
 Store ||--o{ ShippingDeclaration
 InventoryDocument ||--o{ ShippingDeclaration
 Currency |o--o{ ShippingDeclaration

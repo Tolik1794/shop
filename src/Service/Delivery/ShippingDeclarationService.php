@@ -6,9 +6,9 @@ use App\Entity\Currency;
 use App\Entity\Delivery\CarrierAccount;
 use App\Entity\Delivery\CarrierSendingPoint;
 use App\Entity\Delivery\DeliveryCarrier;
-use App\Entity\Delivery\DispatchLocation;
 use App\Entity\Delivery\ShippingDeclaration;
 use App\Entity\InventoryDocument;
+use App\Entity\Warehouse;
 use App\Entity\User\User;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
@@ -66,11 +66,11 @@ class ShippingDeclarationService
 		$account = $this->resolveAccount($shipment, $carrier);
 		$this->assertShippable($shipment);
 		$context = $this->sendingPointResolver->resolve($shipment, $account);
-		$this->assertCanOperate($actor, $context->dispatchLocation);
+		$this->assertCanOperate($actor, $context->warehouse);
 
 		// Throw outside the transaction: an exception inside wrapInTransaction closes
 		// the EntityManager, which would abort the rest of a bulk run.
-		$declaration = $this->reserveDeclaration($shipment, $carrier, $context->sendingPoint, $context->dispatchLocation, $actor)
+		$declaration = $this->reserveDeclaration($shipment, $carrier, $context->sendingPoint, $actor)
 			?? throw new DeclarationAlreadyExistsException();
 
 		$request = $this->requestFactory->build($shipment, $context->settings);
@@ -158,7 +158,7 @@ class ShippingDeclarationService
 			return ScanSheetResult::failure('No eligible created declarations to register.');
 		}
 
-		$this->assertCanOperate($actor, $this->firstDispatchLocation($declarations));
+		$this->assertCanOperate($actor, $this->firstWarehouse($declarations));
 
 		$account = $this->carrierAccountManager->resolveForStore($store, $carrier)
 			?? throw ShippingDeclarationException::carrierNotEnabled();
@@ -228,7 +228,7 @@ class ShippingDeclarationService
 			throw new ShippingDeclarationException('This declaration can no longer be canceled.');
 		}
 
-		$this->assertCanOperate($actor, $declaration->getDispatchLocation());
+		$this->assertCanOperate($actor, $declaration->getSendingPoint()?->getWarehouse());
 
 		$carrier = $declaration->getCarrier();
 		$store = $declaration->getStore();
@@ -284,11 +284,12 @@ class ShippingDeclarationService
 	/**
 	 * @param array<int, ShippingDeclaration> $declarations
 	 */
-	private function firstDispatchLocation(array $declarations): ?DispatchLocation
+	private function firstWarehouse(array $declarations): ?Warehouse
 	{
 		foreach ($declarations as $declaration) {
-			if ($declaration->getDispatchLocation() !== null) {
-				return $declaration->getDispatchLocation();
+			$warehouse = $declaration->getSendingPoint()?->getWarehouse();
+			if ($warehouse !== null) {
+				return $warehouse;
 			}
 		}
 
@@ -305,14 +306,13 @@ class ShippingDeclarationService
 	}
 
 	/**
-	 * Operator access is governed by the sending point warehouse's dispatch location
-	 * (its responsibles). When the warehouse has no dispatch location, only operators with
-	 * the operate-all permission may proceed.
+	 * Operator access is governed by the sending warehouse's responsibles. Historical
+	 * declarations with no resolvable warehouse require the operate-all permission.
 	 */
-	private function assertCanOperate(?User $actor, ?DispatchLocation $location): void
+	private function assertCanOperate(?User $actor, ?Warehouse $warehouse): void
 	{
-		if ($location !== null) {
-			$this->dispatchAccessChecker->assertCanOperate($actor, $location);
+		if ($warehouse !== null) {
+			$this->dispatchAccessChecker->assertCanOperate($actor, $warehouse);
 		} else {
 			$this->dispatchAccessChecker->assertCanOperateLegacy($actor);
 		}
@@ -338,9 +338,9 @@ class ShippingDeclarationService
 	 * and persist a PENDING declaration that reserves the slot. Returns null when an
 	 * active declaration already exists (the caller throws outside the transaction).
 	 */
-	private function reserveDeclaration(InventoryDocument $shipment, DeliveryCarrier $carrier, CarrierSendingPoint $sendingPoint, ?DispatchLocation $location, ?User $actor): ?ShippingDeclaration
+	private function reserveDeclaration(InventoryDocument $shipment, DeliveryCarrier $carrier, CarrierSendingPoint $sendingPoint, ?User $actor): ?ShippingDeclaration
 	{
-		return $this->entityManager->wrapInTransaction(function () use ($shipment, $carrier, $sendingPoint, $location, $actor): ?ShippingDeclaration {
+		return $this->entityManager->wrapInTransaction(function () use ($shipment, $carrier, $sendingPoint, $actor): ?ShippingDeclaration {
 			$this->concurrencyGuard->lock($shipment);
 
 			if ($this->declarationRepository->findActiveForInventoryDocument($shipment) !== null) {
@@ -352,7 +352,6 @@ class ShippingDeclarationService
 				->setInventoryDocument($shipment)
 				->setCarrier($carrier)
 				->setSendingPoint($sendingPoint)
-				->setDispatchLocation($location)
 				->setStatus(ShippingDeclarationStatus::PENDING)
 				->setCreatedBy($actor);
 

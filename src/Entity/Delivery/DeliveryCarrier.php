@@ -8,8 +8,8 @@ use Doctrine\ORM\Mapping as ORM;
 
 /**
  * Global carrier catalog entry. The {@see code} maps to a registered
- * delivery provider (e.g. "nova_poshta"); per-store credentials and settings
- * live on {@see StoreDeliveryCarrier}.
+ * delivery provider (e.g. "nova_poshta"); credentials and settings live on
+ * {@see CarrierAccount} (per carrier + legal entity).
  */
 #[ORM\Entity(repositoryClass: DeliveryCarrierRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_delivery_carrier_code', columns: ['code'])]

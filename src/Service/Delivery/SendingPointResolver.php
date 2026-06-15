@@ -66,10 +66,9 @@ final readonly class SendingPointResolver
 			throw ShippingDeclarationException::sendingPointUnavailable();
 		}
 
-		$dispatchLocation = $warehouse?->getDispatchLocation();
 		$settings = $this->buildSettings($account, $point, $shipment->getStore());
 
-		return new SendingPointContext($account, $point, $dispatchLocation, $settings);
+		return new SendingPointContext($account, $point, $warehouse, $settings);
 	}
 
 	/**
@@ -103,29 +102,22 @@ final readonly class SendingPointResolver
 		$settings['senderCityRef'] = $point->getExternalCityRef();
 		$settings['senderWarehouseRef'] = $point->getExternalAddressRef();
 
-		// Sender contact: the sending point's default contact, falling back to the
-		// warehouse dispatch location's operational contact profile. The phone printed on
-		// the waybill always comes from a stored contact, never entered by hand.
+		// Sender contact: the sending point's default contact. The phone printed on the
+		// waybill always comes from a stored contact; when none is set the request factory
+		// falls back to the store name/phone.
 		$contact = $point->getDefaultContact();
-		$location = $point->getWarehouse()?->getDispatchLocation();
-
 		if ($contact !== null) {
 			$settings['senderContactRef'] = $contact->getExternalRef();
 			$settings['senderName'] = $contact->getName();
 			$settings['senderPhone'] = $contact->getPhone();
 			$settings['sendersPhone'] = $contact->getPhone();
-		} elseif ($location?->getContactProfile() !== null) {
-			$profile = $location->getContactProfile();
-			$settings['senderName'] = $profile->getContactName() ?: $profile->getName();
-			$settings['senderPhone'] = $profile->getPhone();
-			$settings['sendersPhone'] = $profile->getPhone();
-			$settings['senderEmail'] = $profile->getEmail();
 		}
 
-		// Physical sender city/address text from the warehouse dispatch location.
-		if ($location !== null) {
-			$settings['senderCity'] = $location->getCity();
-			$settings['senderAddress'] = $location->getAddress();
+		// Physical sender city/address text from the warehouse.
+		$warehouse = $point->getWarehouse();
+		if ($warehouse !== null) {
+			$settings['senderCity'] = $warehouse->getCity();
+			$settings['senderAddress'] = $warehouse->getAddress();
 		}
 
 		// Drop empty values so provider validation only flags genuinely missing data.

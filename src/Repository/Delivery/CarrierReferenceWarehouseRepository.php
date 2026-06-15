@@ -38,7 +38,7 @@ class CarrierReferenceWarehouseRepository extends ServiceEntityRepository
 			->setMaxResults($limit);
 
 		if ($query !== null && $query !== '') {
-			$qb->andWhere('warehouse.name LIKE :query')
+			$qb->andWhere('LOWER(warehouse.name) LIKE LOWER(:query)')
 				->setParameter('query', '%' . $query . '%');
 		}
 

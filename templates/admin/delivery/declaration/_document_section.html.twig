@@ -17,10 +17,10 @@
 					<th>{{ 'delivery.declaration.status'|trans }}</th>
 					<td><span class="badge bg-info">{{ ('delivery.status.' ~ declaration.status.value)|trans }}</span></td>
 				</tr>
-				{% if declaration.dispatchLocation %}
+				{% if declaration.sendingPoint and declaration.sendingPoint.warehouse %}
 				<tr>
-					<th>{{ 'delivery.dispatch.location'|trans }}</th>
-					<td>{{ declaration.dispatchLocation }}</td>
+					<th>{{ 'delivery.sending_point.field.warehouse'|trans }}</th>
+					<td>{{ declaration.sendingPoint.warehouse.name }}</td>
 				</tr>
 				{% endif %}
 				<tr>

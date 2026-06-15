@@ -2,13 +2,13 @@
 
 namespace App\Entity;
 
-use App\Entity\Delivery\DispatchLocation;
 use App\Entity\User\User;
 use App\Enum\ActiveStatusEnum;
 use App\Repository\WarehouseRepository;
 use DateTimeImmutable;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: WarehouseRepository::class)]
@@ -25,6 +25,24 @@ class Warehouse
 
 	#[ORM\Column(length: 255, enumType: ActiveStatusEnum::class)]
 	private ActiveStatusEnum $status;
+
+	/** Physical sender city of the warehouse (display/fallback; carriers use refs). */
+	#[ORM\Column(length: 255, nullable: true)]
+	private ?string $city = null;
+
+	/** Physical sender address of the warehouse (display/fallback). */
+	#[ORM\Column(type: Types::TEXT, nullable: true)]
+	private ?string $address = null;
+
+	/**
+	 * Operators allowed to create/cancel/refresh shipping declarations from this warehouse
+	 * (unless they hold the operate-all permission).
+	 *
+	 * @var Collection<int, User>
+	 */
+	#[ORM\ManyToMany(targetEntity: User::class)]
+	#[ORM\JoinTable(name: 'warehouse_responsible')]
+	private Collection $responsibles;
 
 	#[ORM\Column]
 	private DateTimeImmutable $createdAt;
@@ -45,9 +63,6 @@ class Warehouse
 	#[ORM\ManyToOne]
 	private ?User $updatedBy = null;
 
-	#[ORM\ManyToOne]
-	private ?DispatchLocation $dispatchLocation = null;
-
     #[ORM\OneToMany(mappedBy: 'warehouse', targetEntity: WarehouseStock::class)]
     private Collection $warehouseStocks;
 
@@ -57,6 +72,7 @@ class Warehouse
 		$this->createdAt = new DateTimeImmutable();
 		$this->updatedAt = new DateTimeImmutable();
         $this->warehouseStocks = new ArrayCollection();
+        $this->responsibles = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -160,14 +176,50 @@ class Warehouse
 		return $this;
 	}
 
-	public function getDispatchLocation(): ?DispatchLocation
+	public function getCity(): ?string
 	{
-		return $this->dispatchLocation;
+		return $this->city;
 	}
 
-	public function setDispatchLocation(?DispatchLocation $dispatchLocation): self
+	public function setCity(?string $city): self
 	{
-		$this->dispatchLocation = $dispatchLocation;
+		$this->city = $city;
+
+		return $this;
+	}
+
+	public function getAddress(): ?string
+	{
+		return $this->address;
+	}
+
+	public function setAddress(?string $address): self
+	{
+		$this->address = $address;
+
+		return $this;
+	}
+
+	/**
+	 * @return Collection<int, User>
+	 */
+	public function getResponsibles(): Collection
+	{
+		return $this->responsibles;
+	}
+
+	public function addResponsible(User $user): self
+	{
+		if (!$this->responsibles->contains($user)) {
+			$this->responsibles->add($user);
+		}
+
+		return $this;
+	}
+
+	public function removeResponsible(User $user): self
+	{
+		$this->responsibles->removeElement($user);
 
 		return $this;
 	}

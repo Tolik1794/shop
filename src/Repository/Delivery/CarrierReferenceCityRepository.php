@@ -31,7 +31,7 @@ class CarrierReferenceCityRepository extends ServiceEntityRepository
 	{
 		return $this->createQueryBuilder('city')
 			->andWhere('city.carrier = :carrier')
-			->andWhere('city.name LIKE :query')
+			->andWhere('LOWER(city.name) LIKE LOWER(:query)')
 			->setParameter('carrier', $carrier)
 			->setParameter('query', '%' . $query . '%')
 			->orderBy('city.name', 'ASC')

@@ -43,9 +43,6 @@ class ShippingDeclaration
 	#[ORM\JoinColumn(nullable: false)]
 	private ?DeliveryCarrier $carrier = null;
 
-	#[ORM\ManyToOne]
-	private ?DispatchLocation $dispatchLocation = null;
-
 	/** Carrier sending point used for new declarations; nullable on historical rows. */
 	#[ORM\ManyToOne]
 	private ?CarrierSendingPoint $sendingPoint = null;
@@ -180,18 +177,6 @@ class ShippingDeclaration
 	public function setCarrier(?DeliveryCarrier $carrier): self
 	{
 		$this->carrier = $carrier;
-
-		return $this;
-	}
-
-	public function getDispatchLocation(): ?DispatchLocation
-	{
-		return $this->dispatchLocation;
-	}
-
-	public function setDispatchLocation(?DispatchLocation $dispatchLocation): self
-	{
-		$this->dispatchLocation = $dispatchLocation;
 
 		return $this;
 	}

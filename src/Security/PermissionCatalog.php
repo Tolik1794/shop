@@ -83,7 +83,7 @@ final class PermissionCatalog
 		'delivery.carrier.view' => ['Delivery', 'View delivery carriers', 'Can view delivery carriers configured for a store.'],
 		'delivery.carrier.manage' => ['Delivery', 'Manage delivery carriers', 'Can manage carrier accounts, contacts, sending points, shipment defaults and service mapping.'],
 		'delivery.carrier.credentials' => ['Delivery', 'Manage carrier credentials', 'Can view the masked state of and change carrier API keys/tokens. Separate from general carrier management so operators can set defaults without seeing keys.'],
-		'delivery.dispatch.operate_all' => ['Delivery', 'Operate all dispatch locations', 'Can create, cancel and refresh declarations for every dispatch location.'],
+		'delivery.dispatch.operate_all' => ['Delivery', 'Operate all warehouses', 'Can create, cancel and refresh declarations for every warehouse, ignoring per-warehouse responsibility.'],
 		'delivery.declaration.view' => ['Delivery', 'View shipping declarations', 'Can view generated shipping declarations (waybills).'],
 		'delivery.declaration.create' => ['Delivery', 'Generate shipping declarations', 'Can generate shipping declarations for shipment documents, individually or in bulk.'],
 		'delivery.declaration.cancel' => ['Delivery', 'Cancel shipping declarations', 'Can cancel generated shipping declarations.'],

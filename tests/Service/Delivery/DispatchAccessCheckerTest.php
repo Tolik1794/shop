@@ -2,8 +2,8 @@
 
 namespace App\Tests\Service\Delivery;
 
-use App\Entity\Delivery\DispatchLocation;
 use App\Entity\User\User;
+use App\Entity\Warehouse;
 use App\Security\PermissionCatalog;
 use App\Security\PermissionChecker;
 use App\Service\Delivery\DispatchAccessChecker;
@@ -12,21 +12,21 @@ use PHPUnit\Framework\TestCase;
 
 class DispatchAccessCheckerTest extends TestCase
 {
-	public function testResponsibleCanOperateLocation(): void
+	public function testResponsibleCanOperateWarehouse(): void
 	{
 		$user = (new User())->setEmail('responsible@example.com');
-		$location = (new DispatchLocation())->setName('Dispatch')->addResponsible($user);
+		$warehouse = (new Warehouse())->setName('WH')->addResponsible($user);
 
-		$this->checker()->assertCanOperate($user, $location);
+		$this->checker()->assertCanOperate($user, $warehouse);
 		self::addToAssertionCount(1);
 	}
 
-	public function testUnassignedUserCannotOperateLocation(): void
+	public function testUnassignedUserCannotOperateWarehouse(): void
 	{
 		$this->expectException(ShippingDeclarationException::class);
 		$this->checker()->assertCanOperate(
 			(new User())->setEmail('other@example.com'),
-			(new DispatchLocation())->setName('Dispatch'),
+			(new Warehouse())->setName('WH'),
 		);
 	}
 

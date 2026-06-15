@@ -3,11 +3,16 @@
 namespace App\Tests\Controller;
 
 use App\Entity\Currency;
+use App\Entity\Delivery\CarrierAccount;
+use App\Entity\Delivery\CarrierReferenceCity;
+use App\Entity\Delivery\CarrierStoreLink;
 use App\Entity\Delivery\DeliveryCarrier;
-use App\Entity\Delivery\StoreDeliveryCarrier;
+use App\Entity\LegalEntity;
 use App\Entity\Store;
 use App\Entity\User\RoleEnum;
 use App\Entity\User\User;
+use App\Enum\LegalEntityTypeEnum;
+use App\Enum\TaxSystemEnum;
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -34,22 +39,36 @@ class DeliveryAddressControllerTest extends WebTestCase
 		self::assertResponseRedirects('/login');
 	}
 
-	public function testCitiesReturnsSelect2Shape(): void
+	public function testCitiesReturnsCachedResults(): void
 	{
 		$this->client->loginUser($this->createSuperAdmin());
 		$store = $this->persistStore();
 		$carrier = $this->novaPoshta();
 		$this->enableCarrier($store, $carrier);
+		$this->cacheCity($carrier, 'city-ref-1', 'Kyiv');
 
-		// No API key configured -> provider call fails gracefully -> empty results, valid shape.
 		$this->client->request('GET', sprintf('/api/admin/store/%d/delivery/carrier/%d/cities?q=kyiv', $store->getId(), $carrier->getId()));
 
 		self::assertResponseIsSuccessful();
 		$payload = json_decode($this->client->getResponse()->getContent(), true);
 		self::assertArrayHasKey('results', $payload);
-		self::assertArrayHasKey('pagination', $payload);
-		self::assertArrayHasKey('notice', $payload);
 		self::assertSame(['more' => false], $payload['pagination']);
+		self::assertSame('city-ref-1', $payload['results'][0]['id']);
+	}
+
+	public function testCitiesNotConfiguredCarrierReturnsNotice(): void
+	{
+		$this->client->loginUser($this->createSuperAdmin());
+		$store = $this->persistStore();
+		$carrier = $this->novaPoshta();
+		// No account enabled for the store -> lookup unavailable notice, empty results.
+
+		$this->client->request('GET', sprintf('/api/admin/store/%d/delivery/carrier/%d/cities?q=kyiv', $store->getId(), $carrier->getId()));
+
+		self::assertResponseIsSuccessful();
+		$payload = json_decode($this->client->getResponse()->getContent(), true);
+		self::assertSame([], $payload['results']);
+		self::assertArrayHasKey('notice', $payload);
 	}
 
 	public function testCitiesShortQueryReturnsEmpty(): void
@@ -88,12 +107,21 @@ class DeliveryAddressControllerTest extends WebTestCase
 
 	private function enableCarrier(Store $store, DeliveryCarrier $carrier): void
 	{
-		$storeCarrier = (new StoreDeliveryCarrier())
-			->setStore($store)
+		$account = (new CarrierAccount())
 			->setCarrier($carrier)
+			->setLegalEntity($store->getLegalEntity())
 			->setEnabled(true)
-			->setSettings(['senderCity' => 'Kyiv']);
-		$this->entityManager->persist($storeCarrier);
+			->setIsDefault(true);
+		$link = (new CarrierStoreLink())->setStore($store)->setAccount($account)->setEnabled(true);
+		$this->entityManager->persist($account);
+		$this->entityManager->persist($link);
+		$this->entityManager->flush();
+	}
+
+	private function cacheCity(DeliveryCarrier $carrier, string $ref, string $name): void
+	{
+		$city = (new CarrierReferenceCity())->setCarrier($carrier)->setExternalRef($ref)->setName($name);
+		$this->entityManager->persist($city);
 		$this->entityManager->flush();
 	}
 
@@ -116,10 +144,19 @@ class DeliveryAddressControllerTest extends WebTestCase
 	private function persistStore(): Store
 	{
 		$slug = 'delivery-addr-store-' . uniqid();
+
+		$legalEntity = (new LegalEntity())
+			->setName('LE-' . $slug)
+			->setType(LegalEntityTypeEnum::FOP)
+			->setTaxNumber(substr(str_replace('.', '', uniqid('', true)), 0, 12))
+			->setTaxSystem(TaxSystemEnum::SIMPLIFIED);
+		$this->entityManager->persist($legalEntity);
+
 		$store = (new Store())
 			->setName($slug)->setSlug($slug)
 			->setPhone('+380000000000')->setEmail($slug . '@example.com')
-			->setBaseCurrency($this->persistCurrency());
+			->setBaseCurrency($this->persistCurrency())
+			->setLegalEntity($legalEntity);
 		$this->entityManager->persist($store);
 		$this->entityManager->flush();
 

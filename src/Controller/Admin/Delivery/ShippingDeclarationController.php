@@ -307,8 +307,9 @@ class ShippingDeclarationController extends AbstractAdvancedController
 		}
 
 		try {
-			if ($declaration->getDispatchLocation() !== null) {
-				$this->dispatchAccessChecker->assertCanOperate($this->getUser(), $declaration->getDispatchLocation());
+			$warehouse = $declaration->getSendingPoint()?->getWarehouse();
+			if ($warehouse !== null) {
+				$this->dispatchAccessChecker->assertCanOperate($this->getUser(), $warehouse);
 			} else {
 				$this->dispatchAccessChecker->assertCanOperateLegacy($this->getUser());
 			}

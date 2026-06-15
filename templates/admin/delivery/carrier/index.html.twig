@@ -29,9 +29,7 @@
 							<tr>
 								<th>{{ 'delivery.carrier.name'|trans }}</th>
 								<th>{{ 'delivery.carrier.status'|trans }}</th>
-								<th>{{ 'delivery.carrier.api_status'|trans }}</th>
-								<th>{{ 'delivery.carrier.configured_locations'|trans }}</th>
-								<th>{{ 'delivery.carrier.problems'|trans }}</th>
+								<th>{{ 'delivery.carrier.integration'|trans }}</th>
 								<th class="text-end">{{ 'Actions'|trans }}</th>
 							</tr>
 						</thead>
@@ -42,24 +40,16 @@
 									<td>
 										{% if row.enabled %}
 											<span class="badge bg-success">{{ 'delivery.carrier.enabled'|trans }}</span>
-										{% elseif row.configured %}
-											<span class="badge bg-secondary">{{ 'delivery.carrier.disabled'|trans }}</span>
 										{% else %}
 											<span class="badge bg-light text-dark">{{ 'delivery.carrier.not_configured'|trans }}</span>
 										{% endif %}
 									</td>
 									<td>
-										<span class="badge {{ row.summary.api_status == 'ready' ? 'bg-success' : (row.summary.api_status == 'unavailable' ? 'bg-secondary' : 'bg-warning text-dark') }}">
-											{{ ('delivery.api_status.' ~ row.summary.api_status)|trans }}
-										</span>
-									</td>
-									<td>{{ row.summary.configured_locations }}</td>
-									<td>
-										{% for problem in row.summary.problems %}
-											<div class="small text-warning"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ problem|trans }}</div>
+										{% if row.integration_available %}
+											<span class="badge bg-success">{{ 'delivery.carrier.integration_available'|trans }}</span>
 										{% else %}
-											<span class="small text-success">{{ 'delivery.problem.none'|trans }}</span>
-										{% endfor %}
+											<span class="badge bg-secondary">{{ 'delivery.carrier.integration_pending'|trans }}</span>
+										{% endif %}
 									</td>
 									<td class="text-end">
 										{% if is_granted('delivery.carrier.view') %}
@@ -70,7 +60,7 @@
 									</td>
 								</tr>
 							{% else %}
-								<tr><td colspan="6" class="text-muted">{{ 'delivery.carrier.empty'|trans }}</td></tr>
+								<tr><td colspan="4" class="text-muted">{{ 'delivery.carrier.empty'|trans }}</td></tr>
 							{% endfor %}
 						</tbody>
 					</table>

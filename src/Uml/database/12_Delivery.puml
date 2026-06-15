@@ -29,44 +29,15 @@ entity DeliveryCarrier {
     * updatedAt: DateTimeImmutable
 }
 
-entity StoreDeliveryCarrier {
+entity Warehouse {
     * id: int
     --
-    * store: Store
-    * carrier: DeliveryCarrier
-    * enabled: bool
-    credentials: text? <<encrypted>>
-    settings: json?
-    * createdAt: DateTimeImmutable
-    * updatedAt: DateTimeImmutable
-}
-
-entity StoreContactProfile {
-    * id: int
-    * store: Store
-    * name: string(255)
-    contactName: string(255)?
-    * phone: string(64)
-    email: string(255)?
-    * status: ActiveStatusEnum
-}
-
-entity DispatchLocation {
-    * id: int
     * store: Store
     * name: string(255)
     city: string(255)?
     address: text?
-    contactProfile: StoreContactProfile?
+    responsibles: User[] <<m2m, operator access>>
     * status: ActiveStatusEnum
-}
-
-entity DispatchLocationCarrier {
-    * id: int
-    * dispatchLocation: DispatchLocation
-    * storeDeliveryCarrier: StoreDeliveryCarrier
-    * enabled: bool
-    settings: json?
 }
 
 entity CarrierAccount {
@@ -181,7 +152,6 @@ entity ShippingDeclaration {
     * store: Store
     * inventoryDocument: InventoryDocument
     * carrier: DeliveryCarrier
-    dispatchLocation: DispatchLocation? <<legacy/history>>
     sendingPoint: CarrierSendingPoint?
     * status: ShippingDeclarationStatus
     externalNumber: string(255)?
@@ -203,17 +173,10 @@ entity ShippingDeclaration {
     canceledAt: DateTimeImmutable?
 }
 
-DeliveryCarrier ||--o{ StoreDeliveryCarrier : per-store config (legacy)
 DeliveryCarrier ||--o{ ShippingDeclaration : generated via
-Store ||--o{ StoreDeliveryCarrier : available carriers (legacy)
-Store ||--o{ StoreContactProfile
-Store ||--o{ DispatchLocation
-StoreContactProfile |o--o{ DispatchLocation : shared contact
-DispatchLocation ||--o{ DispatchLocationCarrier : carrier refs
-StoreDeliveryCarrier ||--o{ DispatchLocationCarrier : account
-DispatchLocation |o--o{ ShippingDeclaration : sender snapshot source
-User }o--o{ DispatchLocation : responsible
 Store ||--o{ ShippingDeclaration : store scope
+Store ||--o{ Warehouse : warehouses
+User }o--o{ Warehouse : responsible (operator access)
 
 ' Universal carrier settings model (account anchored to legal entity)
 DeliveryCarrier ||--o{ CarrierAccount : accounts
@@ -241,20 +204,15 @@ User |o--o{ ShippingDeclaration : creates/cancels
 note right of DeliveryCarrier
   Global carrier catalog. code maps to a registered
   delivery provider adapter (e.g. "nova_poshta").
-  Globally toggled by active; concrete availability
-  per store depends on StoreDeliveryCarrier.enabled.
+  Globally toggled by active; per-store availability
+  depends on an enabled CarrierAccount + CarrierStoreLink.
 end note
 
-note right of StoreDeliveryCarrier
-  Per-store enablement and configuration of a catalog carrier.
-  Unique (store_id, carrier_id).
-  credentials is an opaque ciphertext blob (sodium, key derived
-  from APP_SECRET); decrypted only when calling the carrier API.
-  settings holds non-sensitive provider settings (sender
-  city/warehouse, default service type, payer, etc.).
-
-  Legacy store-anchored model: superseded by CarrierAccount and
-  friends; data migrates to the universal model, kept for history.
+note right of Warehouse
+  Physical sending point: holds the sender city/address and the
+  responsible operators (access to generate/cancel declarations,
+  unless delivery.dispatch.operate_all). Carrier-side refs are
+  layered on top via CarrierSendingPoint.
 end note
 
 note right of CarrierAccount

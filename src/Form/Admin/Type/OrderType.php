@@ -9,7 +9,7 @@ use App\Entity\Order;
 use App\Entity\Store;
 use App\Enum\DeliveryAddressType;
 use App\Repository\CustomerRepository;
-use App\Repository\Delivery\StoreDeliveryCarrierRepository;
+use App\Service\Delivery\CarrierAccountManager;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\CallbackTransformer;
@@ -27,7 +27,7 @@ use Symfony\Component\Validator\Constraints\Regex;
 
 class OrderType extends AbstractType
 {
-	public function __construct(private readonly StoreDeliveryCarrierRepository $storeDeliveryCarrierRepository)
+	public function __construct(private readonly CarrierAccountManager $carrierAccountManager)
 	{
 	}
 
@@ -214,14 +214,7 @@ class OrderType extends AbstractType
 	 */
 	private function enabledCarriers(?Store $store): array
 	{
-		if (!$store instanceof Store) {
-			return [];
-		}
-
-		return array_values(array_filter(array_map(
-			static fn ($storeCarrier): ?DeliveryCarrier => $storeCarrier->getCarrier(),
-			$this->storeDeliveryCarrierRepository->findEnabledForStore($store),
-		)));
+		return $store instanceof Store ? $this->carrierAccountManager->enabledCarriersForStore($store) : [];
 	}
 
 	public function configureOptions(OptionsResolver $resolver): void

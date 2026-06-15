@@ -25,29 +25,9 @@ class ShippingDeclarationException extends RuntimeException
 		return new self('The shipment document has no lines to declare.');
 	}
 
-	public static function dispatchLocationMissing(): self
-	{
-		return new self('Configure a dispatch location for every warehouse in this shipment.');
-	}
-
-	public static function multipleDispatchLocations(): self
-	{
-		return new self('The shipment contains warehouses with different dispatch locations. Split it into separate shipments.');
-	}
-
-	public static function dispatchCarrierMissing(): self
-	{
-		return new self('Configure this dispatch location for the selected carrier.');
-	}
-
-	public static function dispatchLocationUnavailable(): self
-	{
-		return new self('The dispatch location or its operational contact is inactive or belongs to another store.');
-	}
-
 	public static function dispatchAccessDenied(): self
 	{
-		return new self('You are not responsible for this dispatch location.');
+		return new self('You are not responsible for this warehouse.');
 	}
 
 	public static function sendingPointMissing(): self

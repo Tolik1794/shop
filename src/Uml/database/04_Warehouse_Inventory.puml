@@ -61,7 +61,9 @@ entity Warehouse {
     * updatedAt: DateTimeImmutable
     deletedAt: DateTimeImmutable?
     * store: Store
-    dispatchLocation: DispatchLocation?
+    city: string(255)?
+    address: text?
+    responsibles: User[] <<m2m, operator access>>
     createdBy: User?
     updatedBy: User?
 }
@@ -184,7 +186,7 @@ Store ||--o{ InventoryDocument : owns
 Store ||--o{ InventoryReason : defines inventory reasons
 Product ||--o{ WarehouseStock : stocked as
 Warehouse ||--o{ WarehouseStock : contains
-DispatchLocation |o--o{ Warehouse : primary sender location
+User }o--o{ Warehouse : responsible (operator access)
 WarehouseStock ||--o{ WarehouseStockBatch : split by batches
 PurchaseEntry |o--o{ WarehouseStockBatch : may create batches
 StockMovement |o--o{ WarehouseStockBatch : may create batch

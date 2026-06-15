@@ -2,11 +2,12 @@
 
 namespace App\Form\Admin\Type;
 
+use App\Entity\User\User;
 use App\Entity\Warehouse;
-use App\Entity\Delivery\DispatchLocation;
-use App\Entity\Store;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\TextareaType;
+use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
@@ -16,13 +17,23 @@ class WarehouseType extends AbstractType
     {
         $builder
             ->add('name')
-            ->add('dispatchLocation', EntityType::class, [
-	            'class' => DispatchLocation::class,
-	            'choices' => $options['dispatch_locations'],
-	            'required' => false,
-	            'placeholder' => 'delivery.dispatch.location_placeholder',
-	            'label' => 'delivery.dispatch.primary_location',
-	            'attr' => ['class' => 'select2'],
+            ->add('city', TextType::class, [
+                'required' => false,
+                'label' => 'delivery.sending_point.field.city_ref',
+            ])
+            ->add('address', TextareaType::class, [
+                'required' => false,
+                'label' => 'delivery.dispatch.address',
+            ])
+            ->add('responsibles', EntityType::class, [
+                'class' => User::class,
+                'choices' => $options['managers'],
+                'choice_label' => static fn (User $user): string => trim(($user->getFirstName() ?? '') . ' ' . ($user->getLastName() ?? '')) ?: (string) $user->getEmail(),
+                'multiple' => true,
+                'required' => false,
+                'by_reference' => false,
+                'label' => 'delivery.dispatch.responsibles',
+                'attr' => ['class' => 'select2'],
             ])
         ;
     }
@@ -31,8 +42,8 @@ class WarehouseType extends AbstractType
     {
         $resolver->setDefaults([
             'data_class' => Warehouse::class,
-	        'dispatch_locations' => [],
+            'managers' => [],
         ]);
-	    $resolver->setAllowedTypes('dispatch_locations', 'array');
+        $resolver->setAllowedTypes('managers', 'array');
     }
 }

@@ -26,8 +26,9 @@
 - **`CarrierContact`** — контактна особа відправника з власним `externalRef` (її телефон
   друкується на ТТН); `sourceManager` — лише підказка для передзаповнення, не identity.
 - **`CarrierSendingPoint`** — точка = наявний `Warehouse` + carrier-refs
-  (`externalCityRef`/`externalAddressRef`) + дефолтний контакт. Фізична адреса береться зі
-  складу (його dispatch location), не дублюється.
+  (`externalCityRef`/`externalAddressRef`) + дефолтний контакт. Фізична адреса
+  (`Warehouse.city/address`) і доступ оператора (`Warehouse.responsibles`) — на складі,
+  не дублюються.
 - **`CarrierShipmentDefaults`** — дефолти у scope `account` → `sendingPoint` → `storeLink`
   (мульти-стор override); резолвер мерджить у цьому порядку.
 - **`CarrierServiceMapping`** — внутрішній спосіб доставки (`DeliveryAddressType`) ↔ код
@@ -35,8 +36,9 @@
 - **`CarrierReferenceCity`/`Warehouse`/`Sync`** — кеш довідників ТК (фоновий синк), щоб
   пошук адрес у замовленні читав кеш, а не живе API.
 
-> Попередня store-центрична модель (`StoreDeliveryCarrier`, `DispatchLocation*`) лишена
-> для історії; дані перенесені міграцією у нову модель.
+> Попередня store-центрична модель (`StoreDeliveryCarrier`, `DispatchLocation*`,
+> `StoreContactProfile`) повністю видалена; дані перенесені у нову модель і на склад
+> (`responsibles`/`city`/`address`), таблиці прибрано міграцією.
 
 ## Класи
 
@@ -72,7 +74,8 @@
 - `Dto/BulkDeclarationResult` — підсумок масової генерації (created/skipped/failed).
 - `CredentialCipher` — симетричне шифрування креденшіалів (libsodium secretbox, ключ
   похідний від `APP_SECRET`). Без нових залежностей.
-- `StoreDeliveryCarrierManager` — *legacy* (стара store-центрична конфігурація).
+- `DispatchAccessChecker` — доступ оператора до операцій з ТТН за `Warehouse.responsibles`
+  (або право `delivery.dispatch.operate_all`).
 - `DeliveryShipmentRequestFactory` — будує `DeliveryShipmentRequest` із документа
   відвантаження + замовлення + мерджнутих `settings` (від `SendingPointResolver`).
 - `ShippingDeclarationService` — генерація (single/bulk), скасування, **реєстр**

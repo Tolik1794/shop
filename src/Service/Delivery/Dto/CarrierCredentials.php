@@ -8,7 +8,7 @@ use SensitiveParameter;
 /**
  * Decrypted carrier credentials passed to a provider only for the duration of
  * an API call. Never persisted; the persisted form is the encrypted blob on
- * {@see \App\Entity\Delivery\StoreDeliveryCarrier::$credentials}.
+ * {@see \App\Entity\Delivery\CarrierAccount::$credentials}.
  */
 final readonly class CarrierCredentials
 {
