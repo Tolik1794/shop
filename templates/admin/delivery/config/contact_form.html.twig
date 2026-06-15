@@ -12,7 +12,6 @@
 {% block main_content %}
 	<main class="content delivery-settings">
 		<div class="container-fluid p-0">
-			{{ include('admin/delivery/_navigation.html.twig', {active: 'carriers'}) }}
 			{{ include('admin/delivery/_carrier_tabs.html.twig', {active: 'contacts'}) }}
 
 			{{ form_start(form) }}

@@ -37,9 +37,17 @@ class CarrierReferenceWarehouseRepository extends ServiceEntityRepository
 			->orderBy('warehouse.name', 'ASC')
 			->setMaxResults($limit);
 
-		if ($query !== null && $query !== '') {
-			$qb->andWhere('LOWER(warehouse.name) LIKE LOWER(:query)')
-				->setParameter('query', '%' . $query . '%');
+		if ($query !== null && trim($query) !== '') {
+			// Every whitespace-separated token must appear in the name (AND), so the search is
+			// case-insensitive and word-order independent: "просвіти 13" == "13 просвіти".
+			foreach (preg_split('/\s+/', trim($query)) as $i => $token) {
+				if ($token === '') {
+					continue;
+				}
+
+				$qb->andWhere(sprintf('LOWER(warehouse.name) LIKE :token%d', $i))
+					->setParameter(sprintf('token%d', $i), '%' . mb_strtolower($token) . '%');
+			}
 		}
 
 		return $qb->getQuery()->getResult();

@@ -1074,6 +1074,7 @@ delivery:
         oversized_warning: 'The order contains oversized items. Some delivery types may be unavailable.'
         not_configured: 'Address lookup is unavailable. Set the carrier API key in Warehouse → Delivery carriers.'
         lookup_failed: 'Could not load delivery service data. Check the API settings or enter the address manually.'
+        not_synced: 'Delivery directory is not synced yet. Open Warehouse → Delivery carriers → References and click Resync.'
     declaration:
         title: 'Shipping declarations'
         generate: 'Generate declaration'

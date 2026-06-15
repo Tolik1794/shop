@@ -19,7 +19,6 @@
 {% block main_content %}
 	<main class="content delivery-settings">
 		<div class="container-fluid p-0">
-			{{ include('admin/delivery/_navigation.html.twig', {active: 'carriers'}) }}
 			{{ include('admin/delivery/_carrier_tabs.html.twig', {active: 'connection'}) }}
 			{{ include('admin/_components/_quick_action_flashes.html.twig') }}
 
@@ -70,9 +69,14 @@
 									</td>
 									<td class="text-end">
 										{% if can_test %}
-											<button type="button" class="btn btn-sm btn-light js-test-connection"
-												data-url="{{ path('app_admin_delivery_account_test', {store_id: store.id, carrier_id: carrier.id, account_id: row.account.id}) }}"
-												data-token-name="">
+											<button type="button" class="btn btn-sm btn-light"
+												{{ stimulus_controller('delivery-test-connection', {
+													url: path('app_admin_delivery_account_test', {store_id: store.id, carrier_id: carrier.id, account_id: row.account.id}),
+													testingLabel: 'delivery.account.testing'|trans,
+													failMessage: 'delivery.account.test.failed'|trans,
+													closeLabel: 'admin.common.close'|trans
+												}) }}
+												{{ stimulus_action('delivery-test-connection', 'test') }}>
 												<i class="fa-solid fa-plug-circle-check me-1"></i>{{ 'delivery.account.test_connection'|trans }}
 											</button>
 										{% endif %}
@@ -94,20 +98,3 @@
 	</main>
 {% endblock %}
 
-{% block javascripts %}
-	{{ parent() }}
-	<script>
-		document.querySelectorAll('.js-test-connection').forEach(function (button) {
-			button.addEventListener('click', function () {
-				var original = button.innerHTML;
-				button.disabled = true;
-				button.innerHTML = '{{ 'delivery.account.testing'|trans|e('js') }}';
-				fetch(button.dataset.url, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
-					.then(function (response) { return response.json(); })
-					.then(function (data) { window.alert(data.message || ''); })
-					.catch(function () { window.alert('{{ 'delivery.account.test.failed'|trans|e('js') }}'); })
-					.finally(function () { button.disabled = false; button.innerHTML = original; });
-			});
-		});
-	</script>
-{% endblock %}

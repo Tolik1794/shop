@@ -5,8 +5,9 @@
 {% block navbar_breadcrumb %}
 	{% set page_breadcrumb %}
 		{{ include('admin/_components/_resource_breadcrumb.html.twig', {
-			section_label: 'delivery.title'|trans,
-			current_label: 'delivery.carrier.title'|trans
+			section_label: 'delivery.carrier.title'|trans,
+			section_url: path('app_admin_delivery_carrier_index', {store_id: app.request.attributes.get('store_id')}),
+			current_label: first_entity ? first_entity.name : ''
 		}) }}
 	{% endset %}
 	{{ include('admin/_components/_navbar_header.html.twig', {
@@ -16,54 +17,70 @@
 	}) }}
 {% endblock %}
 
-{% block main_content %}
-	<main class="content delivery-settings">
-		<div class="container-fluid p-0">
-			{{ include('admin/delivery/_navigation.html.twig', {active: 'carriers'}) }}
-			{{ include('admin/_components/_quick_action_flashes.html.twig') }}
+{% set table_head %}
+	<tr>
+		<th>{{ 'delivery.carrier.name'|trans }}</th>
+		<th>{{ 'delivery.carrier.status'|trans }}</th>
+		<th>{{ 'delivery.carrier.integration'|trans }}</th>
+	</tr>
+{% endset %}
 
-			<div class="card">
-				<div class="table-responsive">
-					<table class="table table-hover align-middle my-0">
-						<thead>
-							<tr>
-								<th>{{ 'delivery.carrier.name'|trans }}</th>
-								<th>{{ 'delivery.carrier.status'|trans }}</th>
-								<th>{{ 'delivery.carrier.integration'|trans }}</th>
-								<th class="text-end">{{ 'Actions'|trans }}</th>
-							</tr>
-						</thead>
-						<tbody>
-							{% for row in rows %}
-								<tr>
-									<td><strong>{{ row.carrier.name }}</strong></td>
-									<td>
-										{% if row.enabled %}
-											<span class="badge bg-success">{{ 'delivery.carrier.enabled'|trans }}</span>
-										{% else %}
-											<span class="badge bg-light text-dark">{{ 'delivery.carrier.not_configured'|trans }}</span>
-										{% endif %}
-									</td>
-									<td>
-										{% if row.integration_available %}
-											<span class="badge bg-success">{{ 'delivery.carrier.integration_available'|trans }}</span>
-										{% else %}
-											<span class="badge bg-secondary">{{ 'delivery.carrier.integration_pending'|trans }}</span>
-										{% endif %}
-									</td>
-									<td class="text-end">
-										{% if is_granted('delivery.carrier.view') %}
-											<a class="btn btn-sm btn-light" href="{{ path('app_admin_delivery_account_connection', {store_id: store.id, carrier_id: row.carrier.id}) }}">
-												<i class="fa-solid fa-gear me-1"></i>{{ 'delivery.carrier.configure'|trans }}
-											</a>
-										{% endif %}
-									</td>
-								</tr>
-							{% else %}
-								<tr><td colspan="4" class="text-muted">{{ 'delivery.carrier.empty'|trans }}</td></tr>
-							{% endfor %}
-						</tbody>
-					</table>
+{% set table_body %}
+	{% for row in rows %}
+		<tr
+			id="{{ row.carrier.id }}"
+			data-id-column="id"
+			class="{{ first_entity and row.carrier.id == first_entity.id ? 'table-active' : '' }}"
+			data-action="click->reload-card#reloadCard click->reload-card#tableActivate"
+			data-link="{{ path('app_admin_delivery_carrier_show', {store_id: store.id, id: row.carrier.id}) }}"
+			data-breadcrumb-label="{{ row.carrier.name }}"
+			onclick="document.getElementById('first-tab').click()"
+		>
+			<td>{{ row.carrier.name }}</td>
+			<td>
+				{% if row.enabled %}
+					<span class="badge bg-success">{{ 'delivery.carrier.enabled'|trans }}</span>
+				{% else %}
+					<span class="badge bg-light text-dark">{{ 'delivery.carrier.not_configured'|trans }}</span>
+				{% endif %}
+			</td>
+			<td>
+				{% if row.integration_available %}
+					<span class="badge bg-success">{{ 'delivery.carrier.integration_available'|trans }}</span>
+				{% else %}
+					<span class="badge bg-secondary">{{ 'delivery.carrier.integration_pending'|trans }}</span>
+				{% endif %}
+			</td>
+		</tr>
+	{% else %}
+		<tr><td colspan="3" class="text-muted">{{ 'delivery.carrier.empty'|trans }}</td></tr>
+	{% endfor %}
+{% endset %}
+
+{% block main_content %}
+	<main class="content" {{ stimulus_controller('reload-card') }}>
+		<div class="container-fluid p-0">
+			{{ include('admin/_components/_quick_action_flashes.html.twig') }}
+			<div class="row">
+				<div class="col-12 col-xl-5 col-lg-5">
+					{{ include('admin/_components/card/_tab_card.html.twig', {
+						tab_head: [
+							include('admin/_components/tab_icon/_show.html.twig'),
+						],
+						tab_body: [
+							first_entity ? render(controller(
+								'App\\Controller\\Admin\\Delivery\\CarrierController::show',
+								{store_id: app.request.attributes.get('store_id'), id: first_entity.id, request: app.request}
+							)) : '<div class="card"><div class="card-body">' ~ 'Nothing to show...'|trans ~ '</div></div>',
+						]
+					}) }}
+				</div>
+				<div class="col-12 col-xl-7 col-lg-7 order-first">
+					{{ include('admin/_components/card/_table_card.html.twig', {
+						table_title: 'delivery.carrier.title'|trans,
+						table_head: table_head,
+						table_body: table_body
+					}) }}
 				</div>
 			</div>
 		</div>

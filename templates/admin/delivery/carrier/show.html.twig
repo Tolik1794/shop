@@ -1,0 +1,37 @@
+<div class="card">
+	<div class="card-header d-flex justify-content-between align-items-center">
+		<h5 class="card-title mb-0">{{ carrier.name }}</h5>
+		{% if is_granted('delivery.carrier.view') %}
+			<a class="btn btn-sm btn-light"
+			   href="{{ path('app_admin_delivery_account_connection', {store_id: store.id, carrier_id: carrier.id}) }}">
+				<i class="fa-solid fa-gear me-1"></i>{{ 'delivery.carrier.configure'|trans }}
+			</a>
+		{% endif %}
+	</div>
+	<div class="card-body">
+		<table class="table table-sm">
+			<tbody>
+				<tr>
+					<th>{{ 'delivery.carrier.status'|trans }}</th>
+					<td>
+						{% if enabled %}
+							<span class="badge bg-success">{{ 'delivery.carrier.enabled'|trans }}</span>
+						{% else %}
+							<span class="badge bg-light text-dark">{{ 'delivery.carrier.not_configured'|trans }}</span>
+						{% endif %}
+					</td>
+				</tr>
+				<tr>
+					<th>{{ 'delivery.carrier.integration'|trans }}</th>
+					<td>
+						{% if integration_available %}
+							<span class="badge bg-success">{{ 'delivery.carrier.integration_available'|trans }}</span>
+						{% else %}
+							<span class="badge bg-secondary">{{ 'delivery.carrier.integration_pending'|trans }}</span>
+						{% endif %}
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+</div>

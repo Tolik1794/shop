@@ -6,12 +6,12 @@ use SensitiveParameter;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
- * Thin HTTP wrapper around the Nova Poshta JSON API (v2.0 over the v3.0 endpoint).
+ * Thin HTTP wrapper around the Nova Poshta v2.0 JSON API.
  * Mirrors the outbound-integration style of NbuRateSyncService.
  */
 class NovaPoshtaApiClient
 {
-	private const string API_URL = 'https://api.novaposhta.ua/v3.0/json/';
+	private const string API_URL = 'https://api.novaposhta.ua/v2.0/json/';
 
 	public function __construct(private readonly HttpClientInterface $httpClient)
 	{

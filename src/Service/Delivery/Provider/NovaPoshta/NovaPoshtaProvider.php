@@ -313,9 +313,36 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 	}
 
 	/**
+	 * Fetches one reference page, retrying transient failures. Returns the row array, or
+	 * null when the page keeps failing — callers must abort the sync rather than cache a
+	 * partial directory (Nova Poshta throttles long paginations with a success=false page).
+	 *
+	 * @return array<int, mixed>|null
+	 */
+	private function fetchReferencePage(string $apiKey, string $method, int $page, int $limit): ?array
+	{
+		for ($attempt = 1; $attempt <= 3; ++$attempt) {
+			$response = $this->client->call($apiKey, 'Address', $method, [
+				'Page' => (string) $page,
+				'Limit' => (string) $limit,
+			]);
+
+			if (($response['success'] ?? false) === true) {
+				return is_array($response['data'] ?? null) ? $response['data'] : [];
+			}
+
+			if ($attempt < 3) {
+				usleep(750_000 * $attempt); // 0.75s, then 1.5s backoff
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * Pages through the full Nova Poshta city directory for caching.
 	 *
-	 * @return CityOption[]|null null when the first page request fails
+	 * @return CityOption[]|null null when a page keeps failing (abort, keep old cache)
 	 */
 	private function fetchAllCities(string $apiKey): ?array
 	{
@@ -324,16 +351,11 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		$limit = 500;
 
 		do {
-			$response = $this->client->call($apiKey, 'Address', 'getCities', [
-				'Page' => (string) $page,
-				'Limit' => (string) $limit,
-			]);
-
-			if (($response['success'] ?? false) !== true) {
-				return $page === 1 ? null : $cities;
+			$rows = $this->fetchReferencePage($apiKey, 'getCities', $page, $limit);
+			if ($rows === null) {
+				return null;
 			}
 
-			$rows = is_array($response['data'] ?? null) ? $response['data'] : [];
 			foreach ($rows as $row) {
 				if (!is_array($row) || !isset($row['Ref'])) {
 					continue;
@@ -355,7 +377,7 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 	/**
 	 * Pages through the full Nova Poshta warehouse directory for caching.
 	 *
-	 * @return ReferenceWarehouseRow[]|null null when the first page request fails
+	 * @return ReferenceWarehouseRow[]|null null when a page keeps failing (abort, keep old cache)
 	 */
 	private function fetchAllWarehouses(string $apiKey): ?array
 	{
@@ -364,16 +386,11 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		$limit = 500;
 
 		do {
-			$response = $this->client->call($apiKey, 'Address', 'getWarehouses', [
-				'Page' => (string) $page,
-				'Limit' => (string) $limit,
-			]);
-
-			if (($response['success'] ?? false) !== true) {
-				return $page === 1 ? null : $warehouses;
+			$rows = $this->fetchReferencePage($apiKey, 'getWarehouses', $page, $limit);
+			if ($rows === null) {
+				return null;
 			}
 
-			$rows = is_array($response['data'] ?? null) ? $response['data'] : [];
 			foreach ($rows as $row) {
 				if (!is_array($row) || !isset($row['Ref'], $row['CityRef'])) {
 					continue;
@@ -431,7 +448,8 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 	}
 
 	/**
-	 * Converts a Nova Poshta dimension limit (meters) to liters; null when unknown.
+	 * Converts a Nova Poshta dimension limit (centimeters) to liters; null when unknown.
+	 * 1 liter = 1000 cm³, so the cm³ product is divided by 1000.
 	 */
 	private function dimsToLiters(mixed $dims): ?float
 	{
@@ -447,7 +465,7 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 			return null;
 		}
 
-		return $width * $height * $length * 1000.0;
+		return $width * $height * $length / 1000.0;
 	}
 
 	private function withinLimit(?float $orderValue, ?float $limit): bool

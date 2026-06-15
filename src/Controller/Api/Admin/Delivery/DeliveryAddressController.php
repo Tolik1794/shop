@@ -65,6 +65,10 @@ class DeliveryAddressController extends AbstractController
 			'text' => $city->label(),
 		], $cities);
 
+		if ($results === [] && !$this->addressLookup->hasCityDirectory($carrier)) {
+			return $this->select2([], $this->translator->trans('delivery.address.not_synced'));
+		}
+
 		return $this->select2($results);
 	}
 

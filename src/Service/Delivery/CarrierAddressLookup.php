@@ -39,6 +39,15 @@ final readonly class CarrierAddressLookup
 	}
 
 	/**
+	 * Whether the carrier directory has been synced into the local cache. Lets callers
+	 * tell "no city matches the query" apart from "directory not synced yet".
+	 */
+	public function hasCityDirectory(DeliveryCarrier $carrier): bool
+	{
+		return $this->cityRepository->countForCarrier($carrier) > 0;
+	}
+
+	/**
 	 * @return WarehouseOption[]
 	 */
 	public function listWarehouses(DeliveryCarrier $carrier, string $cityRef, WarehouseQuery $query): array

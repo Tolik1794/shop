@@ -118,15 +118,16 @@ class NovaPoshtaProviderTest extends TestCase
 		$provider = $this->provider([$this->json([
 			'success' => true,
 			'data' => [
+				// Nova Poshta reports receiving dimensions in centimeters.
 				[
 					'Ref' => 'wh-1', 'Description' => 'Відділення №1', 'Number' => '1',
 					'CategoryOfWarehouse' => 'Branch', 'PlaceMaxWeightAllowed' => '1000',
-					'ReceivingLimitationsOnDimensions' => ['Width' => '2', 'Height' => '2', 'Length' => '2'],
+					'ReceivingLimitationsOnDimensions' => ['Width' => '40', 'Height' => '40', 'Length' => '40'],
 				],
 				[
 					'Ref' => 'pm-1', 'Description' => 'Поштомат №1', 'Number' => '10',
 					'CategoryOfWarehouse' => 'Postomat', 'PlaceMaxWeightAllowed' => '20',
-					'ReceivingLimitationsOnDimensions' => ['Width' => '0.4', 'Height' => '0.4', 'Length' => '0.6'],
+					'ReceivingLimitationsOnDimensions' => ['Width' => '40', 'Height' => '40', 'Length' => '60'],
 				],
 			],
 		])]);

@@ -65,7 +65,7 @@ class CarrierAccountController extends AbstractAdvancedController
 			'rows' => $rows,
 			'integration_available' => $provider !== null,
 			'store_legal_entity' => $store->getLegalEntity(),
-			'can_test' => $provider !== null,
+			'can_test' => $provider !== null && $this->isGranted('delivery.carrier.manage'),
 		]);
 	}
 
