@@ -3,7 +3,6 @@
 namespace App\Service\Delivery;
 
 use App\Entity\InventoryDocument;
-use App\Service\Delivery\Dto\DispatchContext;
 use App\Service\Delivery\Dto\DeliveryShipmentRequest;
 use App\Service\Delivery\Dto\ShipmentParcel;
 use App\Service\Delivery\Dto\ShipmentParty;
@@ -11,9 +10,9 @@ use App\Service\Delivery\Measurement\ProductMeasurementCalculator;
 
 /**
  * Builds a carrier-neutral {@see DeliveryShipmentRequest} from a SALE_SHIPMENT
- * inventory document, its order and the resolved dispatch context.
+ * inventory document, its order and the resolved sender settings.
  *
- * Sender data comes from the dispatch location and reusable contact profile;
+ * Sender data comes from the resolved sending point/contact (merged into $settings);
  * recipient data comes from the order (structured city/warehouse refs
  * chosen on the order, with snapshots); parcels come from the shipment lines.
  * Provider-specific settings are passed through unchanged via sender attributes
@@ -25,9 +24,11 @@ class DeliveryShipmentRequestFactory
 	{
 	}
 
-	public function build(InventoryDocument $shipment, DispatchContext $dispatchContext): DeliveryShipmentRequest
+	/**
+	 * @param array<string, mixed> $settings merged carrier-neutral sender/shipment options
+	 */
+	public function build(InventoryDocument $shipment, array $settings): DeliveryShipmentRequest
 	{
-		$settings = $dispatchContext->settings;
 		$store = $shipment->getStore();
 		$order = $shipment->getOrder();
 

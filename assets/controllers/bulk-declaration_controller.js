@@ -8,9 +8,18 @@ import { Controller } from '@hotwired/stimulus';
  */
 export default class extends Controller {
     static targets = ['checkbox', 'carrier']
-    static values = { url: String, token: String, emptyMessage: String }
+    static values = { url: String, token: String, scanSheetUrl: String, scanSheetToken: String, emptyMessage: String }
 
     submit(event) {
+        this.submitTo(event, this.urlValue, this.tokenValue)
+    }
+
+    // Groups the selected shipments' created waybills into a carrier scan sheet (register).
+    scanSheet(event) {
+        this.submitTo(event, this.scanSheetUrlValue, this.scanSheetTokenValue)
+    }
+
+    submitTo(event, url, token) {
         event.preventDefault()
 
         const ids = this.checkboxTargets.filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.value)
@@ -22,8 +31,8 @@ export default class extends Controller {
 
         const form = document.createElement('form')
         form.method = 'post'
-        form.action = this.urlValue
-        form.appendChild(this.hiddenInput('_token', this.tokenValue))
+        form.action = url
+        form.appendChild(this.hiddenInput('_token', token))
         form.appendChild(this.hiddenInput('carrier', this.hasCarrierTarget ? this.carrierTarget.value : ''))
         ids.forEach((id) => form.appendChild(this.hiddenInput('documents[]', id)))
 

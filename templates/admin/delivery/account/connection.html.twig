@@ -1,0 +1,113 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ carrier.name }} — {{ 'delivery.tab.connection'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+	{% set page_breadcrumb %}
+		{{ include('admin/_components/_resource_breadcrumb.html.twig', {
+			section_label: 'delivery.carrier.title'|trans,
+			current_label: carrier.name
+		}) }}
+	{% endset %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: carrier.name,
+		subtitle: 'delivery.account.subtitle'|trans,
+		breadcrumb: page_breadcrumb
+	}) }}
+{% endblock %}
+
+{% block main_content %}
+	<main class="content delivery-settings">
+		<div class="container-fluid p-0">
+			{{ include('admin/delivery/_navigation.html.twig', {active: 'carriers'}) }}
+			{{ include('admin/delivery/_carrier_tabs.html.twig', {active: 'connection'}) }}
+			{{ include('admin/_components/_quick_action_flashes.html.twig') }}
+
+			{% if not integration_available %}
+				<div class="alert alert-secondary">{{ 'delivery.account.no_integration'|trans }}</div>
+			{% endif %}
+
+			<div class="card">
+				<div class="card-header d-flex justify-content-between align-items-center">
+					<h5 class="card-title mb-0">{{ 'delivery.account.list_title'|trans }}</h5>
+					{% if is_granted('delivery.carrier.manage') and store_legal_entity is not null %}
+						<a class="btn btn-sm btn-primary" href="{{ path('app_admin_delivery_account_new', {store_id: store.id, carrier_id: carrier.id}) }}">
+							<i class="fa-solid fa-gear me-1"></i>{{ 'delivery.account.configure'|trans }}
+						</a>
+					{% endif %}
+				</div>
+				<div class="table-responsive">
+					<table class="table table-hover align-middle my-0">
+						<thead>
+							<tr>
+								<th>{{ 'delivery.account.legal_entity'|trans }}</th>
+								<th>{{ 'delivery.field.enabled'|trans }}</th>
+								<th>{{ 'delivery.account.field.is_default'|trans }}</th>
+								<th>{{ 'delivery.account.sender_ref'|trans }}</th>
+								<th>{{ 'delivery.account.credentials'|trans }}</th>
+								<th class="text-end">{{ 'Actions'|trans }}</th>
+							</tr>
+						</thead>
+						<tbody>
+							{% for row in rows %}
+								<tr>
+									<td><strong>{{ row.account.legalEntity.name }}</strong></td>
+									<td>
+										{% if row.account.enabled %}
+											<span class="badge bg-success">{{ 'delivery.carrier.enabled'|trans }}</span>
+										{% else %}
+											<span class="badge bg-secondary">{{ 'delivery.carrier.disabled'|trans }}</span>
+										{% endif %}
+									</td>
+									<td>{{ row.account.isDefault ? '★' : '' }}</td>
+									<td class="text-monospace small">{{ row.account.externalSenderRef|default('—') }}</td>
+									<td>
+										{% if row.has_secret %}
+											<span class="badge bg-info text-dark"><i class="fa-solid fa-key me-1"></i>{{ 'delivery.account.secret_on_file'|trans }}</span>
+										{% else %}
+											<span class="badge bg-light text-dark">{{ 'delivery.account.no_secret'|trans }}</span>
+										{% endif %}
+									</td>
+									<td class="text-end">
+										{% if can_test %}
+											<button type="button" class="btn btn-sm btn-light js-test-connection"
+												data-url="{{ path('app_admin_delivery_account_test', {store_id: store.id, carrier_id: carrier.id, account_id: row.account.id}) }}"
+												data-token-name="">
+												<i class="fa-solid fa-plug-circle-check me-1"></i>{{ 'delivery.account.test_connection'|trans }}
+											</button>
+										{% endif %}
+										{% if is_granted('delivery.carrier.manage') %}
+											<a class="btn btn-sm btn-light" href="{{ path('app_admin_delivery_account_edit', {store_id: store.id, carrier_id: carrier.id, account_id: row.account.id}) }}">
+												<i class="fa-solid fa-pen me-1"></i>{{ 'admin.common.edit'|trans }}
+											</a>
+										{% endif %}
+									</td>
+								</tr>
+							{% else %}
+								<tr><td colspan="6" class="text-muted">{{ 'delivery.account.empty'|trans }}</td></tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</main>
+{% endblock %}
+
+{% block javascripts %}
+	{{ parent() }}
+	<script>
+		document.querySelectorAll('.js-test-connection').forEach(function (button) {
+			button.addEventListener('click', function () {
+				var original = button.innerHTML;
+				button.disabled = true;
+				button.innerHTML = '{{ 'delivery.account.testing'|trans|e('js') }}';
+				fetch(button.dataset.url, { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+					.then(function (response) { return response.json(); })
+					.then(function (data) { window.alert(data.message || ''); })
+					.catch(function () { window.alert('{{ 'delivery.account.test.failed'|trans|e('js') }}'); })
+					.finally(function () { button.disabled = false; button.innerHTML = original; });
+			});
+		});
+	</script>
+{% endblock %}

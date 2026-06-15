@@ -49,4 +49,19 @@ class ShippingDeclarationException extends RuntimeException
 	{
 		return new self('You are not responsible for this dispatch location.');
 	}
+
+	public static function sendingPointMissing(): self
+	{
+		return new self('Configure a carrier sending point for every warehouse in this shipment.');
+	}
+
+	public static function multipleSendingPoints(): self
+	{
+		return new self('The shipment maps to different carrier sending points. Split it into separate shipments.');
+	}
+
+	public static function sendingPointUnavailable(): self
+	{
+		return new self('The carrier sending point is inactive or belongs to another store.');
+	}
 }

@@ -27,6 +27,12 @@
 					<th>{{ 'delivery.declaration.cost'|trans }}</th>
 					<td>{{ declaration.cost is not null ? declaration.cost|money : '—' }}</td>
 				</tr>
+				{% if declaration.scanSheetNumber %}
+					<tr>
+						<th>{{ 'delivery.scan_sheet.number'|trans }}</th>
+						<td>{{ declaration.scanSheetNumber }}</td>
+					</tr>
+				{% endif %}
 				{% if declaration.errorMessage %}
 					<tr>
 						<th>{{ 'delivery.declaration.error'|trans }}</th>
@@ -64,15 +70,54 @@
 					<label class="form-label mb-1">{{ 'delivery.declaration.select_carrier'|trans }}</label>
 					{% set preferredCarrierId = document.order and document.order.deliveryCarrier ? document.order.deliveryCarrier.id : null %}
 					<select name="carrier" class="form-select form-select-sm">
-						{% for storeCarrier in carriers %}
-							<option value="{{ storeCarrier.carrier.id }}" {{ storeCarrier.carrier.id == preferredCarrierId ? 'selected' : '' }}>{{ storeCarrier.carrier.name }}</option>
+						{% for carrier in carriers %}
+							<option value="{{ carrier.id }}" {{ carrier.id == preferredCarrierId ? 'selected' : '' }}>{{ carrier.name }}</option>
 						{% endfor %}
 					</select>
 				</div>
 				<div class="col-auto">
 					<button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-file-circle-plus me-1"></i>{{ 'delivery.declaration.generate'|trans }}</button>
 				</div>
+				<div class="col-auto">
+					<button class="btn btn-sm btn-outline-secondary js-estimate-price" type="button"
+						data-url="{{ path('app_admin_shipping_declaration_estimate', {store_id: store_id, id: document.id}) }}">
+						<i class="fa-solid fa-coins me-1"></i>{{ 'delivery.estimate.button'|trans }}
+					</button>
+				</div>
 			</form>
+			<p class="small mt-2 mb-0 js-estimate-result text-muted" hidden></p>
+			<script>
+				(function () {
+					var button = document.querySelector('.js-estimate-price');
+					if (!button || button.dataset.bound) { return; }
+					button.dataset.bound = '1';
+					var result = document.querySelector('.js-estimate-result');
+					button.addEventListener('click', function () {
+						var select = button.closest('form').querySelector('select[name="carrier"]');
+						var carrier = select ? select.value : '';
+						result.hidden = false;
+						result.className = 'small mt-2 mb-0 text-muted js-estimate-result';
+						result.textContent = '{{ 'delivery.estimate.loading'|trans|e('js') }}';
+						fetch(button.dataset.url + '?carrier=' + encodeURIComponent(carrier), { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+							.then(function (response) { return response.json(); })
+							.then(function (data) {
+								if (data.ok) {
+									var text = '{{ 'delivery.estimate.cost'|trans|e('js') }}: ' + data.cost + ' ' + (data.currency || '');
+									if (data.deliveryDate) { text += ' · {{ 'delivery.estimate.delivery_date'|trans|e('js') }}: ' + data.deliveryDate; }
+									result.className = 'small mt-2 mb-0 text-success js-estimate-result';
+									result.textContent = text;
+								} else {
+									result.className = 'small mt-2 mb-0 text-warning js-estimate-result';
+									result.textContent = data.message || '{{ 'delivery.estimate.failed'|trans|e('js') }}';
+								}
+							})
+							.catch(function () {
+								result.className = 'small mt-2 mb-0 text-danger js-estimate-result';
+								result.textContent = '{{ 'delivery.estimate.failed'|trans|e('js') }}';
+							});
+					});
+				})();
+			</script>
 		{% else %}
 			<p class="text-muted mb-0">{{ 'delivery.carrier.empty'|trans }}</p>
 		{% endif %}

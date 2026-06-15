@@ -1,0 +1,61 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ carrier.name }} — {{ 'delivery.tab.service_mapping'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: carrier.name,
+		subtitle: 'delivery.tab.service_mapping'|trans
+	}) }}
+{% endblock %}
+
+{% block main_content %}
+	<main class="content delivery-settings">
+		<div class="container-fluid p-0">
+			{{ include('admin/delivery/_navigation.html.twig', {active: 'carriers'}) }}
+			{{ include('admin/delivery/_carrier_tabs.html.twig', {active: 'service_mapping'}) }}
+			{{ include('admin/_components/_quick_action_flashes.html.twig') }}
+
+			<div class="card">
+				<div class="card-header d-flex justify-content-between align-items-center">
+					<h5 class="card-title mb-0">{{ 'delivery.tab.service_mapping'|trans }}</h5>
+					{% if is_granted('delivery.carrier.manage') %}
+						<a class="btn btn-sm btn-primary" href="{{ path('app_admin_delivery_config_service_mapping_new', {store_id: store.id, carrier_id: carrier.id}) }}">
+							<i class="fa-solid fa-plus me-1"></i>{{ 'delivery.service_mapping.add'|trans }}
+						</a>
+					{% endif %}
+				</div>
+				<div class="table-responsive">
+					<table class="table table-hover align-middle my-0">
+						<thead>
+							<tr>
+								<th>{{ 'delivery.service_mapping.field.internal_method'|trans }}</th>
+								<th>{{ 'delivery.service_mapping.field.carrier_service_code'|trans }}</th>
+								<th>{{ 'delivery.service_mapping.field.markup_percent'|trans }}</th>
+								<th class="text-end">{{ 'Actions'|trans }}</th>
+							</tr>
+						</thead>
+						<tbody>
+							{% for mapping in mappings %}
+								<tr>
+									<td>{{ ('delivery.address.type_' ~ mapping.internalMethod.value)|trans }}</td>
+									<td class="text-monospace small">{{ mapping.carrierServiceCode }}</td>
+									<td>{{ mapping.markupPercent is not null ? mapping.markupPercent ~ ' %' : '—' }}</td>
+									<td class="text-end">
+										{% if is_granted('delivery.carrier.manage') %}
+											<a class="btn btn-sm btn-light" href="{{ path('app_admin_delivery_config_service_mapping_edit', {store_id: store.id, carrier_id: carrier.id, mapping_id: mapping.id}) }}">
+												<i class="fa-solid fa-pen me-1"></i>{{ 'admin.common.edit'|trans }}
+											</a>
+										{% endif %}
+									</td>
+								</tr>
+							{% else %}
+								<tr><td colspan="4" class="text-muted">{{ 'delivery.service_mapping.empty'|trans }}</td></tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</main>
+{% endblock %}

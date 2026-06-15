@@ -4,9 +4,9 @@ namespace App\Controller\Api\Admin\Delivery;
 
 use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\Store;
+use App\Service\Delivery\CarrierAccountManager;
+use App\Service\Delivery\CarrierAddressLookup;
 use App\Service\Delivery\Dto\WarehouseQuery;
-use App\Service\Delivery\Provider\DeliveryProviderRegistry;
-use App\Service\Delivery\StoreDeliveryCarrierManager;
 use Psr\Log\LoggerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -20,14 +20,15 @@ use Throwable;
 /**
  * AJAX address lookup for the order delivery picker: carrier cities and
  * warehouses/postomats filtered by the order's weight/volume. Returns Select2
- * payloads. The carrier API key stays server-side; only enabled carriers work.
+ * payloads. Reads the locally cached carrier directory (kept fresh by the reference
+ * sync command); only carriers enabled for the store offer a lookup.
  */
 #[Route('/api/admin/store/{store_id}/delivery/carrier/{carrier_id}', name: 'app_api_admin_delivery_'), IsGranted('order.view')]
 class DeliveryAddressController extends AbstractController
 {
 	public function __construct(
-		private readonly StoreDeliveryCarrierManager $storeCarrierManager,
-		private readonly DeliveryProviderRegistry $providerRegistry,
+		private readonly CarrierAccountManager $accountManager,
+		private readonly CarrierAddressLookup $addressLookup,
 		private readonly TranslatorInterface $translator,
 		private readonly LoggerInterface $logger,
 	)
@@ -49,14 +50,12 @@ class DeliveryAddressController extends AbstractController
 			return $this->select2([]);
 		}
 
-		[$provider, $credentials] = $this->resolve($store, $carrier);
-
-		if ($provider === null) {
+		if (!$this->isEnabledForStore($store, $carrier)) {
 			return $this->notConfigured($carrier);
 		}
 
 		try {
-			$cities = $provider->searchCities($query, $credentials);
+			$cities = $this->addressLookup->searchCities($carrier, $query);
 		} catch (Throwable $exception) {
 			return $this->lookupFailed($carrier, 'cities', $exception);
 		}
@@ -84,9 +83,7 @@ class DeliveryAddressController extends AbstractController
 			return $this->select2([]);
 		}
 
-		[$provider, $credentials] = $this->resolve($store, $carrier);
-
-		if ($provider === null) {
+		if (!$this->isEnabledForStore($store, $carrier)) {
 			return $this->notConfigured($carrier);
 		}
 
@@ -98,7 +95,7 @@ class DeliveryAddressController extends AbstractController
 		);
 
 		try {
-			$warehouses = $provider->listWarehouses($cityRef, $query, $credentials);
+			$warehouses = $this->addressLookup->listWarehouses($carrier, $cityRef, $query);
 		} catch (Throwable $exception) {
 			return $this->lookupFailed($carrier, 'warehouses', $exception);
 		}
@@ -124,20 +121,9 @@ class DeliveryAddressController extends AbstractController
 		return $this->select2($results);
 	}
 
-	/**
-	 * @return array{0: ?\App\Service\Delivery\Provider\DeliveryAddressProviderInterface, 1: \App\Service\Delivery\Dto\CarrierCredentials}
-	 */
-	private function resolve(Store $store, DeliveryCarrier $carrier): array
+	private function isEnabledForStore(Store $store, DeliveryCarrier $carrier): bool
 	{
-		$storeCarrier = $this->storeCarrierManager->findEnabled($store, $carrier);
-
-		if ($storeCarrier === null) {
-			return [null, new \App\Service\Delivery\Dto\CarrierCredentials([])];
-		}
-
-		$provider = $this->providerRegistry->getAddressProvider($carrier->getCode() ?? '');
-
-		return [$provider, $this->storeCarrierManager->decryptCredentials($storeCarrier)];
+		return $this->accountManager->resolveForStore($store, $carrier) !== null;
 	}
 
 	private function numericOrNull(mixed $value): ?string

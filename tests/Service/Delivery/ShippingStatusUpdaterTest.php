@@ -3,21 +3,23 @@
 namespace App\Tests\Service\Delivery;
 
 use App\Entity\Currency;
+use App\Entity\Delivery\CarrierAccount;
+use App\Entity\Delivery\CarrierStoreLink;
 use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\Delivery\ShippingDeclaration;
-use App\Entity\Delivery\StoreDeliveryCarrier;
+use App\Entity\LegalEntity;
 use App\Entity\InventoryDocument;
 use App\Entity\Store;
 use App\Enum\InventoryDocumentType;
+use App\Enum\LegalEntityTypeEnum;
 use App\Enum\ShippingDeclarationStatus;
-use App\Repository\Delivery\ShippingDeclarationRepository;
-use App\Repository\Delivery\StoreDeliveryCarrierRepository;
+use App\Enum\TaxSystemEnum;
 use App\Service\Concurrency\ConcurrencyGuard;
+use App\Service\Delivery\CarrierAccountManager;
 use App\Service\Delivery\CredentialCipher;
 use App\Service\Delivery\Dto\DeliveryTrackingResult;
 use App\Service\Delivery\Provider\DeliveryProviderRegistry;
 use App\Service\Delivery\ShippingStatusUpdater;
-use App\Service\Delivery\StoreDeliveryCarrierManager;
 use App\Tests\Tools\Delivery\FakeDeliveryProvider;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -72,9 +74,10 @@ class ShippingStatusUpdaterTest extends KernelTestCase
 			$this->entityManager,
 			new ConcurrencyGuard($this->entityManager),
 			$this->entityManager->getRepository(ShippingDeclaration::class),
-			new StoreDeliveryCarrierManager(
+			new CarrierAccountManager(
 				$this->entityManager,
-				$this->entityManager->getRepository(StoreDeliveryCarrier::class),
+				$this->entityManager->getRepository(CarrierAccount::class),
+				$this->entityManager->getRepository(CarrierStoreLink::class),
 				new CredentialCipher('test-application-secret-value'),
 			),
 			$registry,
@@ -104,22 +107,34 @@ class ShippingStatusUpdaterTest extends KernelTestCase
 
 	private function enableCarrier(Store $store): void
 	{
-		$storeCarrier = (new StoreDeliveryCarrier())
-			->setStore($store)
+		$account = (new CarrierAccount())
 			->setCarrier($this->carrier)
+			->setLegalEntity($store->getLegalEntity())
 			->setEnabled(true)
-			->setSettings(['senderCity' => 'Kyiv']);
-		$this->entityManager->persist($storeCarrier);
+			->setIsDefault(true)
+			->setCredentials((new CredentialCipher('test-application-secret-value'))->encryptArray(['apiKey' => 'test-key']));
+		$link = (new CarrierStoreLink())->setStore($store)->setAccount($account)->setEnabled(true);
+		$this->entityManager->persist($account);
+		$this->entityManager->persist($link);
 		$this->entityManager->flush();
 	}
 
 	private function persistStore(): Store
 	{
 		$slug = 'status-store-' . uniqid();
+
+		$legalEntity = (new LegalEntity())
+			->setName('LE-' . $slug)
+			->setType(LegalEntityTypeEnum::FOP)
+			->setTaxNumber(substr(str_replace('.', '', uniqid('', true)), 0, 12))
+			->setTaxSystem(TaxSystemEnum::SIMPLIFIED);
+		$this->entityManager->persist($legalEntity);
+
 		$store = (new Store())
 			->setName($slug)->setSlug($slug)
 			->setPhone('+380000000000')->setEmail($slug . '@example.com')
-			->setBaseCurrency($this->persistCurrency());
+			->setBaseCurrency($this->persistCurrency())
+			->setLegalEntity($legalEntity);
 		$this->entityManager->persist($store);
 		$this->entityManager->flush();
 

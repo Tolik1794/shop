@@ -21,6 +21,8 @@ class WorkflowStatusDriftTest extends TestCase
 			'src/Manager/TaxPeriodManager.php',
 			'src/Manager/TaxReportDraftManager.php',
 			'src/Service/BusinessDocumentStatusSynchronizer.php',
+			// Owns the reference-data sync run status (bookkeeping, not a workflow document).
+			'src/Service/Delivery/CarrierReferenceSyncService.php',
 			'src/Service/Delivery/ShippingDeclarationService.php',
 			'src/Service/Delivery/ShippingStatusUpdater.php',
 			'src/Service/InventoryPostingService.php',

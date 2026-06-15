@@ -1,0 +1,65 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ carrier.name }} — {{ 'delivery.tab.contacts'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: carrier.name,
+		subtitle: 'delivery.tab.contacts'|trans
+	}) }}
+{% endblock %}
+
+{% block main_content %}
+	<main class="content delivery-settings">
+		<div class="container-fluid p-0">
+			{{ include('admin/delivery/_navigation.html.twig', {active: 'carriers'}) }}
+			{{ include('admin/delivery/_carrier_tabs.html.twig', {active: 'contacts'}) }}
+			{{ include('admin/_components/_quick_action_flashes.html.twig') }}
+
+			<div class="card">
+				<div class="card-header d-flex justify-content-between align-items-center">
+					<h5 class="card-title mb-0">{{ 'delivery.tab.contacts'|trans }}</h5>
+					{% if is_granted('delivery.carrier.manage') %}
+						<a class="btn btn-sm btn-primary" href="{{ path('app_admin_delivery_config_contact_new', {store_id: store.id, carrier_id: carrier.id}) }}">
+							<i class="fa-solid fa-plus me-1"></i>{{ 'delivery.contact.add'|trans }}
+						</a>
+					{% endif %}
+				</div>
+				<div class="table-responsive">
+					<table class="table table-hover align-middle my-0">
+						<thead>
+							<tr>
+								<th>{{ 'delivery.contact.field.name'|trans }}</th>
+								<th>{{ 'delivery.contact.field.phone'|trans }}</th>
+								<th>{{ 'delivery.contact.field.external_ref'|trans }}</th>
+								<th>{{ 'delivery.contact.field.status'|trans }}</th>
+								<th class="text-end">{{ 'Actions'|trans }}</th>
+							</tr>
+						</thead>
+						<tbody>
+							{% for contact in contacts %}
+								<tr>
+									<td><strong>{{ contact.name }}</strong></td>
+									<td>{{ contact.phone }}</td>
+									<td class="text-monospace small">{{ contact.externalRef|default('—') }}</td>
+									<td>
+										<span class="badge {{ contact.status.value == 'active' ? 'bg-success' : 'bg-secondary' }}">{{ contact.status.value }}</span>
+									</td>
+									<td class="text-end">
+										{% if is_granted('delivery.carrier.manage') %}
+											<a class="btn btn-sm btn-light" href="{{ path('app_admin_delivery_config_contact_edit', {store_id: store.id, carrier_id: carrier.id, contact_id: contact.id}) }}">
+												<i class="fa-solid fa-pen me-1"></i>{{ 'admin.common.edit'|trans }}
+											</a>
+										{% endif %}
+									</td>
+								</tr>
+							{% else %}
+								<tr><td colspan="5" class="text-muted">{{ 'delivery.contact.empty'|trans }}</td></tr>
+							{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</main>
+{% endblock %}

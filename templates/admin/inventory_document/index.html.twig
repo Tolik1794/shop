@@ -54,6 +54,8 @@
 	<main class="content" {{ stimulus_controller('reload-card') }} {{ stimulus_controller('bulk-declaration', {
 		url: path('app_admin_shipping_declaration_bulk', {store_id: app.request.attributes.get('store_id')}),
 		token: csrf_token('bulk_declaration_' ~ app.request.attributes.get('store_id')),
+		scanSheetUrl: path('app_admin_shipping_declaration_scan_sheet', {store_id: app.request.attributes.get('store_id')}),
+		scanSheetToken: csrf_token('scan_sheet_' ~ app.request.attributes.get('store_id')),
 		emptyMessage: 'delivery.declaration.no_selection'|trans
 	}) }}>
 		<div class="container-fluid p-0">

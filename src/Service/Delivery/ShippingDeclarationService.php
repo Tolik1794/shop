@@ -3,10 +3,11 @@
 namespace App\Service\Delivery;
 
 use App\Entity\Currency;
+use App\Entity\Delivery\CarrierAccount;
+use App\Entity\Delivery\CarrierSendingPoint;
 use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\Delivery\DispatchLocation;
 use App\Entity\Delivery\ShippingDeclaration;
-use App\Entity\Delivery\StoreDeliveryCarrier;
 use App\Entity\InventoryDocument;
 use App\Entity\User\User;
 use App\Enum\InventoryDocumentStatus;
@@ -17,10 +18,14 @@ use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\Delivery\Dto\BulkDeclarationResult;
 use App\Service\Delivery\Dto\DeliveryDeclarationResult;
 use App\Service\Delivery\Dto\DeliveryShipmentRequest;
+use App\Service\Delivery\Dto\PriceResult;
+use App\Service\Delivery\Dto\ScanSheetResult;
 use App\Service\Delivery\Dto\ShipmentParty;
 use App\Service\Delivery\Exception\DeclarationAlreadyExistsException;
 use App\Service\Delivery\Exception\ShippingDeclarationException;
+use App\Service\Delivery\Provider\DeliveryPricingProviderInterface;
 use App\Service\Delivery\Provider\DeliveryProviderRegistry;
+use App\Service\Delivery\Provider\DeliveryScanSheetProviderInterface;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Throwable;
@@ -44,8 +49,8 @@ class ShippingDeclarationService
 		private readonly EntityManagerInterface $entityManager,
 		private readonly ConcurrencyGuard $concurrencyGuard,
 		private readonly ShippingDeclarationRepository $declarationRepository,
-		private readonly StoreDeliveryCarrierManager $storeCarrierManager,
-		private readonly DispatchContextResolver $dispatchContextResolver,
+		private readonly CarrierAccountManager $carrierAccountManager,
+		private readonly SendingPointResolver $sendingPointResolver,
 		private readonly DispatchAccessChecker $dispatchAccessChecker,
 		private readonly DeliveryShipmentRequestFactory $requestFactory,
 		private readonly DeliveryProviderRegistry $providerRegistry,
@@ -58,18 +63,18 @@ class ShippingDeclarationService
 		// Resolves (and validates the existence of) the provider before any writes.
 		$provider = $this->providerRegistry->get($carrier->getCode() ?? '');
 
-		$storeCarrier = $this->resolveStoreCarrier($shipment, $carrier);
+		$account = $this->resolveAccount($shipment, $carrier);
 		$this->assertShippable($shipment);
-		$dispatchContext = $this->dispatchContextResolver->resolve($shipment, $storeCarrier);
-		$this->dispatchAccessChecker->assertCanOperate($actor, $dispatchContext->location);
+		$context = $this->sendingPointResolver->resolve($shipment, $account);
+		$this->assertCanOperate($actor, $context->dispatchLocation);
 
 		// Throw outside the transaction: an exception inside wrapInTransaction closes
 		// the EntityManager, which would abort the rest of a bulk run.
-		$declaration = $this->reserveDeclaration($shipment, $carrier, $dispatchContext->location, $actor)
+		$declaration = $this->reserveDeclaration($shipment, $carrier, $context->sendingPoint, $context->dispatchLocation, $actor)
 			?? throw new DeclarationAlreadyExistsException();
 
-		$request = $this->requestFactory->build($shipment, $dispatchContext);
-		$credentials = $this->storeCarrierManager->decryptCredentials($storeCarrier);
+		$request = $this->requestFactory->build($shipment, $context->settings);
+		$credentials = $this->carrierAccountManager->decryptCredentials($account);
 
 		try {
 			$result = $provider->createDeclaration($request, $credentials);
@@ -113,28 +118,128 @@ class ShippingDeclarationService
 		return new BulkDeclarationResult($created, $skipped, $failed);
 	}
 
+	/**
+	 * Groups the created waybills of the given shipment documents into a carrier scan sheet
+	 * (register) and records its number on each declaration. Only CREATED declarations of
+	 * the carrier that are not yet in a register are included; the carrier API call runs
+	 * outside the transaction, the result is persisted under row locks.
+	 *
+	 * @param iterable<InventoryDocument> $documents
+	 */
+	public function createScanSheet(iterable $documents, DeliveryCarrier $carrier, ?User $actor = null): ScanSheetResult
+	{
+		$provider = $this->providerRegistry->getOrNull($carrier->getCode() ?? '');
+		if (!$provider instanceof DeliveryScanSheetProviderInterface) {
+			return ScanSheetResult::failure('This carrier does not support scan sheets.');
+		}
+
+		$store = null;
+		$declarations = [];
+		$refs = [];
+
+		foreach ($documents as $document) {
+			$store ??= $document->getStore();
+			$declaration = $document->getActiveShippingDeclaration();
+
+			if ($declaration === null
+				|| $declaration->getStatus() !== ShippingDeclarationStatus::CREATED
+				|| $declaration->getCarrier()?->getId() !== $carrier->getId()
+				|| $declaration->getExternalId() === null
+				|| $declaration->getScanSheetNumber() !== null
+			) {
+				continue;
+			}
+
+			$declarations[$declaration->getId() ?? spl_object_id($declaration)] = $declaration;
+			$refs[] = $declaration->getExternalId();
+		}
+
+		if ($refs === [] || $store === null) {
+			return ScanSheetResult::failure('No eligible created declarations to register.');
+		}
+
+		$this->assertCanOperate($actor, $this->firstDispatchLocation($declarations));
+
+		$account = $this->carrierAccountManager->resolveForStore($store, $carrier)
+			?? throw ShippingDeclarationException::carrierNotEnabled();
+		$credentials = $this->carrierAccountManager->decryptCredentials($account);
+
+		try {
+			$result = $provider->createScanSheet($refs, $credentials);
+		} catch (Throwable $exception) {
+			return ScanSheetResult::failure($exception->getMessage());
+		}
+
+		if ($result->successful) {
+			$this->recordScanSheet($declarations, $result);
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Estimates delivery price (and date, when the carrier returns it) for a shipment
+	 * document without creating a waybill. Read-only: no transaction, no persistence.
+	 * Returns a failure result when the carrier cannot quote or the document is not yet
+	 * configured for shipping, so the caller can surface a message instead of an error.
+	 */
+	public function estimatePrice(InventoryDocument $shipment, DeliveryCarrier $carrier): PriceResult
+	{
+		$provider = $this->providerRegistry->getOrNull($carrier->getCode() ?? '');
+		if (!$provider instanceof DeliveryPricingProviderInterface) {
+			return PriceResult::failure('This carrier does not provide price estimates.');
+		}
+
+		$store = $shipment->getStore();
+		$account = $store !== null ? $this->carrierAccountManager->resolveForStore($store, $carrier) : null;
+		if ($account === null) {
+			return PriceResult::failure(ShippingDeclarationException::carrierNotEnabled()->getMessage());
+		}
+
+		try {
+			$this->assertShippable($shipment);
+			$context = $this->sendingPointResolver->resolve($shipment, $account);
+		} catch (ShippingDeclarationException $exception) {
+			return PriceResult::failure($exception->getMessage());
+		}
+
+		$request = $this->requestFactory->build($shipment, $context->settings);
+		$credentials = $this->carrierAccountManager->decryptCredentials($account);
+
+		try {
+			$price = $provider->getPrice($request, $credentials);
+
+			if ($price->successful && $price->estimatedDeliveryDate === null) {
+				$date = $provider->getDeliveryDate($request, $credentials);
+				if ($date !== null) {
+					return PriceResult::success($price->cost ?? '0', $price->currencyCode, $date, $price->rawResponse);
+				}
+			}
+
+			return $price;
+		} catch (Throwable $exception) {
+			return PriceResult::failure($exception->getMessage());
+		}
+	}
+
 	public function cancel(ShippingDeclaration $declaration, ?User $actor = null): ShippingDeclaration
 	{
 		if (!$declaration->getStatus()->isCancelable()) {
 			throw new ShippingDeclarationException('This declaration can no longer be canceled.');
 		}
 
-		if ($declaration->getDispatchLocation() !== null) {
-			$this->dispatchAccessChecker->assertCanOperate($actor, $declaration->getDispatchLocation());
-		} else {
-			$this->dispatchAccessChecker->assertCanOperateLegacy($actor);
-		}
+		$this->assertCanOperate($actor, $declaration->getDispatchLocation());
 
 		$carrier = $declaration->getCarrier();
 		$store = $declaration->getStore();
 		$provider = $carrier !== null ? $this->providerRegistry->getOrNull($carrier->getCode() ?? '') : null;
-		$storeCarrier = $carrier !== null && $store !== null
-			? $this->storeCarrierManager->getRepository()->findOneForStoreAndCarrier($store, $carrier)
+		$account = $carrier !== null && $store !== null
+			? $this->carrierAccountManager->resolveForStore($store, $carrier)
 			: null;
 
 		// Best-effort carrier-side cancel; only attempted when we can authenticate.
-		if ($provider !== null && $storeCarrier !== null && $declaration->getExternalId() !== null) {
-			$credentials = $this->storeCarrierManager->decryptCredentials($storeCarrier);
+		if ($provider !== null && $account !== null && $declaration->getExternalId() !== null) {
+			$credentials = $this->carrierAccountManager->decryptCredentials($account);
 			$result = $provider->cancelDeclaration($declaration->getExternalId(), $credentials);
 
 			if (!$result->successful) {
@@ -157,13 +262,60 @@ class ShippingDeclarationService
 		});
 	}
 
-	private function resolveStoreCarrier(InventoryDocument $shipment, DeliveryCarrier $carrier): StoreDeliveryCarrier
+	/**
+	 * @param array<int, ShippingDeclaration> $declarations
+	 */
+	private function recordScanSheet(array $declarations, ScanSheetResult $result): void
+	{
+		$this->entityManager->wrapInTransaction(function () use ($declarations, $result): void {
+			ksort($declarations); // deterministic lock order
+			foreach ($declarations as $declaration) {
+				$this->concurrencyGuard->lock($declaration);
+				$declaration
+					->setScanSheetNumber($result->externalNumber)
+					->setScanSheetRef($result->externalRef)
+					->setUpdatedAt(new DateTimeImmutable());
+			}
+
+			$this->entityManager->flush();
+		});
+	}
+
+	/**
+	 * @param array<int, ShippingDeclaration> $declarations
+	 */
+	private function firstDispatchLocation(array $declarations): ?DispatchLocation
+	{
+		foreach ($declarations as $declaration) {
+			if ($declaration->getDispatchLocation() !== null) {
+				return $declaration->getDispatchLocation();
+			}
+		}
+
+		return null;
+	}
+
+	private function resolveAccount(InventoryDocument $shipment, DeliveryCarrier $carrier): CarrierAccount
 	{
 		$store = $shipment->getStore();
 
-		$storeCarrier = $store !== null ? $this->storeCarrierManager->findEnabled($store, $carrier) : null;
+		$account = $store !== null ? $this->carrierAccountManager->resolveForStore($store, $carrier) : null;
 
-		return $storeCarrier ?? throw ShippingDeclarationException::carrierNotEnabled();
+		return $account ?? throw ShippingDeclarationException::carrierNotEnabled();
+	}
+
+	/**
+	 * Operator access is governed by the sending point warehouse's dispatch location
+	 * (its responsibles). When the warehouse has no dispatch location, only operators with
+	 * the operate-all permission may proceed.
+	 */
+	private function assertCanOperate(?User $actor, ?DispatchLocation $location): void
+	{
+		if ($location !== null) {
+			$this->dispatchAccessChecker->assertCanOperate($actor, $location);
+		} else {
+			$this->dispatchAccessChecker->assertCanOperateLegacy($actor);
+		}
 	}
 
 	private function assertShippable(InventoryDocument $shipment): void
@@ -186,9 +338,9 @@ class ShippingDeclarationService
 	 * and persist a PENDING declaration that reserves the slot. Returns null when an
 	 * active declaration already exists (the caller throws outside the transaction).
 	 */
-	private function reserveDeclaration(InventoryDocument $shipment, DeliveryCarrier $carrier, DispatchLocation $location, ?User $actor): ?ShippingDeclaration
+	private function reserveDeclaration(InventoryDocument $shipment, DeliveryCarrier $carrier, CarrierSendingPoint $sendingPoint, ?DispatchLocation $location, ?User $actor): ?ShippingDeclaration
 	{
-		return $this->entityManager->wrapInTransaction(function () use ($shipment, $carrier, $location, $actor): ?ShippingDeclaration {
+		return $this->entityManager->wrapInTransaction(function () use ($shipment, $carrier, $sendingPoint, $location, $actor): ?ShippingDeclaration {
 			$this->concurrencyGuard->lock($shipment);
 
 			if ($this->declarationRepository->findActiveForInventoryDocument($shipment) !== null) {
@@ -199,6 +351,7 @@ class ShippingDeclarationService
 				->setStore($shipment->getStore())
 				->setInventoryDocument($shipment)
 				->setCarrier($carrier)
+				->setSendingPoint($sendingPoint)
 				->setDispatchLocation($location)
 				->setStatus(ShippingDeclarationStatus::PENDING)
 				->setCreatedBy($actor);

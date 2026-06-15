@@ -5,14 +5,21 @@ namespace App\Service\Delivery\Provider\NovaPoshta;
 use App\Enum\ShippingDeclarationStatus;
 use App\Service\Delivery\Dto\CarrierCredentials;
 use App\Service\Delivery\Dto\CityOption;
+use App\Service\Delivery\Dto\ConnectionResult;
 use App\Service\Delivery\Dto\DeliveryDeclarationResult;
 use App\Service\Delivery\Dto\DeliveryShipmentRequest;
 use App\Service\Delivery\Dto\DeliveryTrackingResult;
+use App\Service\Delivery\Dto\PriceResult;
+use App\Service\Delivery\Dto\ReferenceSyncResult;
+use App\Service\Delivery\Dto\ReferenceWarehouseRow;
+use App\Service\Delivery\Dto\ScanSheetResult;
 use App\Service\Delivery\Dto\WarehouseOption;
 use App\Service\Delivery\Dto\WarehouseQuery;
 use App\Service\Delivery\Provider\CarrierSettingField;
 use App\Service\Delivery\Provider\DeliveryAddressProviderInterface;
+use App\Service\Delivery\Provider\DeliveryPricingProviderInterface;
 use App\Service\Delivery\Provider\DeliveryProviderInterface;
+use App\Service\Delivery\Provider\DeliveryScanSheetProviderInterface;
 use DateTimeImmutable;
 
 /**
@@ -28,7 +35,7 @@ use DateTimeImmutable;
  * refs is out of scope for this adapter and should populate the recipient
  * attributes upstream.
  */
-class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressProviderInterface
+class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressProviderInterface, DeliveryPricingProviderInterface, DeliveryScanSheetProviderInterface
 {
 	public function __construct(private readonly NovaPoshtaApiClient $client)
 	{
@@ -55,6 +62,41 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 			new CarrierSettingField('defaultSeats', 'delivery.field.np_default_seats'),
 			new CarrierSettingField('defaultDescription', 'delivery.field.np_default_description'),
 		];
+	}
+
+	public function testConnection(CarrierCredentials $credentials): ConnectionResult
+	{
+		$apiKey = $credentials->get('apiKey');
+		if ($apiKey === null || $apiKey === '') {
+			return ConnectionResult::failure('Nova Poshta API key is missing.');
+		}
+
+		// Listing the sender counterparties is a cheap call that requires a valid key.
+		$response = $this->client->call($apiKey, 'Counterparty', 'getCounterparties', [
+			'CounterpartyProperty' => 'Sender',
+			'Page' => '1',
+		]);
+
+		return ($response['success'] ?? false) === true
+			? ConnectionResult::success(null, $response)
+			: ConnectionResult::failure($this->errorsToString($response), $response);
+	}
+
+	public function syncReferenceData(CarrierCredentials $credentials): ReferenceSyncResult
+	{
+		$apiKey = $credentials->require('apiKey');
+
+		$cities = $this->fetchAllCities($apiKey);
+		if ($cities === null) {
+			return ReferenceSyncResult::failure('Nova Poshta city directory request failed.');
+		}
+
+		$warehouses = $this->fetchAllWarehouses($apiKey);
+		if ($warehouses === null) {
+			return ReferenceSyncResult::failure('Nova Poshta warehouse directory request failed.');
+		}
+
+		return ReferenceSyncResult::success($cities, $warehouses);
 	}
 
 	public function createDeclaration(DeliveryShipmentRequest $request, CarrierCredentials $credentials): DeliveryDeclarationResult
@@ -112,6 +154,86 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		return ($response['success'] ?? false) === true
 			? DeliveryDeclarationResult::success(externalNumber: $externalId, externalId: $externalId, rawResponse: $response)
 			: DeliveryDeclarationResult::failure($this->errorsToString($response), $response);
+	}
+
+	public function getPrice(DeliveryShipmentRequest $request, CarrierCredentials $credentials): PriceResult
+	{
+		$apiKey = $credentials->require('apiKey');
+
+		$properties = array_filter([
+			'CitySender' => $request->option('senderCityRef'),
+			'CityRecipient' => $request->recipient->attribute('cityRef'),
+			'Weight' => $this->weight($request),
+			'ServiceType' => $request->option('serviceType', 'WarehouseWarehouse'),
+			'Cost' => $request->declaredValue ?? '0',
+			'CargoType' => $request->option('cargoType', 'Cargo'),
+			'SeatsAmount' => (string) ($request->option('defaultSeats') ?? max(1, count($request->parcels))),
+		], static fn ($value): bool => $value !== null && $value !== '');
+
+		$response = $this->client->call($apiKey, 'InternetDocument', 'getDocumentPrice', $properties);
+
+		if (($response['success'] ?? false) !== true) {
+			return PriceResult::failure($this->errorsToString($response), $response);
+		}
+
+		$data = $response['data'][0] ?? [];
+		if (!isset($data['Cost'])) {
+			return PriceResult::failure($this->errorsToString($response), $response);
+		}
+
+		return PriceResult::success(number_format((float) $data['Cost'], 4, '.', ''), 'UAH', rawResponse: $response);
+	}
+
+	public function getDeliveryDate(DeliveryShipmentRequest $request, CarrierCredentials $credentials): ?DateTimeImmutable
+	{
+		$apiKey = $credentials->require('apiKey');
+
+		$properties = array_filter([
+			'ServiceType' => $request->option('serviceType', 'WarehouseWarehouse'),
+			'CitySender' => $request->option('senderCityRef'),
+			'CityRecipient' => $request->recipient->attribute('cityRef'),
+			'DateTime' => (new DateTimeImmutable())->format('d.m.Y'),
+		], static fn ($value): bool => $value !== null && $value !== '');
+
+		$response = $this->client->call($apiKey, 'InternetDocument', 'getDocumentDeliveryDate', $properties);
+
+		if (($response['success'] ?? false) !== true) {
+			return null;
+		}
+
+		$data = $response['data'][0] ?? [];
+		$value = $data['DeliveryDate']['date'] ?? ($data['DeliveryDate'] ?? null);
+
+		return is_string($value) ? $this->parseDate($value) : null;
+	}
+
+	public function createScanSheet(array $externalRefs, CarrierCredentials $credentials): ScanSheetResult
+	{
+		$apiKey = $credentials->require('apiKey');
+
+		$refs = array_values(array_filter(array_map(static fn ($ref): string => (string) $ref, $externalRefs), static fn (string $ref): bool => $ref !== ''));
+		if ($refs === []) {
+			return ScanSheetResult::failure('No waybill references to register.');
+		}
+
+		$response = $this->client->call($apiKey, 'ScanSheet', 'insertDocuments', [
+			'DocumentRefs' => $refs,
+			'Date' => (new DateTimeImmutable())->format('d.m.Y'),
+		]);
+
+		if (($response['success'] ?? false) !== true) {
+			return ScanSheetResult::failure($this->errorsToString($response), $response);
+		}
+
+		$data = $response['data'][0] ?? $response['data'] ?? [];
+		$number = isset($data['Number']) ? (string) $data['Number'] : '';
+
+		return ScanSheetResult::success(
+			externalNumber: $number,
+			externalRef: isset($data['Ref']) ? (string) $data['Ref'] : null,
+			assignedNumbers: $refs,
+			rawResponse: $response,
+		);
 	}
 
 	public function searchCities(string $query, CarrierCredentials $credentials): array
@@ -186,6 +308,94 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 				fits: $this->withinLimit($weightLimit, $maxWeight) && $this->withinLimit($volumeLimit, $maxVolume),
 			);
 		}
+
+		return $warehouses;
+	}
+
+	/**
+	 * Pages through the full Nova Poshta city directory for caching.
+	 *
+	 * @return CityOption[]|null null when the first page request fails
+	 */
+	private function fetchAllCities(string $apiKey): ?array
+	{
+		$cities = [];
+		$page = 1;
+		$limit = 500;
+
+		do {
+			$response = $this->client->call($apiKey, 'Address', 'getCities', [
+				'Page' => (string) $page,
+				'Limit' => (string) $limit,
+			]);
+
+			if (($response['success'] ?? false) !== true) {
+				return $page === 1 ? null : $cities;
+			}
+
+			$rows = is_array($response['data'] ?? null) ? $response['data'] : [];
+			foreach ($rows as $row) {
+				if (!is_array($row) || !isset($row['Ref'])) {
+					continue;
+				}
+
+				$cities[] = new CityOption(
+					(string) $row['Ref'],
+					(string) ($row['Description'] ?? ''),
+					isset($row['AreaDescription']) ? (string) $row['AreaDescription'] : null,
+				);
+			}
+
+			++$page;
+		} while (count($rows) >= $limit && $page <= 1000);
+
+		return $cities;
+	}
+
+	/**
+	 * Pages through the full Nova Poshta warehouse directory for caching.
+	 *
+	 * @return ReferenceWarehouseRow[]|null null when the first page request fails
+	 */
+	private function fetchAllWarehouses(string $apiKey): ?array
+	{
+		$warehouses = [];
+		$page = 1;
+		$limit = 500;
+
+		do {
+			$response = $this->client->call($apiKey, 'Address', 'getWarehouses', [
+				'Page' => (string) $page,
+				'Limit' => (string) $limit,
+			]);
+
+			if (($response['success'] ?? false) !== true) {
+				return $page === 1 ? null : $warehouses;
+			}
+
+			$rows = is_array($response['data'] ?? null) ? $response['data'] : [];
+			foreach ($rows as $row) {
+				if (!is_array($row) || !isset($row['Ref'], $row['CityRef'])) {
+					continue;
+				}
+
+				$maxWeight = $this->toPositiveFloat($row['PlaceMaxWeightAllowed'] ?? null);
+				$maxVolume = $this->dimsToLiters($row['ReceivingLimitationsOnDimensions'] ?? null);
+
+				$warehouses[] = new ReferenceWarehouseRow(
+					cityRef: (string) $row['CityRef'],
+					ref: (string) $row['Ref'],
+					name: (string) ($row['Description'] ?? ''),
+					type: $this->warehouseType($row),
+					number: isset($row['Number']) ? (string) $row['Number'] : null,
+					address: isset($row['ShortAddress']) ? (string) $row['ShortAddress'] : null,
+					maxWeightKg: $maxWeight !== null ? number_format($maxWeight, 3, '.', '') : null,
+					maxVolumeLiters: $maxVolume !== null ? number_format($maxVolume, 3, '.', '') : null,
+				);
+			}
+
+			++$page;
+		} while (count($rows) >= $limit && $page <= 5000);
 
 		return $warehouses;
 	}
@@ -322,7 +532,7 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 			return null;
 		}
 
-		foreach (['Y-m-d H:i:s', 'd.m.Y H:i:s', 'd.m.Y', 'Y-m-d'] as $format) {
+		foreach (['Y-m-d H:i:s.u', 'Y-m-d H:i:s', 'd.m.Y H:i:s', 'd.m.Y', 'Y-m-d'] as $format) {
 			$date = DateTimeImmutable::createFromFormat($format, trim($value));
 			if ($date instanceof DateTimeImmutable) {
 				return $date;

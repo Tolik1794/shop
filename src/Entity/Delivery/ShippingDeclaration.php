@@ -46,6 +46,10 @@ class ShippingDeclaration
 	#[ORM\ManyToOne]
 	private ?DispatchLocation $dispatchLocation = null;
 
+	/** Carrier sending point used for new declarations; nullable on historical rows. */
+	#[ORM\ManyToOne]
+	private ?CarrierSendingPoint $sendingPoint = null;
+
 	#[ORM\Column(length: 32, enumType: ShippingDeclarationStatus::class)]
 	private ShippingDeclarationStatus $status;
 
@@ -59,6 +63,14 @@ class ShippingDeclaration
 
 	#[ORM\Column(length: 1024, nullable: true)]
 	private ?string $trackingUrl = null;
+
+	/** Carrier scan sheet / register (реєстр) number this waybill was grouped into. */
+	#[ORM\Column(length: 255, nullable: true)]
+	private ?string $scanSheetNumber = null;
+
+	/** Carrier-internal reference of the scan sheet. */
+	#[ORM\Column(length: 255, nullable: true)]
+	private ?string $scanSheetRef = null;
 
 	#[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 4, nullable: true)]
 	private ?string $cost = null;
@@ -184,6 +196,18 @@ class ShippingDeclaration
 		return $this;
 	}
 
+	public function getSendingPoint(): ?CarrierSendingPoint
+	{
+		return $this->sendingPoint;
+	}
+
+	public function setSendingPoint(?CarrierSendingPoint $sendingPoint): self
+	{
+		$this->sendingPoint = $sendingPoint;
+
+		return $this;
+	}
+
 	public function getStatus(): ShippingDeclarationStatus
 	{
 		return $this->status;
@@ -228,6 +252,30 @@ class ShippingDeclaration
 	public function setTrackingUrl(?string $trackingUrl): self
 	{
 		$this->trackingUrl = $trackingUrl;
+
+		return $this;
+	}
+
+	public function getScanSheetNumber(): ?string
+	{
+		return $this->scanSheetNumber;
+	}
+
+	public function setScanSheetNumber(?string $scanSheetNumber): self
+	{
+		$this->scanSheetNumber = $scanSheetNumber;
+
+		return $this;
+	}
+
+	public function getScanSheetRef(): ?string
+	{
+		return $this->scanSheetRef;
+	}
+
+	public function setScanSheetRef(?string $scanSheetRef): self
+	{
+		$this->scanSheetRef = $scanSheetRef;
 
 		return $this;
 	}

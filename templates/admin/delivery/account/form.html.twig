@@ -1,0 +1,71 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ carrier.name }} — {{ 'delivery.account.configure'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+	{% set page_breadcrumb %}
+		{{ include('admin/_components/_resource_breadcrumb.html.twig', {
+			section_label: 'delivery.carrier.title'|trans,
+			current_label: carrier.name
+		}) }}
+	{% endset %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: carrier.name,
+		subtitle: 'delivery.account.configure'|trans,
+		breadcrumb: page_breadcrumb
+	}) }}
+{% endblock %}
+
+{% block main_content %}
+	<main class="content delivery-settings">
+		<div class="container-fluid p-0">
+			{{ include('admin/delivery/_navigation.html.twig', {active: 'carriers'}) }}
+			{{ include('admin/delivery/_carrier_tabs.html.twig', {active: 'connection'}) }}
+
+			{{ form_start(form) }}
+
+			<div class="card mb-3">
+				<div class="card-header"><h5 class="card-title mb-0">{{ 'delivery.account.section.account'|trans }}</h5></div>
+				<div class="card-body">
+					<dl class="row mb-3">
+						<dt class="col-sm-3">{{ 'delivery.account.legal_entity'|trans }}</dt>
+						<dd class="col-sm-9">{{ legal_entity.name }}</dd>
+					</dl>
+					{{ form_row(form.enabled) }}
+					{{ form_row(form.isDefault) }}
+					{{ form_row(form.externalSenderRef) }}
+				</div>
+			</div>
+
+			<div class="card mb-3">
+				<div class="card-header"><h5 class="card-title mb-0">{{ 'delivery.account.section.credentials'|trans }}</h5></div>
+				<div class="card-body">
+					{% if can_manage_credentials %}
+						{% if has_secret %}
+							<div class="alert alert-info py-2">
+								<i class="fa-solid fa-key me-1"></i>{{ 'delivery.account.secret_hint'|trans }}
+							</div>
+						{% endif %}
+						{% for child in form %}
+							{% if child.vars.name not in ['enabled', 'isDefault', 'externalSenderRef'] %}
+								{{ form_row(child) }}
+							{% endif %}
+						{% endfor %}
+					{% else %}
+						<div class="alert alert-secondary py-2 mb-0">
+							<i class="fa-solid fa-lock me-1"></i>{{ 'delivery.account.credentials_locked'|trans }}
+						</div>
+					{% endif %}
+				</div>
+			</div>
+
+			{{ include('admin/_components/_form_actions.html.twig', {
+				cancel_url: path('app_admin_delivery_account_connection', {store_id: store.id, carrier_id: carrier.id}),
+				context: carrier.name,
+				summary: ''
+			}) }}
+
+			{{ form_end(form) }}
+		</div>
+	</main>
+{% endblock %}

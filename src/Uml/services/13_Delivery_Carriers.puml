@@ -8,60 +8,73 @@ skinparam linetype ortho
 interface DeliveryProviderInterface <<tag: app.delivery_provider>> {
 	+ getCode(): string
 	+ getSettingFields(): CarrierSettingField[]
+	+ testConnection(creds): ConnectionResult
 	+ createDeclaration(req, creds): DeliveryDeclarationResult
 	+ trackStatus(number, creds): DeliveryTrackingResult
 	+ cancelDeclaration(externalId, creds): DeliveryDeclarationResult
 }
 
+interface DeliveryAddressProviderInterface <<optional capability>> {
+	+ syncReferenceData(creds): ReferenceSyncResult
+	+ searchCities(query, creds): CityOption[]
+	+ listWarehouses(cityRef, query, creds): WarehouseOption[]
+}
+
+interface DeliveryPricingProviderInterface <<optional capability>> {
+	+ getPrice(req, creds): PriceResult
+	+ getDeliveryDate(req, creds): ?DateTimeImmutable
+}
+
+interface DeliveryScanSheetProviderInterface <<optional capability>> {
+	+ createScanSheet(externalRefs, creds): ScanSheetResult
+}
+
 class NovaPoshtaProvider <<adapter>> {
 	+ getCode(): "nova_poshta"
+	.. implements all capabilities ..
+}
+
+class UkrposhtaProvider <<skeleton>> {
+	+ getCode(): "ukrposhta"
+	.. core interface only (universality check) ..
 }
 
 class DeliveryProviderRegistry <<service>> {
-	- providers: iterable
 	+ get(code): DeliveryProviderInterface
 	+ getOrNull(code): ?DeliveryProviderInterface
-	+ has(code): bool
+	+ getAddressProvider(code): ?DeliveryAddressProviderInterface
 }
-
-class CarrierSettingField <<value object>> {
-	+ key: string
-	+ label: string
-	+ type: string
-	+ sensitive: bool
-	+ required: bool
-}
-
-class DeliveryShipmentRequest <<value object>> {
-	+ sender: ShipmentParty
-	+ recipient: ShipmentParty
-	+ parcels: ShipmentParcel[]
-	+ options: array
-}
-
-class DeliveryDeclarationResult <<value object>>
-class DeliveryTrackingResult <<value object>>
-class BulkDeclarationResult <<value object>>
-class CarrierCredentials <<value object>>
 
 class CredentialCipher <<service>> {
-	+ encrypt(plain): string
-	+ decrypt(token): ?string
-	.. libsodium secretbox, key from APP_SECRET ..
+	+ encrypt/decrypt (libsodium secretbox, key from APP_SECRET)
 }
 
-class StoreDeliveryCarrierManager <<service>> {
-	+ findEnabled(store, carrier): ?StoreDeliveryCarrier
-	+ applyConfiguration(sc, values, fields): void
-	+ decryptCredentials(sc): CarrierCredentials
+class CarrierAccountManager <<service>> {
+	+ resolveForStore(store, carrier): ?CarrierAccount
+	+ enabledCarriersForStore(store): DeliveryCarrier[]
+	+ decryptCredentials(account): CarrierCredentials
+	+ applyCredentials(account, values, fields, canManage): void
+	.. masks keys behind delivery.carrier.credentials ..
+}
+
+class SendingPointResolver <<service>> {
+	+ resolve(shipment, account): SendingPointContext
+	.. merges defaults account -> point -> storeLink ..
 }
 
 class DeliveryShipmentRequestFactory <<service>> {
-	+ build(shipment, dispatchContext): DeliveryShipmentRequest
+	+ build(shipment, settings): DeliveryShipmentRequest
 }
 
-class DispatchContextResolver <<service>> {
-	+ resolve(shipment, storeCarrier): DispatchContext
+class CarrierReferenceSyncService <<service>> {
+	+ sync(carrier): string
+	.. caches cities/warehouses; cmd app:delivery:sync-references ..
+}
+
+class CarrierAddressLookup <<service>> {
+	+ searchCities(carrier, query): CityOption[]
+	+ listWarehouses(carrier, cityRef, query): WarehouseOption[]
+	.. reads cache, not live API ..
 }
 
 class DispatchAccessChecker <<service>> {
@@ -71,6 +84,7 @@ class DispatchAccessChecker <<service>> {
 class ShippingDeclarationService <<service>> {
 	+ generate(shipment, carrier, actor): ShippingDeclaration
 	+ generateBulk(shipments, carrier, actor): BulkDeclarationResult
+	+ createScanSheet(documents, carrier, actor): ScanSheetResult
 	+ cancel(declaration, actor): ShippingDeclaration
 	.. two-phase: reserve(tx) -> call(no tx) -> finalize(tx) ..
 }
@@ -82,45 +96,50 @@ class ShippingStatusUpdater <<service>> {
 
 class ConcurrencyGuard <<service>>
 entity ShippingDeclaration <<versioned>>
-entity StoreDeliveryCarrier
-entity InventoryDocument <<SALE_SHIPMENT>>
+entity CarrierAccount
+entity CarrierSendingPoint
+entity "Carrier reference cache" as Cache
 
 DeliveryProviderInterface <|.. NovaPoshtaProvider
+DeliveryProviderInterface <|.. UkrposhtaProvider
+DeliveryAddressProviderInterface <|.. NovaPoshtaProvider
+DeliveryPricingProviderInterface <|.. NovaPoshtaProvider
+DeliveryScanSheetProviderInterface <|.. NovaPoshtaProvider
 DeliveryProviderRegistry o--> DeliveryProviderInterface : resolves by code
 
 ShippingDeclarationService --> DeliveryProviderRegistry
+ShippingDeclarationService --> CarrierAccountManager
+ShippingDeclarationService --> SendingPointResolver
 ShippingDeclarationService --> DeliveryShipmentRequestFactory
-ShippingDeclarationService --> StoreDeliveryCarrierManager
-ShippingDeclarationService --> DispatchContextResolver
 ShippingDeclarationService --> DispatchAccessChecker
 ShippingDeclarationService --> ConcurrencyGuard
-ShippingDeclarationService --> ShippingDeclaration : reserves / finalizes
-ShippingDeclarationService ..> DeliveryShipmentRequest
-ShippingDeclarationService ..> BulkDeclarationResult
+ShippingDeclarationService --> ShippingDeclaration : reserves / finalizes / registers
 
 ShippingStatusUpdater --> DeliveryProviderRegistry
-ShippingStatusUpdater --> StoreDeliveryCarrierManager
-ShippingStatusUpdater --> ConcurrencyGuard
+ShippingStatusUpdater --> CarrierAccountManager
 ShippingStatusUpdater --> ShippingDeclaration : updates status
 
-StoreDeliveryCarrierManager --> CredentialCipher
-StoreDeliveryCarrierManager --> StoreDeliveryCarrier
-StoreDeliveryCarrierManager ..> CarrierCredentials
+CarrierAccountManager --> CredentialCipher
+CarrierAccountManager --> CarrierAccount
+SendingPointResolver --> CarrierSendingPoint
 
-DeliveryShipmentRequestFactory --> InventoryDocument
-DeliveryShipmentRequestFactory --> StoreDeliveryCarrier
-
-DeliveryProviderInterface ..> CarrierSettingField
-DeliveryProviderInterface ..> DeliveryDeclarationResult
-DeliveryProviderInterface ..> DeliveryTrackingResult
-DeliveryProviderInterface ..> CarrierCredentials
+CarrierReferenceSyncService --> DeliveryProviderRegistry
+CarrierReferenceSyncService --> CarrierAccountManager
+CarrierReferenceSyncService --> Cache : writes
+CarrierAddressLookup --> Cache : reads
 
 note bottom of ShippingDeclarationService
   External carrier HTTP never runs inside a DB transaction.
   Reserve a PENDING declaration under a row lock, call the
   carrier outside the transaction, then finalize under a lock.
   One active declaration per shipment document; bulk isolates
-  failures per item.
+  failures per item. createScanSheet groups created waybills.
+end note
+
+note right of UkrposhtaProvider
+  Adding a carrier = one driver implementing the core
+  interface (+ optional capabilities). No core / page
+  changes; carrier-specific fields stay in the driver.
 end note
 
 @enduml

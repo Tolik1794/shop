@@ -4,10 +4,12 @@ namespace App\Tests\Controller;
 
 use App\Entity\Category;
 use App\Entity\Currency;
+use App\Entity\Delivery\CarrierAccount;
+use App\Entity\Delivery\CarrierStoreLink;
 use App\Entity\Delivery\DeliveryCarrier;
-use App\Entity\Delivery\StoreDeliveryCarrier;
 use App\Entity\InventoryDocument;
 use App\Entity\InventoryDocumentLine;
+use App\Entity\LegalEntity;
 use App\Entity\Product;
 use App\Entity\Store;
 use App\Entity\Unit;
@@ -17,6 +19,8 @@ use App\Entity\Warehouse;
 use App\Enum\InventoryDirection;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
+use App\Enum\LegalEntityTypeEnum;
+use App\Enum\TaxSystemEnum;
 use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -76,12 +80,14 @@ class ShippingDeclarationControllerTest extends WebTestCase
 	private function enableNovaPoshta(Store $store): void
 	{
 		$carrier = $this->entityManager->getRepository(DeliveryCarrier::class)->findOneBy(['code' => 'nova_poshta']);
-		$storeCarrier = (new StoreDeliveryCarrier())
-			->setStore($store)
+		$account = (new CarrierAccount())
 			->setCarrier($carrier)
+			->setLegalEntity($store->getLegalEntity())
 			->setEnabled(true)
-			->setSettings(['senderCity' => 'Kyiv']);
-		$this->entityManager->persist($storeCarrier);
+			->setIsDefault(true);
+		$link = (new CarrierStoreLink())->setStore($store)->setAccount($account)->setEnabled(true);
+		$this->entityManager->persist($account);
+		$this->entityManager->persist($link);
 		$this->entityManager->flush();
 	}
 
@@ -140,10 +146,19 @@ class ShippingDeclarationControllerTest extends WebTestCase
 	private function persistStore(): Store
 	{
 		$slug = 'declaration-store-' . uniqid();
+
+		$legalEntity = (new LegalEntity())
+			->setName('LE-' . $slug)
+			->setType(LegalEntityTypeEnum::FOP)
+			->setTaxNumber(substr(str_replace('.', '', uniqid('', true)), 0, 12))
+			->setTaxSystem(TaxSystemEnum::SIMPLIFIED);
+		$this->entityManager->persist($legalEntity);
+
 		$store = (new Store())
 			->setName($slug)->setSlug($slug)
 			->setPhone('+380000000000')->setEmail($slug . '@example.com')
-			->setBaseCurrency($this->persistCurrency());
+			->setBaseCurrency($this->persistCurrency())
+			->setLegalEntity($legalEntity);
 
 		$this->entityManager->persist($store);
 		$this->entityManager->flush();

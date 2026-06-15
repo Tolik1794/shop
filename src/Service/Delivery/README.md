@@ -12,19 +12,56 @@
 - Зберігати креденшіали безпечно (шифрування) і викликати зовнішнє API **поза**
   БД-транзакцією.
 
-## Дворівнева конфігурація
+## Універсальна модель налаштувань
+
+Єдине джерело даних + тонкий шар мапінгу під кожну ТК. Бізнес-сутності (юр.особа,
+склад, користувач) лишаються на місці; інтеграція лише додає до них зовнішні
+ідентифікатори (Ref/токени).
 
 - **`DeliveryCarrier`** — глобальний каталог ТК. `code` (напр. `nova_poshta`)
   звʼязує запис із зареєстрованим провайдером-адаптером.
-- **`StoreDeliveryCarrier`** — увімкнення ТК для магазину + його налаштування.
-  Чутливі поля (API-ключі, реф’и) шифруються у `credentials`; нечутливі — у `settings`.
+- **`CarrierAccount`** — обліковка = пара (`carrier` + `legalEntity`). Єдине джерело
+  credentials (шифр.) і `externalSenderRef`; `isDefault`/`enabled`.
+- **`CarrierStoreLink`** — мульти-стор: робить обліковку доступною магазину.
+- **`CarrierContact`** — контактна особа відправника з власним `externalRef` (її телефон
+  друкується на ТТН); `sourceManager` — лише підказка для передзаповнення, не identity.
+- **`CarrierSendingPoint`** — точка = наявний `Warehouse` + carrier-refs
+  (`externalCityRef`/`externalAddressRef`) + дефолтний контакт. Фізична адреса береться зі
+  складу (його dispatch location), не дублюється.
+- **`CarrierShipmentDefaults`** — дефолти у scope `account` → `sendingPoint` → `storeLink`
+  (мульти-стор override); резолвер мерджить у цьому порядку.
+- **`CarrierServiceMapping`** — внутрішній спосіб доставки (`DeliveryAddressType`) ↔ код
+  послуги ТК + опційна націнка.
+- **`CarrierReferenceCity`/`Warehouse`/`Sync`** — кеш довідників ТК (фоновий синк), щоб
+  пошук адрес у замовленні читав кеш, а не живе API.
+
+> Попередня store-центрична модель (`StoreDeliveryCarrier`, `DispatchLocation*`) лишена
+> для історії; дані перенесені міграцією у нову модель.
 
 ## Класи
 
 - `Provider/DeliveryProviderInterface` — адаптер ТК (`#[AutoconfigureTag('app.delivery_provider')]`).
-  Методи: `getCode`, `getSettingFields`, `createDeclaration`, `trackStatus`, `cancelDeclaration`.
+  Методи ядра: `getCode`, `getSettingFields`, `testConnection`, `createDeclaration`,
+  `trackStatus`, `cancelDeclaration`.
+- **Опційні capability-інтерфейси** (ядро про них не знає; провайдер реалізує лише ті, що
+  підтримує): `DeliveryAddressProviderInterface` (`syncReferenceData`, `searchCities`,
+  `listWarehouses`), `DeliveryPricingProviderInterface` (`getPrice`, `getDeliveryDate`),
+  `DeliveryScanSheetProviderInterface` (`createScanSheet` — реєстр).
 - `Provider/DeliveryProviderRegistry` — резолвить адаптер за кодом ТК
   (`#[AutowireIterator('app.delivery_provider')]`, дзеркало `WorkflowRegistry`).
+- `Provider/Ukrposhta/UkrposhtaProvider` — **скелет** (доказ універсальності): реалізує
+  лише ядро, без опційних capability; його поля credentials не течуть у ядро.
+- `CarrierAccountManager` — резолв обліковки магазину, розшифрування credentials,
+  персист обліковки (+автолінк магазину), маскування ключів за правом
+  `delivery.carrier.credentials`.
+- `SendingPointResolver` — по складах shipment знаходить єдину `CarrierSendingPoint`,
+  мерджить дефолти й sender-контакт у carrier-neutral `settings` (заміна старого
+  `DispatchContextResolver`).
+- `CarrierReferenceSyncService` — синк довідників у кеш + bookkeeping; команда
+  `app:delivery:sync-references`.
+- `CarrierAddressLookup` — пошук міст/відділень із кешу для пікера адреси.
+- `Dto/ConnectionResult`, `PriceResult`, `ScanSheetResult`, `ReferenceSyncResult`,
+  `ReferenceWarehouseRow` — результати нових capability.
 - `Provider/CarrierSettingField` — опис поля конфігурації; драйвить динамічну форму
   per-store і поділ на `credentials`/`settings`.
 - `Dto/DeliveryShipmentRequest`, `ShipmentParty`, `ShipmentParcel` — carrier-neutral
@@ -35,11 +72,11 @@
 - `Dto/BulkDeclarationResult` — підсумок масової генерації (created/skipped/failed).
 - `CredentialCipher` — симетричне шифрування креденшіалів (libsodium secretbox, ключ
   похідний від `APP_SECRET`). Без нових залежностей.
-- `StoreDeliveryCarrierManager` — лайфсайкл per-store конфігурації: шифрування при
-  збереженні, розшифрування для викликів, збереження секретів при порожньому сабміті.
+- `StoreDeliveryCarrierManager` — *legacy* (стара store-центрична конфігурація).
 - `DeliveryShipmentRequestFactory` — будує `DeliveryShipmentRequest` із документа
-  відвантаження + замовлення + налаштувань ТК.
-- `ShippingDeclarationService` — генерація (single/bulk), скасування.
+  відвантаження + замовлення + мерджнутих `settings` (від `SendingPointResolver`).
+- `ShippingDeclarationService` — генерація (single/bulk), скасування, **реєстр**
+  (`createScanSheet` — групує створені ТТН у реєстр і пише номер на декларації).
 - `ShippingStatusUpdater` — оновлення статусу (ручне + командою опитування).
 - `Provider/DeliveryAddressProviderInterface` — *опційна* здатність провайдера:
   пошук міст (`searchCities`) і відділень/поштоматів (`listWarehouses`) для пікера
@@ -78,11 +115,10 @@ EntityManager і це зламало б решту елементів масов
   рахуються на клієнті з `data-weight`/`data-volume` рядків позицій. Обрані refs
   (`Order.deliveryCityRef`/`deliveryWarehouseRef`) і ТК (`Order.deliveryCarrier`)
   підставляються у декларацію через `DeliveryShipmentRequestFactory`.
-- Per-store конфіг: `/admin/store/{store_id}/delivery/carrier` (право `delivery.carrier.*`).
-- Delivery admin UX об’єднано в `Склад` → `Доставка`: список служб показує readiness
-  API та проблеми, а форма фізичної точки одним submit зберігає базові дані й
-  `DispatchLocationCarrier` для всіх підключених служб. Контакти відправника
-  залишаються перевикористовуваними, але створюються/редагуються inline у формі точки.
+- Налаштування ТК — вкладки на `/admin/store/{store_id}/delivery/carrier/{carrier_id}`:
+  *Підключення* (обліковки по юр.особах, ключі за правом `delivery.carrier.credentials`,
+  «Перевірити з'єднання»), *Контактні особи*, *Точки відправлення*, *Параметри*
+  (+ мульти-стор override), *Послуги і мапінг*, *Довідники* (статус кешу + ресинк).
 - Генерація на складських документах (`InventoryDocument` типу `SALE_SHIPMENT`,
   стан `DRAFT` або `POSTED`): поодинока — на картці документа; масова — чекбокси +
   тулбар у списку складських документів (право `delivery.declaration.create`).
@@ -98,10 +134,12 @@ EntityManager і це зламало б решту елементів масов
 ## Підключення нової ТК
 
 1. Створити провайдер `Provider/<Carrier>/<Carrier>Provider implements DeliveryProviderInterface`
-   з унікальним `getCode()` і описом полів у `getSettingFields()`.
+   з унікальним `getCode()` і описом полів credentials у `getSettingFields()`.
 2. Додати запис у каталог `DeliveryCarrier` (фікстура/міграція) з тим самим `code`.
 3. Реалізувати маппінг запиту/відповіді та нормалізацію статусів у
-   `ShippingDeclarationStatus`. Жодних змін в оркестрації не потрібно.
+   `ShippingDeclarationStatus`. Опційно — capability-інтерфейси (адреса/ціна/реєстр).
+   **Жодних змін в оркестрації, ядрі чи сторінках налаштувань не потрібно** — поля,
+   специфічні для ТК, лишаються в драйвері (див. скелет `UkrposhtaProvider`).
 
 ## Повʼязані файли
 

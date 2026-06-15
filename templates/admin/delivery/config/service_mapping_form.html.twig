@@ -1,0 +1,36 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ carrier.name }} — {{ 'delivery.tab.service_mapping'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: carrier.name,
+		subtitle: 'delivery.tab.service_mapping'|trans
+	}) }}
+{% endblock %}
+
+{% block main_content %}
+	<main class="content delivery-settings">
+		<div class="container-fluid p-0">
+			{{ include('admin/delivery/_navigation.html.twig', {active: 'carriers'}) }}
+			{{ include('admin/delivery/_carrier_tabs.html.twig', {active: 'service_mapping'}) }}
+
+			{{ form_start(form) }}
+			<div class="card mb-3">
+				<div class="card-header"><h5 class="card-title mb-0">{{ 'delivery.service_mapping.section'|trans }}</h5></div>
+				<div class="card-body">
+					{{ form_row(form.internalMethod) }}
+					{{ form_row(form.carrierServiceCode) }}
+					{{ form_row(form.markupPercent) }}
+				</div>
+			</div>
+
+			{{ include('admin/_components/_form_actions.html.twig', {
+				cancel_url: path('app_admin_delivery_config_service_mapping', {store_id: store.id, carrier_id: carrier.id}),
+				context: carrier.name,
+				summary: ''
+			}) }}
+			{{ form_end(form) }}
+		</div>
+	</main>
+{% endblock %}

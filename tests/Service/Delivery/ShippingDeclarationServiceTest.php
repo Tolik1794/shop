@@ -4,43 +4,56 @@ namespace App\Tests\Service\Delivery;
 
 use App\Entity\Category;
 use App\Entity\Currency;
+use App\Entity\Delivery\CarrierAccount;
+use App\Entity\Delivery\CarrierContact;
+use App\Entity\Delivery\CarrierSendingPoint;
+use App\Entity\Delivery\CarrierShipmentDefaults;
+use App\Entity\Delivery\CarrierStoreLink;
 use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\Delivery\ShippingDeclaration;
-use App\Entity\Delivery\StoreDeliveryCarrier;
-use App\Entity\Delivery\DispatchLocation;
-use App\Entity\Delivery\DispatchLocationCarrier;
-use App\Entity\Delivery\StoreContactProfile;
 use App\Entity\InventoryDocument;
 use App\Entity\InventoryDocumentLine;
+use App\Entity\LegalEntity;
 use App\Entity\Product;
 use App\Entity\Store;
 use App\Entity\Unit;
 use App\Entity\Warehouse;
+use App\Enum\CarrierSendingPointType;
 use App\Enum\InventoryDirection;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
+use App\Enum\LegalEntityTypeEnum;
 use App\Enum\ShippingDeclarationStatus;
+use App\Enum\TaxSystemEnum;
 use App\Repository\Delivery\ShippingDeclarationRepository;
+use App\Security\PermissionCatalog;
+use App\Security\PermissionChecker;
 use App\Service\Concurrency\ConcurrencyGuard;
+use App\Service\Delivery\CarrierAccountManager;
 use App\Service\Delivery\CredentialCipher;
 use App\Service\Delivery\DeliveryShipmentRequestFactory;
 use App\Service\Delivery\DispatchAccessChecker;
-use App\Service\Delivery\DispatchContextResolver;
 use App\Service\Delivery\Dto\DeliveryDeclarationResult;
 use App\Service\Delivery\Exception\DeclarationAlreadyExistsException;
 use App\Service\Delivery\Exception\ShippingDeclarationException;
+use App\Service\Delivery\Measurement\ProductMeasurementCalculator;
 use App\Service\Delivery\Provider\DeliveryProviderRegistry;
+use App\Service\Delivery\SendingPointResolver;
 use App\Service\Delivery\ShippingDeclarationService;
-use App\Service\Delivery\StoreDeliveryCarrierManager;
 use App\Tests\Tools\Delivery\FakeDeliveryProvider;
-use App\Security\PermissionCatalog;
-use App\Security\PermissionChecker;
 use Closure;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
+/**
+ * End-to-end characterization of declaration generation/cancel over the universal carrier
+ * account model: a store linked to a (carrier, legal entity) account, with a carrier
+ * sending point on the shipment warehouse, generates a waybill through the provider.
+ */
 class ShippingDeclarationServiceTest extends KernelTestCase
 {
+	private const string CIPHER_SECRET = 'test-application-secret-value';
+
 	private EntityManagerInterface $entityManager;
 	private DeliveryCarrier $carrier;
 
@@ -62,7 +75,7 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 	public function testGenerateCreatesDeclaration(): void
 	{
 		$store = $this->persistStore();
-		$this->persistStoreCarrier($store, enabled: true);
+		$this->persistAccount($store, enabled: true);
 		$shipment = $this->persistShipment($store);
 
 		$declaration = $this->service()->generate($shipment, $this->carrier);
@@ -72,12 +85,13 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 		self::assertSame($shipment, $declaration->getInventoryDocument());
 		self::assertSame('50.0000', $declaration->getCost());
 		self::assertNotNull($declaration->getRecipientSnapshot());
+		self::assertNotNull($declaration->getSendingPoint());
 	}
 
 	public function testGenerateIsIdempotentPerShipment(): void
 	{
 		$store = $this->persistStore();
-		$this->persistStoreCarrier($store, enabled: true);
+		$this->persistAccount($store, enabled: true);
 		$shipment = $this->persistShipment($store);
 		$service = $this->service();
 
@@ -90,7 +104,7 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 	public function testGenerateRejectsDisabledCarrier(): void
 	{
 		$store = $this->persistStore();
-		$this->persistStoreCarrier($store, enabled: false);
+		$this->persistAccount($store, enabled: false);
 		$shipment = $this->persistShipment($store);
 
 		$this->expectException(ShippingDeclarationException::class);
@@ -100,8 +114,18 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 	public function testGenerateRejectsNonShipmentDocument(): void
 	{
 		$store = $this->persistStore();
-		$this->persistStoreCarrier($store, enabled: true);
+		$this->persistAccount($store, enabled: true);
 		$shipment = $this->persistShipment($store, type: InventoryDocumentType::WRITE_OFF);
+
+		$this->expectException(ShippingDeclarationException::class);
+		$this->service()->generate($shipment, $this->carrier);
+	}
+
+	public function testGenerateRejectsWarehouseWithoutSendingPoint(): void
+	{
+		$store = $this->persistStore();
+		$this->persistAccount($store, enabled: true);
+		$shipment = $this->persistShipment($store, withSendingPoint: false);
 
 		$this->expectException(ShippingDeclarationException::class);
 		$this->service()->generate($shipment, $this->carrier);
@@ -110,7 +134,7 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 	public function testProviderFailureMarksDeclarationFailed(): void
 	{
 		$store = $this->persistStore();
-		$this->persistStoreCarrier($store, enabled: true);
+		$this->persistAccount($store, enabled: true);
 		$shipment = $this->persistShipment($store);
 
 		$service = $this->service(static fn (): DeliveryDeclarationResult => DeliveryDeclarationResult::failure('carrier down'));
@@ -124,7 +148,7 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 	public function testBulkIsolatesSuccessesSkipsAndFailures(): void
 	{
 		$store = $this->persistStore();
-		$this->persistStoreCarrier($store, enabled: true);
+		$this->persistAccount($store, enabled: true);
 
 		$ok = $this->persistShipment($store);
 		$already = $this->persistShipment($store);
@@ -151,7 +175,7 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 	public function testCancelMarksDeclarationCanceled(): void
 	{
 		$store = $this->persistStore();
-		$this->persistStoreCarrier($store, enabled: true);
+		$this->persistAccount($store, enabled: true);
 		$shipment = $this->persistShipment($store);
 		$service = $this->service();
 
@@ -164,18 +188,76 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 		self::assertNull($this->declarationRepository()->findActiveForInventoryDocument($shipment));
 	}
 
+	public function testCreateScanSheetRecordsRegisterNumber(): void
+	{
+		$store = $this->persistStore();
+		$this->persistAccount($store, enabled: true);
+		$shipment = $this->persistShipment($store);
+		$service = $this->service();
+
+		$declaration = $service->generate($shipment, $this->carrier);
+		self::assertSame(ShippingDeclarationStatus::CREATED, $declaration->getStatus());
+
+		$result = $service->createScanSheet([$shipment], $this->carrier);
+
+		self::assertTrue($result->successful);
+		self::assertNotNull($result->externalNumber);
+
+		$this->entityManager->refresh($declaration);
+		self::assertSame($result->externalNumber, $declaration->getScanSheetNumber());
+	}
+
+	public function testEstimatePriceReturnsCostAndDate(): void
+	{
+		$store = $this->persistStore();
+		$this->persistAccount($store, enabled: true);
+		$shipment = $this->persistShipment($store);
+
+		$result = $this->service()->estimatePrice($shipment, $this->carrier);
+
+		self::assertTrue($result->successful);
+		self::assertSame('42.0000', $result->cost);
+		self::assertSame('UAH', $result->currencyCode);
+		self::assertNotNull($result->estimatedDeliveryDate);
+	}
+
+	public function testEstimatePriceFailsWithoutSendingPoint(): void
+	{
+		$store = $this->persistStore();
+		$this->persistAccount($store, enabled: true);
+		$shipment = $this->persistShipment($store, withSendingPoint: false);
+
+		$result = $this->service()->estimatePrice($shipment, $this->carrier);
+
+		self::assertFalse($result->successful);
+	}
+
 	private function service(?Closure $createHandler = null): ShippingDeclarationService
 	{
 		$registry = new DeliveryProviderRegistry([new FakeDeliveryProvider('nova_poshta', $createHandler)]);
+		$cipher = new CredentialCipher(self::CIPHER_SECRET);
+
+		$accountManager = new CarrierAccountManager(
+			$this->entityManager,
+			$this->entityManager->getRepository(CarrierAccount::class),
+			$this->entityManager->getRepository(CarrierStoreLink::class),
+			$cipher,
+		);
+
+		$resolver = new SendingPointResolver(
+			$this->entityManager->getRepository(CarrierSendingPoint::class),
+			$this->entityManager->getRepository(CarrierShipmentDefaults::class),
+			$this->entityManager->getRepository(CarrierStoreLink::class),
+		);
 
 		return new ShippingDeclarationService(
 			$this->entityManager,
 			new ConcurrencyGuard($this->entityManager),
 			$this->declarationRepository(),
-			$this->storeCarrierManager(),
-			new DispatchContextResolver($this->entityManager->getRepository(DispatchLocationCarrier::class)),
+			$accountManager,
+			$resolver,
 			new DispatchAccessChecker(new PermissionChecker(new PermissionCatalog())),
-			new DeliveryShipmentRequestFactory(new \App\Service\Delivery\Measurement\ProductMeasurementCalculator()),
+			new DeliveryShipmentRequestFactory(new ProductMeasurementCalculator()),
 			$registry,
 		);
 	}
@@ -183,15 +265,6 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 	private function declarationRepository(): ShippingDeclarationRepository
 	{
 		return $this->entityManager->getRepository(ShippingDeclaration::class);
-	}
-
-	private function storeCarrierManager(): StoreDeliveryCarrierManager
-	{
-		return new StoreDeliveryCarrierManager(
-			$this->entityManager,
-			$this->entityManager->getRepository(StoreDeliveryCarrier::class),
-			new CredentialCipher('test-application-secret-value'),
-		);
 	}
 
 	private function persistCarrier(): DeliveryCarrier
@@ -203,26 +276,40 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 		return $carrier;
 	}
 
-	private function persistStoreCarrier(Store $store, bool $enabled): StoreDeliveryCarrier
+	private function persistAccount(Store $store, bool $enabled): CarrierAccount
 	{
-		$storeCarrier = (new StoreDeliveryCarrier())
-			->setStore($store)
-			->setCarrier($this->carrier)
-			->setEnabled($enabled)
-			->setSettings(['senderCity' => 'Kyiv']);
+		$cipher = new CredentialCipher(self::CIPHER_SECRET);
 
-		$this->entityManager->persist($storeCarrier);
+		$account = (new CarrierAccount())
+			->setCarrier($this->carrier)
+			->setLegalEntity($store->getLegalEntity())
+			->setEnabled($enabled)
+			->setIsDefault(true)
+			->setExternalSenderRef('sender-ref')
+			->setCredentials($cipher->encryptArray(['apiKey' => 'test-key']));
+
+		$link = (new CarrierStoreLink())
+			->setStore($store)
+			->setAccount($account)
+			->setEnabled($enabled);
+
+		$this->entityManager->persist($account);
+		$this->entityManager->persist($link);
 		$this->entityManager->flush();
 
-		return $storeCarrier;
+		return $account;
 	}
 
 	private function persistShipment(
 		Store $store,
 		InventoryDocumentType $type = InventoryDocumentType::SALE_SHIPMENT,
 		?string $number = null,
+		bool $withSendingPoint = true,
 	): InventoryDocument
 	{
+		$account = $this->entityManager->getRepository(CarrierAccount::class)
+			->findOneBy(['carrier' => $this->carrier, 'legalEntity' => $store->getLegalEntity()]);
+
 		$category = (new Category())->setStore($store)->setName('Cat-' . uniqid())->setLevel(1);
 		$unit = (new Unit())->setStore($store)->setCode('pcs-' . uniqid())->setName('pcs')->setPrecision(0);
 		$product = (new Product())
@@ -230,11 +317,26 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 			->setName('Product')->setCode('SKU-' . uniqid())
 			->setCanBeSold(true)->setCanBePurchased(false)->setCanBeManufactured(false);
 		$warehouse = (new Warehouse())->setStore($store)->setName('WH-' . uniqid());
-		$storeCarrier = $this->entityManager->getRepository(StoreDeliveryCarrier::class)->findOneBy(['store' => $store, 'carrier' => $this->carrier]);
-		$contact = (new StoreContactProfile())->setStore($store)->setName('Contact-' . uniqid())->setPhone($store->getPhone());
-		$location = (new DispatchLocation())->setStore($store)->setName('Dispatch-' . uniqid())->setCity('Kyiv')->setContactProfile($contact);
-		$warehouse->setDispatchLocation($location);
-		$locationCarrier = (new DispatchLocationCarrier())->setDispatchLocation($location)->setStoreDeliveryCarrier($storeCarrier)->setSettings(['senderCityRef' => 'city-ref']);
+
+		$entities = [$category, $unit, $product, $warehouse];
+
+		if ($withSendingPoint && $account !== null) {
+			$contact = (new CarrierContact())
+				->setAccount($account)
+				->setName('Contact-' . uniqid())
+				->setPhone($store->getPhone())
+				->setExternalRef('contact-ref');
+			$sendingPoint = (new CarrierSendingPoint())
+				->setAccount($account)
+				->setWarehouse($warehouse)
+				->setType(CarrierSendingPointType::CARRIER_BRANCH)
+				->setExternalCityRef('city-ref')
+				->setExternalAddressRef('warehouse-ref')
+				->setDefaultContact($contact)
+				->setEnabled(true);
+			$entities[] = $contact;
+			$entities[] = $sendingPoint;
+		}
 
 		$document = (new InventoryDocument())
 			->setStore($store)
@@ -252,7 +354,9 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 			->setUnitPrice('50.0000')
 			->setTotalPrice('50.0000'));
 
-		foreach ([$category, $unit, $product, $contact, $location, $locationCarrier, $warehouse, $document] as $entity) {
+		$entities[] = $document;
+
+		foreach ($entities as $entity) {
 			$this->entityManager->persist($entity);
 		}
 
@@ -264,10 +368,19 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 	private function persistStore(): Store
 	{
 		$slug = 'delivery-store-' . uniqid();
+
+		$legalEntity = (new LegalEntity())
+			->setName('LE-' . $slug)
+			->setType(LegalEntityTypeEnum::FOP)
+			->setTaxNumber(substr(str_replace('.', '', uniqid('', true)), 0, 12))
+			->setTaxSystem(TaxSystemEnum::SIMPLIFIED);
+		$this->entityManager->persist($legalEntity);
+
 		$store = (new Store())
 			->setName($slug)->setSlug($slug)
 			->setPhone('+380000000000')->setEmail($slug . '@example.com')
-			->setBaseCurrency($this->persistCurrency());
+			->setBaseCurrency($this->persistCurrency())
+			->setLegalEntity($legalEntity);
 
 		$this->entityManager->persist($store);
 		$this->entityManager->flush();

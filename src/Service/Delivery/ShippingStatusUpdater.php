@@ -21,7 +21,7 @@ class ShippingStatusUpdater
 		private readonly EntityManagerInterface $entityManager,
 		private readonly ConcurrencyGuard $concurrencyGuard,
 		private readonly ShippingDeclarationRepository $declarationRepository,
-		private readonly StoreDeliveryCarrierManager $storeCarrierManager,
+		private readonly CarrierAccountManager $carrierAccountManager,
 		private readonly DeliveryProviderRegistry $providerRegistry,
 	)
 	{
@@ -41,13 +41,13 @@ class ShippingStatusUpdater
 		}
 
 		$provider = $this->providerRegistry->getOrNull($carrier->getCode() ?? '');
-		$storeCarrier = $this->storeCarrierManager->getRepository()->findOneForStoreAndCarrier($store, $carrier);
+		$account = $this->carrierAccountManager->resolveForStore($store, $carrier);
 
-		if ($provider === null || $storeCarrier === null) {
+		if ($provider === null || $account === null) {
 			return false;
 		}
 
-		$credentials = $this->storeCarrierManager->decryptCredentials($storeCarrier);
+		$credentials = $this->carrierAccountManager->decryptCredentials($account);
 
 		try {
 			$result = $provider->trackStatus($externalNumber, $credentials);

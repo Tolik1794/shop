@@ -62,8 +62,8 @@
 										{% endfor %}
 									</td>
 									<td class="text-end">
-										{% if is_granted('delivery.carrier.manage') %}
-											<a class="btn btn-sm btn-light" href="{{ path('app_admin_delivery_carrier_configure', {store_id: store.id, carrier_id: row.carrier.id}) }}">
+										{% if is_granted('delivery.carrier.view') %}
+											<a class="btn btn-sm btn-light" href="{{ path('app_admin_delivery_account_connection', {store_id: store.id, carrier_id: row.carrier.id}) }}">
 												<i class="fa-solid fa-gear me-1"></i>{{ 'delivery.carrier.configure'|trans }}
 											</a>
 										{% endif %}

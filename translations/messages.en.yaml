@@ -879,6 +879,118 @@ production_demand:
     active_default_recipe_required: 'Product "%product%" requires an active default production recipe.'
 delivery:
     title: 'Delivery'
+    tab:
+        connection: 'Connection'
+        contacts: 'Contacts'
+        sending_points: 'Sending points'
+        defaults: 'Shipment defaults'
+        service_mapping: 'Service mapping'
+        references: 'References'
+    account:
+        subtitle: 'Carrier accounts by legal entity.'
+        list_title: 'Accounts'
+        configure: 'Configure account'
+        legal_entity: 'Legal entity'
+        sender_ref: 'Sender counterparty (Ref)'
+        credentials: 'API credentials'
+        secret_on_file: 'Key stored'
+        no_secret: 'No key'
+        empty: 'No accounts yet.'
+        no_integration: 'The API integration for this carrier is not implemented yet. Settings can be saved, but declarations will not be generated until it ships.'
+        test_connection: 'Test connection'
+        testing: 'Testing…'
+        credentials_locked: 'You are not allowed to view or change this carrier''s API keys.'
+        secret_hint: 'A key is already stored. Leave the secret fields empty to keep it.'
+        section:
+            account: 'Account'
+            credentials: 'API credentials (keys)'
+        field:
+            is_default: 'Default account'
+            is_default_help: 'Used when no other account is explicitly chosen for the store.'
+            sender_ref: 'Sender counterparty (Ref)'
+        flash:
+            saved: 'Account saved.'
+            no_legal_entity: 'The store has no legal entity. Assign one to the store first.'
+        test:
+            ok: 'Connection successful.'
+            failed: 'Could not verify the connection.'
+            no_provider: 'The integration for this carrier is unavailable.'
+    config:
+        flash:
+            no_account: 'Create a carrier account on the Connection tab first.'
+    contact:
+        add: 'Add contact'
+        empty: 'No contacts yet.'
+        section: 'Sender contact person'
+        flash:
+            saved: 'Contact saved.'
+        field:
+            name: 'Contact name'
+            phone: 'Phone'
+            external_ref: 'Carrier contact Ref'
+            external_ref_help: 'The contact person identifier in the carrier cabinet.'
+            source_manager: 'Prefill from manager'
+            source_manager_placeholder: '— none —'
+            source_manager_help: 'A prefill hint only; the contact stays a carrier-side sender property.'
+            status: 'Status'
+    sending_point:
+        add: 'Add sending point'
+        empty: 'No sending points yet.'
+        section: 'Sending point'
+        flash:
+            saved: 'Sending point saved.'
+        field:
+            warehouse: 'Warehouse'
+            type: 'Point type'
+            city_ref: 'Sender city Ref'
+            address_ref: 'Branch / address Ref'
+            default_contact: 'Default contact'
+            default_contact_placeholder: '— none —'
+            status: 'Status'
+        type:
+            carrier_branch: 'Carrier branch'
+            pickup_address: 'Pickup address'
+    defaults:
+        section: 'Default shipment parameters'
+        section_store: 'Override for this store'
+        hint: 'Values are passed to the specific carrier format by the driver and never reach the core.'
+        hint_store: 'Overrides the account base parameters for this store only (multi-store).'
+        scope_account: 'Base (account)'
+        scope_store: 'This store'
+        flash:
+            saved: 'Defaults saved.'
+    service_mapping:
+        add: 'Add mapping'
+        empty: 'No service mappings yet.'
+        section: 'Service mapping'
+        flash:
+            saved: 'Mapping saved.'
+        field:
+            internal_method: 'Internal delivery method'
+            carrier_service_code: 'Carrier service code'
+            markup_percent: 'Markup, %'
+    references:
+        title: 'City and warehouse directories'
+        resync: 'Sync now'
+        hint: 'The cache is refreshed by a background command; the order address picker reads it instead of the live API.'
+        kind: 'Directory'
+        count: 'Rows'
+        last_synced: 'Last synced'
+        status: 'Status'
+        kind_cities: 'Cities'
+        kind_warehouses: 'Branches / postomats'
+        never: 'not synced yet'
+    scan_sheet:
+        create: 'Create register'
+        created: 'Register %number% created.'
+        failed: 'Could not create the register: %error%'
+        number: 'Register'
+    estimate:
+        button: 'Estimate price'
+        loading: 'Calculating…'
+        cost: 'Estimated price'
+        delivery_date: 'Estimated delivery date'
+        failed: 'Could not estimate the price.'
     api_status:
         ready: 'Ready'
         needs_configuration: 'Needs configuration'
@@ -966,6 +1078,9 @@ delivery:
         np_default_weight: 'Default weight (kg)'
         np_default_seats: 'Default seats amount'
         np_default_description: 'Default cargo description'
+        ukr_bearer: 'Ukrposhta bearer token'
+        ukr_counterparty_token: 'Ukrposhta counterparty token'
+        ukr_sender_ref: 'Ukrposhta sender Ref'
     product:
         title: 'Shipping dimensions'
         hint: 'Weight and package dimensions let the order address picker filter carrier branches and postomats by capacity.'
@@ -981,6 +1096,7 @@ delivery:
         type_warehouse: 'Branch'
         type_postomat: 'Postomat'
         type_courier: 'Courier'
+        type_manual: 'Manual'
         city: 'City'
         warehouse: 'Branch / postomat'
         search_city: 'Start typing a city'

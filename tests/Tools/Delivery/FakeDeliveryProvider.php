@@ -4,21 +4,32 @@ namespace App\Tests\Tools\Delivery;
 
 use App\Enum\ShippingDeclarationStatus;
 use App\Service\Delivery\Dto\CarrierCredentials;
+use App\Service\Delivery\Dto\ConnectionResult;
 use App\Service\Delivery\Dto\DeliveryDeclarationResult;
 use App\Service\Delivery\Dto\DeliveryShipmentRequest;
 use App\Service\Delivery\Dto\DeliveryTrackingResult;
+use App\Service\Delivery\Dto\PriceResult;
+use App\Service\Delivery\Dto\ReferenceSyncResult;
+use App\Service\Delivery\Dto\ScanSheetResult;
+use App\Service\Delivery\Dto\WarehouseQuery;
 use App\Service\Delivery\Provider\CarrierSettingField;
+use App\Service\Delivery\Provider\DeliveryAddressProviderInterface;
+use App\Service\Delivery\Provider\DeliveryPricingProviderInterface;
 use App\Service\Delivery\Provider\DeliveryProviderInterface;
+use App\Service\Delivery\Provider\DeliveryScanSheetProviderInterface;
 use Closure;
+use DateTimeImmutable;
 
 /**
- * Test double for {@see DeliveryProviderInterface}. Lives under tests/ so it is
- * never wired into the application container. Behaviour is fully controllable so
- * orchestration logic (success, failure, thrown errors, status mapping) can be
- * exercised without any real carrier API.
+ * Test double for {@see DeliveryProviderInterface} (and the address capability). Lives
+ * under tests/ so it is never wired into the application container. Behaviour is fully
+ * controllable so orchestration logic (success, failure, thrown errors, status mapping,
+ * reference sync) can be exercised without any real carrier API.
  */
-final class FakeDeliveryProvider implements DeliveryProviderInterface
+final class FakeDeliveryProvider implements DeliveryProviderInterface, DeliveryAddressProviderInterface, DeliveryPricingProviderInterface, DeliveryScanSheetProviderInterface
 {
+	public int $scanSheetCalls = 0;
+
 	public int $createCalls = 0;
 	public int $trackCalls = 0;
 	public int $cancelCalls = 0;
@@ -32,8 +43,41 @@ final class FakeDeliveryProvider implements DeliveryProviderInterface
 		private readonly string $code = 'fake',
 		private readonly ?Closure $createHandler = null,
 		private readonly ?DeliveryTrackingResult $trackResult = null,
+		private readonly ?ReferenceSyncResult $syncResult = null,
 	)
 	{
+	}
+
+	public function syncReferenceData(CarrierCredentials $credentials): ReferenceSyncResult
+	{
+		return $this->syncResult ?? ReferenceSyncResult::success([], []);
+	}
+
+	public function searchCities(string $query, CarrierCredentials $credentials): array
+	{
+		return [];
+	}
+
+	public function listWarehouses(string $cityRef, WarehouseQuery $query, CarrierCredentials $credentials): array
+	{
+		return [];
+	}
+
+	public function getPrice(DeliveryShipmentRequest $request, CarrierCredentials $credentials): PriceResult
+	{
+		return PriceResult::success('42.0000', 'UAH');
+	}
+
+	public function getDeliveryDate(DeliveryShipmentRequest $request, CarrierCredentials $credentials): ?DateTimeImmutable
+	{
+		return new DateTimeImmutable('2026-01-20');
+	}
+
+	public function createScanSheet(array $externalRefs, CarrierCredentials $credentials): ScanSheetResult
+	{
+		++$this->scanSheetCalls;
+
+		return ScanSheetResult::success('SS-' . count($externalRefs), 'ss-ref', $externalRefs);
 	}
 
 	public function getCode(): string
@@ -47,6 +91,13 @@ final class FakeDeliveryProvider implements DeliveryProviderInterface
 			new CarrierSettingField('apiKey', 'delivery.field.api_key', CarrierSettingField::TYPE_PASSWORD, sensitive: true, required: true),
 			new CarrierSettingField('senderCity', 'delivery.field.sender_city'),
 		];
+	}
+
+	public function testConnection(CarrierCredentials $credentials): ConnectionResult
+	{
+		return $credentials->has('apiKey')
+			? ConnectionResult::success()
+			: ConnectionResult::failure('Missing API key.');
 	}
 
 	public function createDeclaration(DeliveryShipmentRequest $request, CarrierCredentials $credentials): DeliveryDeclarationResult

@@ -14,6 +14,11 @@ enum ShippingDeclarationStatus {
     failed
 }
 
+enum CarrierSendingPointType {
+    carrier_branch
+    pickup_address
+}
+
 entity DeliveryCarrier {
     * id: int
     --
@@ -64,6 +69,111 @@ entity DispatchLocationCarrier {
     settings: json?
 }
 
+entity CarrierAccount {
+    * id: int
+    --
+    * carrier: DeliveryCarrier
+    * legalEntity: LegalEntity
+    * enabled: bool
+    * isDefault: bool
+    credentials: text? <<encrypted>>
+    externalSenderRef: string(255)?
+    * createdAt: DateTimeImmutable
+    * updatedAt: DateTimeImmutable
+}
+
+entity CarrierStoreLink {
+    * id: int
+    --
+    * store: Store
+    * account: CarrierAccount
+    * enabled: bool
+}
+
+entity CarrierContact {
+    * id: int
+    --
+    * account: CarrierAccount
+    externalRef: string(255)?
+    * name: string(255)
+    * phone: string(64)
+    sourceManager: User? <<hint only>>
+    * status: ActiveStatusEnum
+}
+
+entity CarrierSendingPoint {
+    * id: int
+    --
+    * account: CarrierAccount
+    * warehouse: Warehouse
+    * type: CarrierSendingPointType
+    externalCityRef: string(255)?
+    externalAddressRef: string(255)?
+    defaultContact: CarrierContact?
+    * enabled: bool
+    * status: ActiveStatusEnum
+}
+
+entity CarrierShipmentDefaults {
+    * id: int
+    --
+    account: CarrierAccount? <<scope>>
+    sendingPoint: CarrierSendingPoint? <<scope>>
+    storeLink: CarrierStoreLink? <<scope>>
+    serviceType: string(64)?
+    payerType: string(64)?
+    paymentMethod: string(64)?
+    cargoType: string(64)?
+    weight: decimal(10, 3)?
+    dimensions: json?
+    seats: int?
+    description: string(255)?
+    backwardDelivery: json?
+}
+
+entity CarrierServiceMapping {
+    * id: int
+    --
+    * account: CarrierAccount
+    * internalMethod: DeliveryAddressType
+    * carrierServiceCode: string(64)
+    markupPercent: decimal(7, 4)?
+}
+
+entity CarrierReferenceCity {
+    * id: int
+    --
+    * carrier: DeliveryCarrier
+    * externalRef: string(255)
+    * name: string(255)
+    areaDescription: string(255)?
+}
+
+entity CarrierReferenceWarehouse {
+    * id: int
+    --
+    * carrier: DeliveryCarrier
+    * externalRef: string(255)
+    * cityRef: string(255)
+    * name: string(255)
+    * type: string(32)
+    number: string(32)?
+    address: string(512)?
+    maxWeightKg: decimal(10, 3)?
+    maxVolumeLiters: decimal(12, 3)?
+}
+
+entity CarrierReferenceSync {
+    * id: int
+    --
+    * carrier: DeliveryCarrier
+    * kind: string(32)
+    * status: string(16)
+    lastSyncedAt: DateTimeImmutable?
+    * count: int
+    message: string(1024)?
+}
+
 entity ShippingDeclaration {
     * id: int
     --
@@ -71,7 +181,8 @@ entity ShippingDeclaration {
     * store: Store
     * inventoryDocument: InventoryDocument
     * carrier: DeliveryCarrier
-    dispatchLocation: DispatchLocation?
+    dispatchLocation: DispatchLocation? <<legacy/history>>
+    sendingPoint: CarrierSendingPoint?
     * status: ShippingDeclarationStatus
     externalNumber: string(255)?
     externalId: string(255)?
@@ -92,9 +203,9 @@ entity ShippingDeclaration {
     canceledAt: DateTimeImmutable?
 }
 
-DeliveryCarrier ||--o{ StoreDeliveryCarrier : per-store config
+DeliveryCarrier ||--o{ StoreDeliveryCarrier : per-store config (legacy)
 DeliveryCarrier ||--o{ ShippingDeclaration : generated via
-Store ||--o{ StoreDeliveryCarrier : available carriers
+Store ||--o{ StoreDeliveryCarrier : available carriers (legacy)
 Store ||--o{ StoreContactProfile
 Store ||--o{ DispatchLocation
 StoreContactProfile |o--o{ DispatchLocation : shared contact
@@ -103,6 +214,25 @@ StoreDeliveryCarrier ||--o{ DispatchLocationCarrier : account
 DispatchLocation |o--o{ ShippingDeclaration : sender snapshot source
 User }o--o{ DispatchLocation : responsible
 Store ||--o{ ShippingDeclaration : store scope
+
+' Universal carrier settings model (account anchored to legal entity)
+DeliveryCarrier ||--o{ CarrierAccount : accounts
+LegalEntity ||--o{ CarrierAccount : sender requisites
+CarrierAccount ||--o{ CarrierStoreLink : multi-store
+Store ||--o{ CarrierStoreLink : entitled accounts
+CarrierAccount ||--o{ CarrierContact : sender contacts
+User |o--o{ CarrierContact : prefill hint
+CarrierAccount ||--o{ CarrierSendingPoint : sending points
+Warehouse ||--o{ CarrierSendingPoint : physical source
+CarrierContact |o--o{ CarrierSendingPoint : default contact
+CarrierAccount |o--o| CarrierShipmentDefaults : base defaults
+CarrierSendingPoint |o--o| CarrierShipmentDefaults : point override
+CarrierStoreLink |o--o| CarrierShipmentDefaults : store override
+CarrierAccount ||--o{ CarrierServiceMapping : service mapping
+DeliveryCarrier ||--o{ CarrierReferenceCity : cached cities
+DeliveryCarrier ||--o{ CarrierReferenceWarehouse : cached warehouses
+DeliveryCarrier ||--o{ CarrierReferenceSync : sync bookkeeping
+CarrierSendingPoint |o--o{ ShippingDeclaration : sending point
 InventoryDocument ||--o{ ShippingDeclaration : sale shipment waybills
 DeliveryCarrier |o--o{ Order : selected delivery carrier
 Currency |o--o{ ShippingDeclaration : declared cost currency
@@ -122,6 +252,25 @@ note right of StoreDeliveryCarrier
   from APP_SECRET); decrypted only when calling the carrier API.
   settings holds non-sensitive provider settings (sender
   city/warehouse, default service type, payer, etc.).
+
+  Legacy store-anchored model: superseded by CarrierAccount and
+  friends; data migrates to the universal model, kept for history.
+end note
+
+note right of CarrierAccount
+  Universal carrier settings: a single source of credentials and the
+  carrier-side sender identity, scoped to a (carrier, legal entity)
+  pair. Reused across stores via CarrierStoreLink (multi-store).
+  Unique (carrier_id, legal_entity_id).
+  credentials is encrypted (sodium); never exposed in plaintext.
+  Defaults live on CarrierShipmentDefaults (account -> sending point
+  -> store link override); a sending point reuses an existing
+  Warehouse for the physical address (never duplicated), adding only
+  carrier-side refs. CarrierContact is a carrier counterparty contact
+  with its own externalRef (its phone prints on the waybill), NOT a
+  manager profile (sourceManager is only a prefill hint).
+  Reference cities/warehouses are a background-synced cache so address
+  lookup never hits the live carrier API per search.
 end note
 
 note right of ShippingDeclaration

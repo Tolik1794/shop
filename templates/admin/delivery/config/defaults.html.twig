@@ -1,0 +1,49 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ carrier.name }} — {{ 'delivery.tab.defaults'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: carrier.name,
+		subtitle: 'delivery.tab.defaults'|trans
+	}) }}
+{% endblock %}
+
+{% block main_content %}
+	<main class="content delivery-settings">
+		<div class="container-fluid p-0">
+			{{ include('admin/delivery/_navigation.html.twig', {active: 'carriers'}) }}
+			{{ include('admin/delivery/_carrier_tabs.html.twig', {active: 'defaults'}) }}
+			{{ include('admin/_components/_quick_action_flashes.html.twig') }}
+
+			<div class="btn-group btn-group-sm mb-3" role="group">
+				<a class="btn {{ scope == 'account' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ path('app_admin_delivery_config_defaults', {store_id: store.id, carrier_id: carrier.id}) }}">{{ 'delivery.defaults.scope_account'|trans }}</a>
+				<a class="btn {{ scope == 'store' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ path('app_admin_delivery_config_store_defaults', {store_id: store.id, carrier_id: carrier.id}) }}">{{ 'delivery.defaults.scope_store'|trans }}</a>
+			</div>
+
+			{{ form_start(form) }}
+			<div class="card mb-3">
+				<div class="card-header"><h5 class="card-title mb-0">{{ (scope == 'store' ? 'delivery.defaults.section_store' : 'delivery.defaults.section')|trans }}</h5></div>
+				<div class="card-body">
+					<p class="text-muted small">{{ (scope == 'store' ? 'delivery.defaults.hint_store' : 'delivery.defaults.hint')|trans }}</p>
+					{{ form_row(form.serviceType) }}
+					{{ form_row(form.payerType) }}
+					{{ form_row(form.paymentMethod) }}
+					{{ form_row(form.cargoType) }}
+					{{ form_row(form.weight) }}
+					{{ form_row(form.seats) }}
+					{{ form_row(form.description) }}
+				</div>
+			</div>
+
+			{% if can_manage %}
+				{{ include('admin/_components/_form_actions.html.twig', {
+					cancel_url: path('app_admin_delivery_account_connection', {store_id: store.id, carrier_id: carrier.id}),
+					context: carrier.name,
+					summary: ''
+				}) }}
+			{% endif %}
+			{{ form_end(form) }}
+		</div>
+	</main>
+{% endblock %}
