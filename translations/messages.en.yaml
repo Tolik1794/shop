@@ -951,11 +951,7 @@ delivery:
             pickup_address: 'Pickup address'
     defaults:
         section: 'Default shipment parameters'
-        section_store: 'Override for this store'
-        hint: 'Values are passed to the specific carrier format by the driver and never reach the core.'
-        hint_store: 'Overrides the account base parameters for this store only (multi-store).'
-        scope_account: 'Base (account)'
-        scope_store: 'This store'
+        hint: 'These parameters apply to this store only and are passed to the carrier format by the driver; they never reach the core.'
         flash:
             saved: 'Defaults saved.'
     service_mapping:

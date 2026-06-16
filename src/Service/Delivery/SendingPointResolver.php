@@ -21,7 +21,7 @@ use App\Service\Delivery\Exception\ShippingDeclarationException;
  * Every shipment line's warehouse must map to the same enabled {@see CarrierSendingPoint}
  * of the resolved {@see CarrierAccount}. Physical address and operator access come from the
  * warehouse's dispatch location (reused, never duplicated); the sending point adds only the
- * carrier-side refs. Shipment defaults merge account -> sending point -> store link override.
+ * carrier-side refs. Shipment defaults are taken from the store's store↔account link only.
  */
 final readonly class SendingPointResolver
 {
@@ -78,17 +78,8 @@ final readonly class SendingPointResolver
 	{
 		$settings = [];
 
-		// Shipment defaults: account base -> sending point override -> store-level override.
-		$accountDefaults = $this->defaultsRepository->findForAccount($account);
-		if ($accountDefaults !== null) {
-			$settings = array_replace($settings, $accountDefaults->toOptions());
-		}
-
-		$pointDefaults = $this->defaultsRepository->findForSendingPoint($point);
-		if ($pointDefaults !== null) {
-			$settings = array_replace($settings, $pointDefaults->toOptions());
-		}
-
+		// Shipment defaults are configured per store (its store↔account link), so they apply to
+		// this store only and never leak to other stores sharing the carrier account.
 		if ($store !== null) {
 			$link = $this->storeLinkRepository->findOneForStoreAndAccount($store, $account);
 			$storeDefaults = $link !== null ? $this->defaultsRepository->findForStoreLink($link) : null;

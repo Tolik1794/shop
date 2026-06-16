@@ -157,42 +157,12 @@ class CarrierConfigurationController extends AbstractAdvancedController
 		]);
 	}
 
+	/**
+	 * Shipment defaults are scoped to this store only (its store↔account link), so the values
+	 * configured here never affect other stores sharing the same carrier account.
+	 */
 	#[Route('/defaults', name: 'defaults', methods: ['GET', 'POST'])]
 	public function defaults(
-		Request $request,
-		#[MapEntity(expr: 'repository.find(store_id)')] Store $store,
-		#[MapEntity(id: 'carrier_id')] DeliveryCarrier $carrier,
-	): Response
-	{
-		$account = $this->accountManager->resolveStoreAccount($store, $carrier);
-		if ($account === null) {
-			return $this->redirectToConnection($store, $carrier);
-		}
-
-		$defaults = $this->defaultsRepository->findForAccount($account) ?? (new CarrierShipmentDefaults())->setAccount($account);
-		$canManage = $this->isGranted('delivery.carrier.manage');
-		$form = $this->createForm(CarrierShipmentDefaultsType::class, $defaults, ['disabled' => !$canManage]);
-		$form->handleRequest($request);
-
-		if ($canManage && $form->isSubmitted() && $form->isValid()) {
-			$this->entityManager->persist($defaults);
-			$this->entityManager->flush();
-			$this->addFlash('success', 'delivery.defaults.flash.saved');
-
-			return $this->redirectToRoute('app_admin_delivery_config_defaults', ['store_id' => $store->getId(), 'carrier_id' => $carrier->getId()]);
-		}
-
-		return $this->render('admin/delivery/config/defaults.html.twig', [
-			'store' => $store,
-			'carrier' => $carrier,
-			'form' => $form,
-			'can_manage' => $canManage,
-			'scope' => 'account',
-		]);
-	}
-
-	#[Route('/defaults/store', name: 'store_defaults', methods: ['GET', 'POST'])]
-	public function storeDefaults(
 		Request $request,
 		#[MapEntity(expr: 'repository.find(store_id)')] Store $store,
 		#[MapEntity(id: 'carrier_id')] DeliveryCarrier $carrier,
@@ -214,7 +184,7 @@ class CarrierConfigurationController extends AbstractAdvancedController
 			$this->entityManager->flush();
 			$this->addFlash('success', 'delivery.defaults.flash.saved');
 
-			return $this->redirectToRoute('app_admin_delivery_config_store_defaults', ['store_id' => $store->getId(), 'carrier_id' => $carrier->getId()]);
+			return $this->redirectToRoute('app_admin_delivery_config_defaults', ['store_id' => $store->getId(), 'carrier_id' => $carrier->getId()]);
 		}
 
 		return $this->render('admin/delivery/config/defaults.html.twig', [
@@ -222,7 +192,6 @@ class CarrierConfigurationController extends AbstractAdvancedController
 			'carrier' => $carrier,
 			'form' => $form,
 			'can_manage' => $canManage,
-			'scope' => 'store',
 		]);
 	}
 

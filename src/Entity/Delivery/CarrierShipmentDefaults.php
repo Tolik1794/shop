@@ -8,10 +8,9 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
- * Default shipment parameters for a carrier, scoped to exactly one of: a
- * {@see CarrierAccount} (base defaults), a {@see CarrierSendingPoint} (per-point
- * overrides) or a {@see CarrierStoreLink} (per-store overrides). Resolution merges them
- * account -> sending point -> store link.
+ * Default shipment parameters for a carrier, scoped per store via its {@see CarrierStoreLink},
+ * so the values apply to that store only. The {@see CarrierAccount} and {@see CarrierSendingPoint}
+ * relations are reserved for future per-account/per-point scoping and are not used today.
  *
  * Carrier-specific option vocabularies (e.g. Nova Poshta ServiceType values) are stored
  * as opaque strings here and only interpreted by the driver — they never reach the core.
