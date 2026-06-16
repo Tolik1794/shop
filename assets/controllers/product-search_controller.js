@@ -142,6 +142,8 @@ export default class extends Controller {
             unit: button.dataset.productUnit,
             unitPrecision: button.dataset.productUnitPrecision,
             price: button.dataset.productPrice,
+            weight: button.dataset.productWeight,
+            volume: button.dataset.productVolume,
             available: button.dataset.available,
             warehouseId: button.dataset.warehouseId,
             warehouseName: button.dataset.warehouseName,
@@ -296,6 +298,8 @@ export default class extends Controller {
                     data-product-unit="${this.escapeHtml(product.unit || '')}"
                     data-product-unit-precision="${this.escapeHtml(product.unitPrecision ?? 4)}"
                     data-product-price="${this.escapeHtml(price || '')}"
+                    data-product-weight="${this.escapeHtml(product.weight || '')}"
+                    data-product-volume="${this.escapeHtml(product.volume || '')}"
                     data-available="${this.escapeHtml(available || '0.0000')}"
                     data-warehouse-id="${this.escapeHtml(warehouseId || '')}"
                     data-warehouse-name="${this.escapeHtml(warehouseName || '')}"

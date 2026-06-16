@@ -379,6 +379,8 @@ export default class extends Controller {
             code: product.code,
             unit: product.unit,
             unitPrecision: product.unitPrecision,
+            weight: product.weight ?? '',
+            volume: product.volume ?? '',
             discountRules: product.discountRules || [],
             defaultDiscountRuleId: product.defaultDiscountRuleId || '',
         }
