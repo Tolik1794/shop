@@ -22,10 +22,9 @@ declarations/waybills (ТТН), track statuses and cancel through carrier APIs.
 ## Data model
 
 - `DeliveryCarrier` — global catalog (`code` → provider adapter).
-- `StoreDeliveryCarrier` — one per-store carrier account; encrypted credentials and account-level defaults; unique `(store, carrier)`.
-- `StoreContactProfile` — reusable operational sender contact, shared by dispatch locations.
-- `DispatchLocation` — physical sender location with address, contact profile and responsible users; warehouses reference one primary location.
-- `DispatchLocationCarrier` — carrier-specific sender refs for a dispatch location; unique `(dispatch location, store carrier)`.
+- `CarrierAccount` + `CarrierStoreLink` — carrier account for a legal entity, enabled per store.
+- `CarrierContact` — carrier-side sender contact printed on declarations.
+- `CarrierSendingPoint` — warehouse mapped to sender refs. City and branch refs are selected from the cached carrier directory; pickup-address mode stores the registered sender-address Ref manually.
 - `ShippingDeclaration` — versioned business document; one active per shipment document.
 
 See `src/Uml/database/12_Delivery.puml`.
@@ -93,7 +92,7 @@ normalization. No orchestration changes are required.
 
 Provider configuration fields declare account or dispatch scope. API keys,
 counterparty identifiers and common defaults belong to the account; city,
-branch and sender-contact refs belong to `DispatchLocationCarrier`.
+branch/pickup-address and sender-contact refs belong to `CarrierSendingPoint`.
 
 The provider field schema also assigns account fields to connection or default
 sections. `DeliveryConfigurationInspector` uses required-field metadata to build

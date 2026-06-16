@@ -3,10 +3,7 @@
 {% block title %}{{ carrier.name }} — {{ 'delivery.tab.sending_points'|trans }}{% endblock %}
 
 {% block navbar_breadcrumb %}
-	{{ include('admin/_components/_navbar_header.html.twig', {
-		title: carrier.name,
-		subtitle: 'delivery.tab.sending_points'|trans
-	}) }}
+	{{ include('admin/delivery/_carrier_navbar.html.twig', {active: 'sending_points'}) }}
 {% endblock %}
 
 {% block main_content %}

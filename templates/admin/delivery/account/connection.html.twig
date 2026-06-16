@@ -3,16 +3,9 @@
 {% block title %}{{ carrier.name }} — {{ 'delivery.tab.connection'|trans }}{% endblock %}
 
 {% block navbar_breadcrumb %}
-	{% set page_breadcrumb %}
-		{{ include('admin/_components/_resource_breadcrumb.html.twig', {
-			section_label: 'delivery.carrier.title'|trans,
-			current_label: carrier.name
-		}) }}
-	{% endset %}
-	{{ include('admin/_components/_navbar_header.html.twig', {
-		title: carrier.name,
-		subtitle: 'delivery.account.subtitle'|trans,
-		breadcrumb: page_breadcrumb
+	{{ include('admin/delivery/_carrier_navbar.html.twig', {
+		active: 'connection',
+		subtitle: 'delivery.account.subtitle'|trans
 	}) }}
 {% endblock %}
 
@@ -97,4 +90,3 @@
 		</div>
 	</main>
 {% endblock %}
-

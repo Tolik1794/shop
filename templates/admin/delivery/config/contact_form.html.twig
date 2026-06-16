@@ -3,9 +3,9 @@
 {% block title %}{{ carrier.name }} — {{ 'delivery.tab.contacts'|trans }}{% endblock %}
 
 {% block navbar_breadcrumb %}
-	{{ include('admin/_components/_navbar_header.html.twig', {
-		title: carrier.name,
-		subtitle: 'delivery.tab.contacts'|trans
+	{{ include('admin/delivery/_carrier_navbar.html.twig', {
+		active: 'contacts',
+		current_label: contact.id and contact.name ? contact.name : 'delivery.contact.add'
 	}) }}
 {% endblock %}
 
@@ -22,7 +22,7 @@
 					{{ form_row(form.phone) }}
 					{{ form_row(form.externalRef) }}
 					{{ form_row(form.sourceManager) }}
-					{{ form_row(form.status) }}
+					{{ include('admin/_components/form/_segmented_choice.html.twig', {field: form.status, columns: 2, wrapper_class: 'mb-0'}) }}
 				</div>
 			</div>
 

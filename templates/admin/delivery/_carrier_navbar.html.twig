@@ -1,0 +1,39 @@
+{% set active = active|default('connection') %}
+{% set tab_labels = {
+	connection: 'delivery.tab.connection',
+	contacts: 'delivery.tab.contacts',
+	sending_points: 'delivery.tab.sending_points',
+	defaults: 'delivery.tab.defaults',
+	service_mapping: 'delivery.tab.service_mapping',
+	references: 'delivery.tab.references'
+} %}
+{% set tab_urls = {
+	connection: path('app_admin_delivery_account_connection', {store_id: store.id, carrier_id: carrier.id}),
+	contacts: path('app_admin_delivery_config_contacts', {store_id: store.id, carrier_id: carrier.id}),
+	sending_points: path('app_admin_delivery_config_sending_points', {store_id: store.id, carrier_id: carrier.id}),
+	defaults: path('app_admin_delivery_config_defaults', {store_id: store.id, carrier_id: carrier.id}),
+	service_mapping: path('app_admin_delivery_config_service_mapping', {store_id: store.id, carrier_id: carrier.id}),
+	references: path('app_admin_delivery_reference_index', {store_id: store.id, carrier_id: carrier.id})
+} %}
+{% set active_label = active_label|default(tab_labels[active]|default('delivery.carrier.title')) %}
+{% set active_url = tab_urls[active]|default(path('app_admin_delivery_account_connection', {store_id: store.id, carrier_id: carrier.id})) %}
+{% set current_label = current_label|default('') %}
+
+{% set page_breadcrumb %}
+	{{ include('admin/_components/_resource_breadcrumb.html.twig', {
+		parent_items: [
+			{label: 'admin.menu.warehouse'},
+			{label: 'delivery.carrier.title', url: path('app_admin_delivery_carrier_index', {store_id: store.id})},
+			{label: carrier.name, url: path('app_admin_delivery_account_connection', {store_id: store.id, carrier_id: carrier.id})}
+		],
+		section_label: active_label,
+		section_url: current_label is not same as('') ? active_url : null,
+		current_label: current_label
+	}) }}
+{% endset %}
+
+{{ include('admin/_components/_navbar_header.html.twig', {
+	title: title|default(carrier.name),
+	subtitle: subtitle|default(active_label|trans),
+	breadcrumb: page_breadcrumb
+}) }}

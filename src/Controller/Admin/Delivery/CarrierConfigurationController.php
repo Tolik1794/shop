@@ -14,6 +14,8 @@ use App\Form\Admin\Type\CarrierSendingPointType;
 use App\Form\Admin\Type\CarrierServiceMappingType;
 use App\Form\Admin\Type\CarrierShipmentDefaultsType;
 use App\Repository\Delivery\CarrierContactRepository;
+use App\Repository\Delivery\CarrierReferenceCityRepository;
+use App\Repository\Delivery\CarrierReferenceWarehouseRepository;
 use App\Repository\Delivery\CarrierSendingPointRepository;
 use App\Repository\Delivery\CarrierServiceMappingRepository;
 use App\Repository\Delivery\CarrierShipmentDefaultsRepository;
@@ -43,6 +45,8 @@ class CarrierConfigurationController extends AbstractAdvancedController
 		private readonly CarrierSendingPointRepository $sendingPointRepository,
 		private readonly CarrierShipmentDefaultsRepository $defaultsRepository,
 		private readonly CarrierServiceMappingRepository $serviceMappingRepository,
+		private readonly CarrierReferenceCityRepository $referenceCityRepository,
+		private readonly CarrierReferenceWarehouseRepository $referenceWarehouseRepository,
 		private readonly WarehouseRepository $warehouseRepository,
 	)
 	{
@@ -154,7 +158,35 @@ class CarrierConfigurationController extends AbstractAdvancedController
 			'carrier' => $carrier,
 			'form' => $form,
 			'point' => $point,
+			'selected_city_label' => $this->cityLabel($carrier, $point->getExternalCityRef()),
+			'selected_address_label' => $this->addressLabel($carrier, $point->getExternalAddressRef()),
 		]);
+	}
+
+	private function cityLabel(DeliveryCarrier $carrier, ?string $cityRef): ?string
+	{
+		if ($cityRef === null || $cityRef === '') {
+			return null;
+		}
+
+		$city = $this->referenceCityRepository->findOneForCarrierAndRef($carrier, $cityRef);
+		if ($city === null) {
+			return $cityRef;
+		}
+
+		$label = (string) $city->getName();
+		$area = $city->getAreaDescription();
+
+		return $area !== null && $area !== '' ? sprintf('%s (%s)', $label, $area) : $label;
+	}
+
+	private function addressLabel(DeliveryCarrier $carrier, ?string $addressRef): ?string
+	{
+		if ($addressRef === null || $addressRef === '') {
+			return null;
+		}
+
+		return $this->referenceWarehouseRepository->findOneForCarrierAndRef($carrier, $addressRef)?->getName() ?? $addressRef;
 	}
 
 	/**

@@ -26,9 +26,10 @@
 - **`CarrierContact`** — контактна особа відправника з власним `externalRef` (її телефон
   друкується на ТТН); `sourceManager` — лише підказка для передзаповнення, не identity.
 - **`CarrierSendingPoint`** — точка = наявний `Warehouse` + carrier-refs
-  (`externalCityRef`/`externalAddressRef`) + дефолтний контакт. Фізична адреса
-  (`Warehouse.city/address`) і доступ оператора (`Warehouse.responsibles`) — на складі,
-  не дублюються.
+  (`externalCityRef`/`externalAddressRef`) + дефолтний контакт. Для відправки з відділення
+  refs обираються з кешу довідників ТК; для курʼєрського забору `externalAddressRef` — це
+  Ref зареєстрованої адреси з кабінету перевізника. Фізична адреса (`Warehouse.city/address`)
+  і доступ оператора (`Warehouse.responsibles`) — на складі, не дублюються.
 - **`CarrierShipmentDefaults`** — дефолти у scope `account` → `sendingPoint` → `storeLink`
   (мульти-стор override); резолвер мерджить у цьому порядку.
 - **`CarrierServiceMapping`** — внутрішній спосіб доставки (`DeliveryAddressType`) ↔ код
@@ -122,6 +123,8 @@ EntityManager і це зламало б решту елементів масов
   *Підключення* (обліковки по юр.особах, ключі за правом `delivery.carrier.credentials`,
   «Перевірити з'єднання»), *Контактні особи*, *Точки відправлення*, *Параметри*
   (+ мульти-стор override), *Послуги і мапінг*, *Довідники* (статус кешу + ресинк).
+  Select2-пошук для точки відправлення має окремі admin endpoints з правом
+  `delivery.carrier.manage`, щоб форма налаштувань не залежала від `order.view`.
 - Генерація на складських документах (`InventoryDocument` типу `SALE_SHIPMENT`,
   стан `DRAFT` або `POSTED`): поодинока — на картці документа; масова — чекбокси +
   тулбар у списку складських документів (право `delivery.declaration.create`).

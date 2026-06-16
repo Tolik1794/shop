@@ -1333,17 +1333,46 @@ delivery:
             type: 'Тип точки'
             city_ref: 'Ref міста відправлення'
             address_ref: 'Ref відділення / адреси'
+            branch_ref: 'Відділення Нової Пошти'
+            pickup_address_ref: 'Ref зареєстрованої адреси забору'
             default_contact: 'Контакт за замовчуванням'
             default_contact_placeholder: '— не вибрано —'
             status: 'Статус'
         type:
-            carrier_branch: 'Відділення перевізника'
-            pickup_address: 'Адреса забору'
+            carrier_branch: 'Відправка з відділення'
+            pickup_address: 'Курʼєрський забір із зареєстрованої адреси'
+        placeholder:
+            city: 'Почніть вводити місто відправлення'
+            warehouse: 'Введіть номер або адресу відділення'
+            warehouse_disabled: 'Спочатку оберіть місто відправлення'
+        help:
+            city_ref: 'Обирається з довідника міст перевізника та зберігається як City Ref Нової Пошти.'
+            branch_ref: 'Обирається з довідника відділень Нової Пошти та передається як SenderAddress.'
+            pickup_address_ref: 'Для курʼєрського забору введіть Ref зареєстрованої адреси відправника з кабінету Нової Пошти.'
     defaults:
         section: 'Параметри відправлення за замовчуванням'
         hint: 'Ці параметри застосовуються лише до цього магазину та передаються у формат конкретної ТК драйвером; вони не впливають на ядро.'
         flash:
             saved: 'Параметри збережено.'
+        option:
+            use_provider_default: 'Використати типове значення провайдера'
+            service_type:
+                warehouse_warehouse: 'Відділення → відділення'
+                warehouse_doors: 'Відділення → адреса'
+                doors_warehouse: 'Адреса → відділення'
+                doors_doors: 'Адреса → адреса'
+            payer_type:
+                recipient: 'Отримувач'
+                sender: 'Відправник'
+                third_person: 'Третя особа'
+            payment_method:
+                cash: 'Готівка'
+                non_cash: 'Безготівково'
+            cargo_type:
+                cargo: 'Вантаж'
+                documents: 'Документи'
+                tires_wheels: 'Шини / диски'
+                pallet: 'Палета'
     service_mapping:
         add: 'Додати мапінг'
         empty: 'Мапінгів послуг ще немає.'
@@ -1414,7 +1443,7 @@ delivery:
         np_sender_warehouse_ref: 'Відділення / адреса відправлення Нової Пошти'
         np_senders_phone: 'Телефон відправника'
         np_service_type: 'Формат доставки'
-        np_service_type_help: 'WarehouseWarehouse, WarehouseDoors, DoorsWarehouse, DoorsDoors.'
+        np_service_type_help: 'Оберіть, як Нова Пошта обробляє точку відправника та точку отримувача.'
         np_payer_type: 'Хто оплачує доставку'
         np_payment_method: 'Тип оплати доставки'
         np_cargo_type: 'Тип вантажу'
@@ -1479,6 +1508,8 @@ delivery:
         no_selection: 'Оберіть щонайменше один документ відвантаження.'
         not_shipment: 'Декларації доступні лише для документів відвантаження.'
     status:
+        active: 'Активна'
+        inactive: 'Неактивна'
         pending: 'Очікує'
         created: 'Створено'
         in_transit: 'У дорозі'

@@ -1,0 +1,24 @@
+{% set columns = columns|default(field|length) %}
+{% set segmented_class = segmented_class|default('form-segmented-choice') %}
+
+<div class="{{ wrapper_class|default('mb-3') }}">
+	{{ form_label(field) }}
+	<div class="{{ segmented_class }} {{ segmented_class }}--{{ columns }}" role="group" aria-label="{{ field.vars.label|trans }}">
+		{% for choice in field %}
+			<input type="radio"
+				   id="{{ choice.vars.id }}"
+				   name="{{ choice.vars.full_name }}"
+				   value="{{ choice.vars.value }}"
+				   class="btn-check"
+				   {% if choice.vars.checked %}checked{% endif %}
+				   {% if choice.vars.required %}required{% endif %}
+				   {% if choice.vars.disabled %}disabled{% endif %}>
+			<label class="btn btn-outline-primary btn-sm" for="{{ choice.vars.id }}">{{ choice.vars.label|trans }}</label>
+		{% endfor %}
+		{% do field.setRendered() %}
+	</div>
+	{{ form_errors(field) }}
+	{% if field.vars.help is not empty %}
+		<div class="form-text">{{ field.vars.help|trans(field.vars.help_translation_parameters, field.vars.translation_domain) }}</div>
+	{% endif %}
+</div>

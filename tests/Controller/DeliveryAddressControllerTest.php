@@ -5,6 +5,7 @@ namespace App\Tests\Controller;
 use App\Entity\Currency;
 use App\Entity\Delivery\CarrierAccount;
 use App\Entity\Delivery\CarrierReferenceCity;
+use App\Entity\Delivery\CarrierReferenceWarehouse;
 use App\Entity\Delivery\CarrierStoreLink;
 use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\LegalEntity;
@@ -99,6 +100,42 @@ class DeliveryAddressControllerTest extends WebTestCase
 		self::assertSame([], $payload['results']);
 	}
 
+	public function testSendingPointCitiesReturnsCachedResults(): void
+	{
+		$this->client->loginUser($this->createSuperAdmin());
+		$store = $this->persistStore();
+		$carrier = $this->novaPoshta();
+		$this->enableCarrier($store, $carrier);
+		$cityName = 'SenderCity' . uniqid();
+		$this->cacheCity($carrier, 'sender-city-ref-1', $cityName);
+
+		$this->client->request('GET', sprintf('/api/admin/store/%d/delivery/carrier/%d/sending-point/cities?q=%s', $store->getId(), $carrier->getId(), $cityName));
+
+		self::assertResponseIsSuccessful();
+		$payload = json_decode($this->client->getResponse()->getContent(), true);
+		self::assertSame(['more' => false], $payload['pagination']);
+		self::assertSame('sender-city-ref-1', $payload['results'][0]['id']);
+	}
+
+	public function testSendingPointWarehousesReturnsBranchesForCity(): void
+	{
+		$this->client->loginUser($this->createSuperAdmin());
+		$store = $this->persistStore();
+		$carrier = $this->novaPoshta();
+		$this->enableCarrier($store, $carrier);
+		$cityRef = 'sender-city-ref-' . uniqid();
+		$branchRef = 'branch-ref-' . uniqid();
+		$this->cacheWarehouse($carrier, $cityRef, $branchRef, 'Branch 1', CarrierReferenceWarehouse::TYPE_BRANCH);
+		$this->cacheWarehouse($carrier, $cityRef, 'postomat-ref-' . uniqid(), 'Postomat 1', CarrierReferenceWarehouse::TYPE_POSTOMAT);
+
+		$this->client->request('GET', sprintf('/api/admin/store/%d/delivery/carrier/%d/sending-point/warehouses?cityRef=%s', $store->getId(), $carrier->getId(), $cityRef));
+
+		self::assertResponseIsSuccessful();
+		$payload = json_decode($this->client->getResponse()->getContent(), true);
+		self::assertSame([$branchRef], array_column($payload['results'], 'id'));
+		self::assertSame('Branch 1', $payload['results'][0]['text']);
+	}
+
 	private function novaPoshta(): DeliveryCarrier
 	{
 		return $this->entityManager->getRepository(DeliveryCarrier::class)->findOneBy(['code' => 'nova_poshta'])
@@ -122,6 +159,18 @@ class DeliveryAddressControllerTest extends WebTestCase
 	{
 		$city = (new CarrierReferenceCity())->setCarrier($carrier)->setExternalRef($ref)->setName($name);
 		$this->entityManager->persist($city);
+		$this->entityManager->flush();
+	}
+
+	private function cacheWarehouse(DeliveryCarrier $carrier, string $cityRef, string $ref, string $name, string $type): void
+	{
+		$warehouse = (new CarrierReferenceWarehouse())
+			->setCarrier($carrier)
+			->setCityRef($cityRef)
+			->setExternalRef($ref)
+			->setName($name)
+			->setType($type);
+		$this->entityManager->persist($warehouse);
 		$this->entityManager->flush();
 	}
 

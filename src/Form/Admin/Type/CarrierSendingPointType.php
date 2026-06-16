@@ -11,6 +11,7 @@ use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
@@ -33,17 +34,16 @@ class CarrierSendingPointType extends AbstractType
 			])
 			->add('type', EnumType::class, [
 				'class' => SendingPointTypeEnum::class,
+				'choice_label' => static fn (SendingPointTypeEnum $type): string => 'delivery.sending_point.type.' . $type->value,
 				'label' => 'delivery.sending_point.field.type',
 			])
-			->add('externalCityRef', TextType::class, [
+			->add('externalCityRef', HiddenType::class, [
 				'required' => false,
-				'label' => 'delivery.sending_point.field.city_ref',
-				'help' => 'delivery.field.np_ref_help',
 			])
 			->add('externalAddressRef', TextType::class, [
 				'required' => false,
 				'label' => 'delivery.sending_point.field.address_ref',
-				'help' => 'delivery.field.np_ref_help',
+				'help' => 'delivery.sending_point.help.pickup_address_ref',
 			])
 			->add('defaultContact', EntityType::class, [
 				'required' => false,
@@ -60,6 +60,8 @@ class CarrierSendingPointType extends AbstractType
 			->add('status', EnumType::class, [
 				'class' => ActiveStatusEnum::class,
 				'choices' => ActiveStatusEnum::userSelectableCases(),
+				'choice_label' => static fn (ActiveStatusEnum $status): string => 'delivery.status.' . $status->value,
+				'expanded' => true,
 				'label' => 'delivery.sending_point.field.status',
 			]);
 	}

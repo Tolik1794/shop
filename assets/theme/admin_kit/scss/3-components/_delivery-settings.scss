@@ -1,0 +1,11 @@
+.delivery-settings {
+	.select2-container {
+		max-width: 100%;
+		width: 100% !important;
+	}
+
+	.delivery-settings-alert {
+		padding: .625rem .75rem;
+		font-size: $font-size-sm;
+	}
+}

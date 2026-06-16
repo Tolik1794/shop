@@ -50,6 +50,18 @@ class CarrierReferenceCityRepository extends ServiceEntityRepository
 			->getSingleScalarResult();
 	}
 
+	public function findOneForCarrierAndRef(DeliveryCarrier $carrier, string $ref): ?CarrierReferenceCity
+	{
+		return $this->createQueryBuilder('city')
+			->andWhere('city.carrier = :carrier')
+			->andWhere('city.externalRef = :ref')
+			->setParameter('carrier', $carrier)
+			->setParameter('ref', $ref)
+			->setMaxResults(1)
+			->getQuery()
+			->getOneOrNullResult();
+	}
+
 	public function deleteForCarrier(DeliveryCarrier $carrier): void
 	{
 		$this->createQueryBuilder('city')

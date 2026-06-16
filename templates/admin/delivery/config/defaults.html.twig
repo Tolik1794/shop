@@ -3,10 +3,7 @@
 {% block title %}{{ carrier.name }} — {{ 'delivery.tab.defaults'|trans }}{% endblock %}
 
 {% block navbar_breadcrumb %}
-	{{ include('admin/_components/_navbar_header.html.twig', {
-		title: carrier.name,
-		subtitle: 'delivery.tab.defaults'|trans
-	}) }}
+	{{ include('admin/delivery/_carrier_navbar.html.twig', {active: 'defaults'}) }}
 {% endblock %}
 
 {% block main_content %}

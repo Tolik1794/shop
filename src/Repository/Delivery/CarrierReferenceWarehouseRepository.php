@@ -63,6 +63,18 @@ class CarrierReferenceWarehouseRepository extends ServiceEntityRepository
 			->getSingleScalarResult();
 	}
 
+	public function findOneForCarrierAndRef(DeliveryCarrier $carrier, string $ref): ?CarrierReferenceWarehouse
+	{
+		return $this->createQueryBuilder('warehouse')
+			->andWhere('warehouse.carrier = :carrier')
+			->andWhere('warehouse.externalRef = :ref')
+			->setParameter('carrier', $carrier)
+			->setParameter('ref', $ref)
+			->setMaxResults(1)
+			->getQuery()
+			->getOneOrNullResult();
+	}
+
 	public function deleteForCarrier(DeliveryCarrier $carrier): void
 	{
 		$this->createQueryBuilder('warehouse')

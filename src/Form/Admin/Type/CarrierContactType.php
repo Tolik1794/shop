@@ -45,6 +45,8 @@ class CarrierContactType extends AbstractType
 			->add('status', EnumType::class, [
 				'class' => ActiveStatusEnum::class,
 				'choices' => ActiveStatusEnum::userSelectableCases(),
+				'choice_label' => static fn (ActiveStatusEnum $status): string => 'delivery.status.' . $status->value,
+				'expanded' => true,
 				'label' => 'delivery.contact.field.status',
 			]);
 	}

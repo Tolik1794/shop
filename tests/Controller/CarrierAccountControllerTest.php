@@ -37,6 +37,10 @@ class CarrierAccountControllerTest extends WebTestCase
 		$this->client->request('GET', sprintf('/admin/store/%d/delivery/carrier/%d/connection', $store->getId(), $carrier->getId()));
 
 		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Warehouse');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Delivery carriers');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Nova Poshta');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Connection');
 		self::assertSelectorTextContains('.delivery-carrier-tabs', 'Connection');
 		self::assertSelectorTextContains('.delivery-carrier-tabs', 'Sending points');
 		self::assertSelectorTextContains('body', 'Accounts');
@@ -50,6 +54,11 @@ class CarrierAccountControllerTest extends WebTestCase
 
 		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/delivery/carrier/%d/account/new', $store->getId(), $carrier->getId()));
 		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Warehouse');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Delivery carriers');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Nova Poshta');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Connection');
+		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', $store->getLegalEntity()->getName());
 		// The credentials field is present for an operator with the credentials permission.
 		self::assertSelectorExists('input[name="carrier_account[apiKey]"]');
 

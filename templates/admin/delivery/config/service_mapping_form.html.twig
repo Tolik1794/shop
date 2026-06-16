@@ -3,9 +3,9 @@
 {% block title %}{{ carrier.name }} — {{ 'delivery.tab.service_mapping'|trans }}{% endblock %}
 
 {% block navbar_breadcrumb %}
-	{{ include('admin/_components/_navbar_header.html.twig', {
-		title: carrier.name,
-		subtitle: 'delivery.tab.service_mapping'|trans
+	{{ include('admin/delivery/_carrier_navbar.html.twig', {
+		active: 'service_mapping',
+		current_label: mapping.id and mapping.carrierServiceCode ? mapping.carrierServiceCode : 'delivery.service_mapping.add'
 	}) }}
 {% endblock %}
 

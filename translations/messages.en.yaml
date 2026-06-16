@@ -943,17 +943,46 @@ delivery:
             type: 'Point type'
             city_ref: 'Sender city Ref'
             address_ref: 'Branch / address Ref'
+            branch_ref: 'Nova Poshta branch'
+            pickup_address_ref: 'Registered pickup address Ref'
             default_contact: 'Default contact'
             default_contact_placeholder: '— none —'
             status: 'Status'
         type:
-            carrier_branch: 'Carrier branch'
-            pickup_address: 'Pickup address'
+            carrier_branch: 'Drop off at branch'
+            pickup_address: 'Courier pickup from registered address'
+        placeholder:
+            city: 'Start typing the sender city'
+            warehouse: 'Enter a branch number or address'
+            warehouse_disabled: 'Select a sender city first'
+        help:
+            city_ref: 'Selected from the carrier city directory and saved as Nova Poshta City Ref.'
+            branch_ref: 'Selected from the Nova Poshta branch directory and saved as SenderAddress.'
+            pickup_address_ref: 'For courier pickup, enter the registered sender address Ref from your Nova Poshta cabinet.'
     defaults:
         section: 'Default shipment parameters'
         hint: 'These parameters apply to this store only and are passed to the carrier format by the driver; they never reach the core.'
         flash:
             saved: 'Defaults saved.'
+        option:
+            use_provider_default: 'Use provider default'
+            service_type:
+                warehouse_warehouse: 'Branch → branch'
+                warehouse_doors: 'Branch → address'
+                doors_warehouse: 'Address → branch'
+                doors_doors: 'Address → address'
+            payer_type:
+                recipient: 'Recipient'
+                sender: 'Sender'
+                third_person: 'Third person'
+            payment_method:
+                cash: 'Cash'
+                non_cash: 'Cashless'
+            cargo_type:
+                cargo: 'Cargo'
+                documents: 'Documents'
+                tires_wheels: 'Tires / wheels'
+                pallet: 'Pallet'
     service_mapping:
         add: 'Add mapping'
         empty: 'No service mappings yet.'
@@ -1024,7 +1053,7 @@ delivery:
         np_sender_warehouse_ref: 'Nova Poshta branch / dispatch address'
         np_senders_phone: 'Sender phone'
         np_service_type: 'Delivery format'
-        np_service_type_help: 'WarehouseWarehouse, WarehouseDoors, DoorsWarehouse, DoorsDoors.'
+        np_service_type_help: 'Choose how the sender and recipient points are handled by Nova Poshta.'
         np_payer_type: 'Who pays for delivery'
         np_payment_method: 'Delivery payment type'
         np_cargo_type: 'Cargo type'
@@ -1089,6 +1118,8 @@ delivery:
         no_selection: 'Select at least one sale shipment document.'
         not_shipment: 'Declarations are available only for sale shipment documents.'
     status:
+        active: 'Active'
+        inactive: 'Inactive'
         pending: 'Pending'
         created: 'Created'
         in_transit: 'In transit'

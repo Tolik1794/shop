@@ -3,28 +3,87 @@
 {% block title %}{{ carrier.name }} — {{ 'delivery.tab.sending_points'|trans }}{% endblock %}
 
 {% block navbar_breadcrumb %}
-	{{ include('admin/_components/_navbar_header.html.twig', {
-		title: carrier.name,
-		subtitle: 'delivery.tab.sending_points'|trans
+	{{ include('admin/delivery/_carrier_navbar.html.twig', {
+		active: 'sending_points',
+		current_label: point.id and point.warehouse ? point.warehouse.name : 'delivery.sending_point.add'
 	}) }}
 {% endblock %}
 
 {% block main_content %}
-	<main class="content delivery-settings">
+	<main class="content delivery-settings" {{ stimulus_controller('delivery-sending-point', {
+		citiesUrl: path('app_api_admin_delivery_sending_point_cities', {store_id: store.id, carrier_id: carrier.id}),
+		warehousesUrl: path('app_api_admin_delivery_sending_point_warehouses', {store_id: store.id, carrier_id: carrier.id}),
+		lookupFailed: 'delivery.address.lookup_failed'|trans,
+		warehousePlaceholderDisabled: 'delivery.sending_point.placeholder.warehouse_disabled'|trans,
+		warehousePlaceholderEnabled: 'delivery.sending_point.placeholder.warehouse'|trans
+	}) }}>
 		<div class="container-fluid p-0">
 			{{ include('admin/delivery/_carrier_tabs.html.twig', {active: 'sending_points'}) }}
 
-			{{ form_start(form) }}
+			{{ form_start(form, {attr: {'data-delivery-sending-point-target': 'form'}}) }}
 			<div class="card mb-3">
 				<div class="card-header"><h5 class="card-title mb-0">{{ 'delivery.sending_point.section'|trans }}</h5></div>
 				<div class="card-body">
 					{{ form_row(form.warehouse) }}
-					{{ form_row(form.type) }}
-					{{ form_row(form.externalCityRef) }}
-					{{ form_row(form.externalAddressRef) }}
+					<div class="mb-3">
+						{{ form_label(form.type) }}
+						{{ form_widget(form.type, {
+							attr: form.type.vars.attr|merge({
+								'class': 'form-select',
+								'data-delivery-sending-point-target': 'type',
+								'data-action': 'change->delivery-sending-point#typeChanged'
+							})
+						}) }}
+						{{ form_errors(form.type) }}
+					</div>
+
+					{{ form_widget(form.externalCityRef, {
+						attr: form.externalCityRef.vars.attr|merge({'data-delivery-sending-point-target': 'cityRef'})
+					}) }}
+					<div class="mb-3">
+						<label class="form-label" for="carrier-sending-point-city">{{ 'delivery.sending_point.field.city_ref'|trans }}</label>
+						<select id="carrier-sending-point-city"
+								class="form-control"
+								data-delivery-sending-point-target="citySelect"
+								data-placeholder="{{ 'delivery.sending_point.placeholder.city'|trans }}">
+							{% if point.externalCityRef %}
+								<option value="{{ point.externalCityRef }}" selected>{{ selected_city_label|default(point.externalCityRef) }}</option>
+							{% endif %}
+						</select>
+						<div class="form-text">{{ 'delivery.sending_point.help.city_ref'|trans }}</div>
+						{{ form_errors(form.externalCityRef) }}
+					</div>
+
+					<div class="mb-3" data-delivery-sending-point-target="warehouseField">
+						<label class="form-label" for="carrier-sending-point-warehouse">{{ 'delivery.sending_point.field.branch_ref'|trans }}</label>
+						<select id="carrier-sending-point-warehouse"
+								class="form-control"
+								data-delivery-sending-point-target="warehouseSelect"
+								data-placeholder="{{ 'delivery.sending_point.placeholder.warehouse_disabled'|trans }}">
+							{% if point.externalAddressRef and point.type.value == 'carrier_branch' %}
+								<option value="{{ point.externalAddressRef }}" selected>{{ selected_address_label|default(point.externalAddressRef) }}</option>
+							{% endif %}
+						</select>
+						<div class="form-text">{{ 'delivery.sending_point.help.branch_ref'|trans }}</div>
+					</div>
+
+					<div data-delivery-sending-point-target="pickupField">
+						{{ form_row(form.externalAddressRef, {
+							label: 'delivery.sending_point.field.pickup_address_ref',
+							attr: form.externalAddressRef.vars.attr|merge({
+								'data-delivery-sending-point-target': 'addressRef',
+								'data-action': 'input->delivery-sending-point#addressChanged'
+							})
+						}) }}
+					</div>
+
+					<div class="alert alert-warning delivery-settings-alert mt-2 mb-3" data-delivery-sending-point-target="notice" hidden>
+						{{ 'delivery.address.lookup_failed'|trans }}
+					</div>
+
 					{{ form_row(form.defaultContact) }}
 					{{ form_row(form.enabled) }}
-					{{ form_row(form.status) }}
+					{{ include('admin/_components/form/_segmented_choice.html.twig', {field: form.status, columns: 2, wrapper_class: 'mb-0'}) }}
 				</div>
 			</div>
 
