@@ -19,7 +19,7 @@ class WarehouseType extends AbstractType
             ->add('name')
             ->add('city', TextType::class, [
                 'required' => false,
-                'label' => 'delivery.sending_point.field.city_ref',
+                'label' => 'delivery.dispatch.city',
             ])
             ->add('address', TextareaType::class, [
                 'required' => false,

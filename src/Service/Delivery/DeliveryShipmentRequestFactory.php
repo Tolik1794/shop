@@ -32,6 +32,16 @@ class DeliveryShipmentRequestFactory
 		$store = $shipment->getStore();
 		$order = $shipment->getOrder();
 
+		// Per-order delivery choices override the carrier shipment defaults.
+		if ($order?->getDeliveryPayerType() !== null) {
+			$settings['payerType'] = $order->getDeliveryPayerType()->value;
+		}
+		// COD is collected per waybill, so it equals this shipment document's value (not the
+		// whole order) — partial and per-warehouse shipments each carry their own correct amount.
+		if ($order?->isCodEnabled()) {
+			$settings['codAmount'] = $shipment->getTotalAmount();
+		}
+
 		$sender = new ShipmentParty(
 			name: $this->stringOrNull($settings['senderName'] ?? null) ?? $store?->getName(),
 			phone: $this->stringOrNull($settings['senderPhone'] ?? null) ?? $store?->getPhone(),

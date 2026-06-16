@@ -508,6 +508,16 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 			'RecipientsPhone' => $recipient->phone,
 		];
 
+		// Cash on delivery (накладений платіж): recipient pays, money returned to the sender.
+		$codAmount = $request->option('codAmount');
+		if ($codAmount !== null && (float) $codAmount > 0) {
+			$properties['BackwardDeliveryData'] = [[
+				'PayerType' => 'Recipient',
+				'CargoType' => 'Money',
+				'RedeliveryString' => (string) $codAmount,
+			]];
+		}
+
 		// Drop empty values so Nova Poshta validation reports only genuinely missing data.
 		return array_filter($properties, static fn ($value): bool => $value !== null && $value !== '');
 	}

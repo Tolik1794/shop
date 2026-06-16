@@ -11,9 +11,9 @@
 {% endblock %}
 
 {% block main_content %}
-    <main class="content">
+    <main class="content" {{ stimulus_controller('select-two') }}>
         <div class="container-fluid p-0">
-            {{ form_start(form) }}
+            {{ form_start(form, {attr: {'data-select-two-target': 'form'}}) }}
             <div class="row">
                 <div class="card">
                     <div class="card-header">

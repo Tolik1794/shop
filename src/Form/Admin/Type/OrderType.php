@@ -8,12 +8,15 @@ use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\Order;
 use App\Entity\Store;
 use App\Enum\DeliveryAddressType;
+use App\Enum\DeliveryPayerType;
 use App\Repository\CustomerRepository;
 use App\Service\Delivery\CarrierAccountManager;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\CallbackTransformer;
+use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
+use Symfony\Component\Form\Extension\Core\Type\EnumType;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TelType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -21,6 +24,8 @@ use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormView;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\NotBlank;
 use Symfony\Component\Validator\Constraints\Regex;
@@ -140,7 +145,25 @@ class OrderType extends AbstractType
 			->add('deliveryAddress', TextareaType::class, [
 				'required' => false,
 				'attr' => ['data-delivery-address-target' => 'address'],
+			])
+			->add('codEnabled', CheckboxType::class, [
+				'required' => false,
+				'label' => 'delivery.address.cod',
 			]);
+
+		// Only operators with the dedicated permission may change the delivery payer.
+		// Without it the field is omitted and the carrier default is shown read-only.
+		if ($options['can_delivery_payer']) {
+			$builder->add('deliveryPayerType', EnumType::class, [
+				'class' => DeliveryPayerType::class,
+				'required' => false,
+				'placeholder' => 'delivery.address.payer_default',
+				'choice_label' => static fn (DeliveryPayerType $type): string => $type->labelKey(),
+				'label' => 'delivery.address.payer',
+				// Pre-select the carrier default when the order has no explicit payer yet.
+				'data' => $order?->getDeliveryPayerType() ?? $options['payer_default'],
+			]);
+		}
 
 		if ($options['can_comment']) {
 			$builder->add('deliveryComment', TextareaType::class, [
@@ -217,6 +240,12 @@ class OrderType extends AbstractType
 		return $store instanceof Store ? $this->carrierAccountManager->enabledCarriersForStore($store) : [];
 	}
 
+	public function buildView(FormView $view, FormInterface $form, array $options): void
+	{
+		$view->vars['can_delivery_payer'] = $options['can_delivery_payer'];
+		$view->vars['payer_default'] = $options['payer_default'];
+	}
+
 	public function configureOptions(OptionsResolver $resolver): void
 	{
 		$resolver->setDefaults([
@@ -224,10 +253,14 @@ class OrderType extends AbstractType
 			'store' => null,
 			'can_discount_override' => false,
 			'can_comment' => false,
+			'can_delivery_payer' => false,
+			'payer_default' => null,
 		]);
 
 		$resolver->setAllowedTypes('store', ['null', Store::class]);
 		$resolver->setAllowedTypes('can_discount_override', ['bool']);
 		$resolver->setAllowedTypes('can_comment', ['bool']);
+		$resolver->setAllowedTypes('can_delivery_payer', ['bool']);
+		$resolver->setAllowedTypes('payer_default', ['null', DeliveryPayerType::class]);
 	}
 }

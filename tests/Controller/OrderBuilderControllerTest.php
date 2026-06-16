@@ -5,7 +5,12 @@ namespace App\Tests\Controller;
 use App\Entity\Category;
 use App\Entity\Currency;
 use App\Entity\Customer;
+use App\Entity\Delivery\CarrierAccount;
+use App\Entity\Delivery\CarrierShipmentDefaults;
+use App\Entity\Delivery\CarrierStoreLink;
+use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\ExchangeRate;
+use App\Entity\LegalEntity;
 use App\Entity\Order;
 use App\Entity\OrderComment;
 use App\Entity\OrderEntry;
@@ -29,6 +34,7 @@ use App\Entity\WarehouseStock;
 use App\Entity\WarehouseStockBatch;
 use App\Enum\CommentTypeEnum;
 use App\Enum\DeliveryAddressType;
+use App\Enum\LegalEntityTypeEnum;
 use App\Enum\OrderDiscountModeEnum;
 use App\Enum\PaymentDirectionEnum;
 use App\Enum\PaymentStatusEnum;
@@ -37,6 +43,7 @@ use App\Enum\PermissionOverrideEffect;
 use App\Enum\ProductDiscountTargetTypeEnum;
 use App\Enum\ProductKindEnum;
 use App\Enum\ProductRelationTypeEnum;
+use App\Enum\TaxSystemEnum;
 use DateTime;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -796,6 +803,51 @@ class OrderBuilderControllerTest extends WebTestCase
 
 		self::assertResponseIsSuccessful();
 		self::assertSelectorNotExists('[data-delivery-address-target~="commentField"]');
+	}
+
+	public function testDeliveryPayerAndCodControlsAreEditableWithPermission(): void
+	{
+		$this->client->loginUser($this->createUser('order-builder-payer-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('order-builder-payer-store-' . uniqid());
+
+		$this->client->request('GET', sprintf('/admin/store/%d/order/new', $store->getId()));
+
+		self::assertResponseIsSuccessful();
+		self::assertSelectorExists('.order-delivery select[name="order[deliveryPayerType]"]');
+		self::assertSelectorExists('.order-delivery input[name="order[codEnabled]"]');
+	}
+
+	public function testDeliveryPayerFieldIsReadOnlyWithoutPermission(): void
+	{
+		$user = $this->createUser('order-builder-no-payer-admin-' . uniqid() . '@example.com');
+		$this->denyPermission($user, 'order.delivery_payer.manage');
+		$this->client->loginUser($user);
+		$store = $this->createStore('order-builder-no-payer-store-' . uniqid());
+
+		$this->client->request('GET', sprintf('/admin/store/%d/order/new', $store->getId()));
+
+		self::assertResponseIsSuccessful();
+		// The editable select is gone, replaced by a read-only display; COD stays available.
+		self::assertSelectorNotExists('.order-delivery select[name="order[deliveryPayerType]"]');
+		self::assertSelectorExists('.order-delivery input.form-control[readonly]');
+		self::assertSelectorExists('.order-delivery input[name="order[codEnabled]"]');
+	}
+
+	public function testDeliveryPayerFieldPreselectsCarrierDefault(): void
+	{
+		$this->client->loginUser($this->createUser('order-builder-payer-default-' . uniqid() . '@example.com'));
+		$store = $this->createStoreWithLegalEntity('order-builder-payer-default-store-' . uniqid());
+		$carrier = $this->configureCarrierDefaultPayer($store, 'Sender');
+
+		$order = $this->createOrder($store, 'ORD-PAYER-' . uniqid());
+		$order->setDeliveryCarrier($carrier);
+		$this->entityManager->flush();
+
+		$this->client->request('GET', sprintf('/admin/store/%d/order/%d/edit', $store->getId(), $order->getId()));
+
+		self::assertResponseIsSuccessful();
+		// The carrier default payer (Sender) is pre-selected when the order has no own value.
+		self::assertSelectorExists('select[name="order[deliveryPayerType]"] option[value="Sender"][selected]');
 	}
 
 	public function testNewOrderBuilderFormSavesDraftCommentsWithOrder(): void
@@ -1983,6 +2035,50 @@ class OrderBuilderControllerTest extends WebTestCase
 		$this->entityManager->flush();
 
 		return $store;
+	}
+
+	private function createStoreWithLegalEntity(string $slug): Store
+	{
+		$legalEntity = (new LegalEntity())
+			->setName('LE-' . $slug)
+			->setType(LegalEntityTypeEnum::FOP)
+			->setTaxNumber(substr(str_replace('.', '', uniqid('', true)), 0, 12))
+			->setTaxSystem(TaxSystemEnum::SIMPLIFIED);
+		$this->entityManager->persist($legalEntity);
+
+		$store = (new Store())
+			->setName($slug)
+			->setSlug($slug)
+			->setPhone('+380000000000')
+			->setEmail($slug . '@example.com')
+			->setBaseCurrency($this->createCurrency())
+			->setLegalEntity($legalEntity);
+
+		$this->entityManager->persist($store);
+		$this->entityManager->flush();
+
+		return $store;
+	}
+
+	private function configureCarrierDefaultPayer(Store $store, string $payerType): DeliveryCarrier
+	{
+		$carrier = $this->entityManager->getRepository(DeliveryCarrier::class)->findOneBy(['code' => 'nova_poshta'])
+			?? throw new \RuntimeException('Nova Poshta carrier must be seeded by migration.');
+
+		$account = (new CarrierAccount())
+			->setCarrier($carrier)
+			->setLegalEntity($store->getLegalEntity())
+			->setEnabled(true)
+			->setIsDefault(true);
+		$link = (new CarrierStoreLink())->setStore($store)->setAccount($account)->setEnabled(true);
+		$defaults = (new CarrierShipmentDefaults())->setStoreLink($link)->setPayerType($payerType);
+
+		$this->entityManager->persist($account);
+		$this->entityManager->persist($link);
+		$this->entityManager->persist($defaults);
+		$this->entityManager->flush();
+
+		return $carrier;
 	}
 
 	private function createCurrency(): Currency

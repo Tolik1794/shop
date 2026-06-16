@@ -113,6 +113,22 @@
                         </div>
                     {% endif %}
 
+                    <div class="mt-2">
+                        <label class="form-label mb-1">{{ 'delivery.address.payer'|trans }}</label>
+                        {% if form.deliveryPayerType is defined %}
+                            {{ form_widget(form.deliveryPayerType, {attr: {form: order_form_id, class: 'form-select'}}) }}
+                        {% else %}
+                            {% set effective_payer = form.vars.value.deliveryPayerType ?? form.vars.payer_default %}
+                            <input type="text" class="form-control" readonly value="{{ effective_payer ? effective_payer.labelKey|trans : 'delivery.address.payer_default'|trans }}">
+                        {% endif %}
+                    </div>
+
+                    <div class="form-check mt-2">
+                        {{ form_widget(form.codEnabled, {attr: {form: order_form_id, class: 'form-check-input'}}) }}
+                        <label class="form-check-label" for="{{ form.codEnabled.vars.id }}">{{ 'delivery.address.cod'|trans }}</label>
+                        <small class="text-muted d-block">{{ 'delivery.address.cod_hint'|trans }}</small>
+                    </div>
+
                     <small class="text-muted d-block mt-1" data-delivery-address-target="missingWarning" hidden>{{ 'delivery.address.missing_measurements'|trans }}</small>
                     <div class="alert alert-warning order-delivery-alert mt-2 mb-0" data-delivery-address-target="dimensionsWarning" hidden>
                         {{ 'delivery.address.oversized_warning'|trans }}

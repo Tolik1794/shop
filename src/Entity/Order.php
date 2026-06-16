@@ -5,6 +5,7 @@ namespace App\Entity;
 use App\Entity\Delivery\DeliveryCarrier;
 use App\Entity\User\User;
 use App\Enum\DeliveryAddressType;
+use App\Enum\DeliveryPayerType;
 use App\Enum\PaymentStatusEnum;
 use App\Workflow\WorkflowSubjectInterface;
 use DateTimeImmutable;
@@ -73,6 +74,14 @@ class Order implements WorkflowSubjectInterface
 	/** Human-readable warehouse/postomat name snapshot. */
 	#[ORM\Column(length: 255, nullable: true)]
 	private ?string $deliveryWarehouseName = null;
+
+	/** Who pays for delivery; null inherits the carrier shipment default. */
+	#[ORM\Column(length: 32, enumType: DeliveryPayerType::class, nullable: true)]
+	private ?DeliveryPayerType $deliveryPayerType = null;
+
+	/** Cash on delivery (накладений платіж); when true the order total is collected from the recipient. */
+	#[ORM\Column]
+	private bool $codEnabled = false;
 
 	#[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 4)]
 	private ?string $totalAmount = null;
@@ -245,6 +254,10 @@ class Order implements WorkflowSubjectInterface
 	public function setDeliveryWarehouseRef(?string $deliveryWarehouseRef): self { $this->deliveryWarehouseRef = $deliveryWarehouseRef; return $this; }
 	public function getDeliveryWarehouseName(): ?string { return $this->deliveryWarehouseName; }
 	public function setDeliveryWarehouseName(?string $deliveryWarehouseName): self { $this->deliveryWarehouseName = $deliveryWarehouseName; return $this; }
+	public function getDeliveryPayerType(): ?DeliveryPayerType { return $this->deliveryPayerType; }
+	public function setDeliveryPayerType(?DeliveryPayerType $deliveryPayerType): self { $this->deliveryPayerType = $deliveryPayerType; return $this; }
+	public function isCodEnabled(): bool { return $this->codEnabled; }
+	public function setCodEnabled(bool $codEnabled): self { $this->codEnabled = $codEnabled; return $this; }
 	public function getTotalAmount(): ?string { return $this->totalAmount; }
 	public function setTotalAmount(string $totalAmount): self { $this->totalAmount = $totalAmount; return $this; }
 	public function getTotalAmountBase(): ?string { return $this->totalAmountBase; }

@@ -73,6 +73,8 @@ entity Order {
     deliveryCityName: string(255)?
     deliveryWarehouseRef: string(255)?
     deliveryWarehouseName: string(255)?
+    deliveryPayerType: DeliveryPayerType?
+    * codEnabled: bool
     * totalAmount: decimal(14, 4)
     * totalAmountBase: decimal(14, 4)
     discountAmount: decimal(14, 4)?

@@ -23,6 +23,7 @@ use App\Repository\OrderCommentReadStateRepository;
 use App\Repository\WarehouseRepository;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\Customer\CustomerHistoryProvider;
+use App\Service\Delivery\OrderDeliveryDefaultsResolver;
 use App\Service\Discount\OrderEntryDiscountService;
 use App\Service\FilterFormHandler;
 use App\Service\History\DocumentTimelineBuilder;
@@ -72,6 +73,7 @@ class OrderController extends AbstractAdvancedController
 		private readonly ProductionDemandService $productionDemandService,
 		private readonly WarehouseRepository $warehouseRepository,
 		private readonly TranslatorInterface $translator,
+		private readonly OrderDeliveryDefaultsResolver $orderDeliveryDefaultsResolver,
 	)
 	{
 	}
@@ -854,6 +856,8 @@ class OrderController extends AbstractAdvancedController
 			'store' => $store,
 			'can_discount_override' => $this->isGranted(OrderEntryDiscountService::OVERRIDE_PERMISSION),
 			'can_comment' => $this->isGranted('order.comment.manage'),
+			'can_delivery_payer' => $this->isGranted('order.delivery_payer.manage'),
+			'payer_default' => $this->orderDeliveryDefaultsResolver->resolveDefaultPayer($store, $order->getDeliveryCarrier()),
 			'attr' => [
 				'data-select-two-target' => 'form',
 			],
