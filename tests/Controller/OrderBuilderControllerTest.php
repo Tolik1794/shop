@@ -822,6 +822,16 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertSelectorTextContains('.order-delivery', 'Delivery summary');
 		self::assertSelectorTextContains('.order-delivery [data-delivery-address-target~="status"]', 'Not filled');
 		self::assertSelectorTextContains('.order-delivery [data-delivery-address-target~="manualAction"]', 'Enter delivery address manually');
+		self::assertSelectorExists('.order-delivery input[data-delivery-address-target~="cityInput"]');
+		self::assertSelectorExists('.order-delivery input[data-delivery-address-target~="warehouseInput"][disabled]');
+		self::assertSelectorExists('.order-delivery [data-delivery-address-target~="cityResults"][hidden]');
+		self::assertSelectorExists('.order-delivery [data-delivery-address-target~="warehouseResults"][hidden]');
+		self::assertSelectorNotExists('.order-delivery select[data-delivery-address-target~="citySelect"]');
+		self::assertSelectorNotExists('.order-delivery select[data-delivery-address-target~="warehouseSelect"]');
+		self::assertSelectorExists('.order-delivery input[name="order[deliveryCityRef]"]');
+		self::assertSelectorExists('.order-delivery input[name="order[deliveryCityName]"]');
+		self::assertSelectorExists('.order-delivery input[name="order[deliveryWarehouseRef]"]');
+		self::assertSelectorExists('.order-delivery input[name="order[deliveryWarehouseName]"]');
 		self::assertSelectorExists('.order-delivery [data-delivery-address-target~="previewPayer"]');
 		self::assertSelectorExists('.order-delivery [data-delivery-address-target~="previewCod"]');
 		self::assertSelectorExists('.order-delivery [data-delivery-address-target~="codDetails"][hidden]');

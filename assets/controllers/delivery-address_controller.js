@@ -6,16 +6,18 @@ import { Controller } from '@hotwired/stimulus'
  * Carrier -> city (AJAX search) -> warehouse/postomat (AJAX, filtered by the
  * order's total weight/volume computed from the entry rows). Selections are
  * written into hidden mapped fields (refs + name snapshots) and a readable
- * address is composed. Warehouse Select2 sends live cityRef/type/weight/volume.
+ * address is composed. The visible city/warehouse controls are inline inputs so
+ * operators can type directly into the field instead of a Select2 dropdown input.
  */
 export default class extends Controller {
     static targets = [
         'carrier', 'type', 'cityRef', 'cityName', 'warehouseRef', 'warehouseName',
-        'address', 'citySelect', 'warehouseSelect', 'typeToggle', 'missingWarning', 'notice',
-        'structuredField', 'warehouseField', 'warehouseLabel', 'addressField', 'addressLabel', 'manualAction',
-        'structuredAction', 'commentField', 'preview', 'previewCarrier', 'previewType', 'previewCity',
-        'previewDestination', 'previewPayer', 'previewCod', 'previewEmpty', 'dimensionsWarning',
-        'status', 'recipientPreview', 'payer', 'payerReadonly', 'codToggle', 'codDetails',
+        'address', 'cityInput', 'cityResults', 'warehouseInput', 'warehouseResults', 'typeToggle',
+        'missingWarning', 'notice', 'structuredField', 'warehouseField', 'warehouseLabel',
+        'addressField', 'addressLabel', 'manualAction', 'structuredAction', 'commentField',
+        'preview', 'previewCarrier', 'previewType', 'previewCity', 'previewDestination',
+        'previewPayer', 'previewCod', 'previewEmpty', 'dimensionsWarning', 'status',
+        'recipientPreview', 'payer', 'payerReadonly', 'codToggle', 'codDetails',
     ]
     static values = {
         citiesUrl: String,
@@ -29,16 +31,17 @@ export default class extends Controller {
     connect() {
         this.refreshMeasurements = this.refreshMeasurements.bind(this)
         this.refreshExternal = this.refreshExternal.bind(this)
+        this.closeResultsOnOutsideClick = this.closeResultsOnOutsideClick.bind(this)
+        this.cityAbortController = null
+        this.warehouseAbortController = null
+        this.citySearchTimeout = null
+        this.warehouseSearchTimeout = null
         document.addEventListener('product-search:add', this.refreshMeasurements)
         document.addEventListener('order-entry:changed', this.refreshMeasurements)
         document.addEventListener('order-entry:remove', this.refreshMeasurements)
         document.addEventListener('input', this.refreshExternal)
         document.addEventListener('change', this.refreshExternal)
-
-        if (window.$ && $.fn.select2) {
-            this.initCitySelect()
-            this.initWarehouseSelect()
-        }
+        document.addEventListener('click', this.closeResultsOnOutsideClick)
 
         this.syncInitialType()
         this.refreshAvailability()
@@ -54,94 +57,103 @@ export default class extends Controller {
         document.removeEventListener('order-entry:remove', this.refreshMeasurements)
         document.removeEventListener('input', this.refreshExternal)
         document.removeEventListener('change', this.refreshExternal)
-
-        if (window.$ && $.fn.select2) {
-            this.destroy(this.citySelectTarget)
-            this.destroy(this.warehouseSelectTarget)
-        }
-    }
-
-    initCitySelect() {
-        const self = this
-        $(this.citySelectTarget).select2({
-            width: '100%',
-            allowClear: true,
-            placeholder: this.citySelectTarget.dataset.placeholder || '',
-            minimumInputLength: 2,
-            ajax: {
-                delay: 250,
-                url: () => this.carrierUrl(this.citiesUrlValue),
-                dataType: 'json',
-                data: (params) => ({ q: params.term }),
-                processResults: (data) => {
-                    this.showNotice(data.notice)
-                    return data
-                },
-                error: () => this.showNotice(this.lookupFailedValue),
-            },
-        }).on('select2:select', () => self.cityChanged()).on('select2:clear', () => self.cityChanged())
-    }
-
-    initWarehouseSelect() {
-        const self = this
-        $(this.warehouseSelectTarget).select2({
-            width: '100%',
-            allowClear: true,
-            placeholder: this.warehouseSelectTarget.dataset.placeholder || '',
-            minimumInputLength: 0,
-            ajax: {
-                delay: 250,
-                url: () => this.carrierUrl(this.warehousesUrlValue),
-                dataType: 'json',
-                data: (params) => {
-                    const measure = this.measure()
-                    return {
-                        q: params.term || '',
-                        cityRef: this.cityRefTarget.value,
-                        type: this.apiType(),
-                        weight: measure.weight,
-                        volume: measure.volume,
-                    }
-                },
-                processResults: (data) => {
-                    this.showNotice(data.notice)
-                    return data
-                },
-                error: () => this.showNotice(this.lookupFailedValue),
-            },
-        }).on('select2:select', () => self.warehouseChanged()).on('select2:clear', () => self.warehouseChanged())
+        document.removeEventListener('click', this.closeResultsOnOutsideClick)
+        this.abortCitySearch()
+        this.abortWarehouseSearch()
+        window.clearTimeout(this.citySearchTimeout)
+        window.clearTimeout(this.warehouseSearchTimeout)
     }
 
     carrierChanged() {
-        this.clearSelect(this.citySelectTarget)
-        this.cityRefTarget.value = ''
-        this.cityNameTarget.value = ''
-        this.clearSelect(this.warehouseSelectTarget)
-        this.warehouseRefTarget.value = ''
-        this.warehouseNameTarget.value = ''
+        this.clearCity()
+        this.clearWarehouse()
         this.refreshAvailability()
         this.compose()
         this.refreshPreview()
     }
 
-    cityChanged() {
-        const city = this.selected(this.citySelectTarget)
-        this.cityRefTarget.value = city ? city.id : ''
-        this.cityNameTarget.value = city ? city.text : ''
-        // City changed: reset the warehouse choice.
-        this.clearSelect(this.warehouseSelectTarget)
-        this.warehouseRefTarget.value = ''
-        this.warehouseNameTarget.value = ''
+    cityInputFocused() {
+        if (this.cityInputTarget.disabled) {
+            return
+        }
+
+        const query = this.cityInputTarget.value.trim()
+        if (query.length >= 2) {
+            this.searchCities(query)
+        }
+    }
+
+    cityInputChanged() {
+        if (this.cityInputTarget.value.trim() !== this.cityNameTarget.value.trim()) {
+            this.cityRefTarget.value = ''
+            this.cityNameTarget.value = ''
+            this.clearWarehouse()
+            this.refreshAvailability()
+            this.compose()
+            this.refreshPreview()
+        }
+
+        const query = this.cityInputTarget.value.trim()
+        window.clearTimeout(this.citySearchTimeout)
+
+        if (query.length < 2) {
+            this.hideCityResults()
+            return
+        }
+
+        this.citySearchTimeout = window.setTimeout(() => this.searchCities(query), 250)
+    }
+
+    cityInputKeydown(event) {
+        this.handleResultsKeydown(event, this.cityResultsTarget)
+    }
+
+    warehouseInputFocused() {
+        if (this.warehouseInputTarget.disabled) {
+            return
+        }
+
+        this.searchWarehouses(this.warehouseInputTarget.value.trim())
+    }
+
+    warehouseInputChanged() {
+        if (this.warehouseInputTarget.value.trim() !== this.warehouseNameTarget.value.trim()) {
+            this.warehouseRefTarget.value = ''
+            this.warehouseNameTarget.value = ''
+            this.compose()
+            this.refreshPreview()
+        }
+
+        window.clearTimeout(this.warehouseSearchTimeout)
+        this.warehouseSearchTimeout = window.setTimeout(() => this.searchWarehouses(this.warehouseInputTarget.value.trim()), 250)
+    }
+
+    warehouseInputKeydown(event) {
+        this.handleResultsKeydown(event, this.warehouseResultsTarget)
+    }
+
+    selectCity(event) {
+        const button = event.currentTarget
+        this.cityRefTarget.value = button.dataset.ref || ''
+        this.cityNameTarget.value = button.dataset.text || ''
+        this.cityInputTarget.value = this.cityNameTarget.value
+        this.clearWarehouse()
+        this.hideCityResults()
         this.refreshAvailability()
         this.compose()
         this.refreshPreview()
+        if (!this.warehouseInputTarget.disabled) {
+            this.warehouseInputTarget.focus()
+        }
     }
 
-    warehouseChanged() {
-        const warehouse = this.selected(this.warehouseSelectTarget)
-        this.warehouseRefTarget.value = warehouse ? warehouse.id : ''
-        this.warehouseNameTarget.value = warehouse ? warehouse.text : ''
+    selectWarehouse(event) {
+        const button = event.currentTarget
+        this.warehouseRefTarget.value = button.dataset.ref || ''
+        this.warehouseNameTarget.value = button.dataset.text || ''
+        this.warehouseInputTarget.value = this.warehouseNameTarget.value
         this.typeTarget.value = this.toggleValue()
+        this.hideWarehouseResults()
         this.compose()
         this.refreshPreview()
     }
@@ -178,13 +190,149 @@ export default class extends Controller {
         this.refreshPreview()
     }
 
-    // Enables city/warehouse only when a carrier is selected.
     refreshAvailability() {
         const enabled = this.carrierId() !== '' && !this.isManual()
         const warehouseEnabled = enabled && this.cityRefTarget.value !== '' && !this.isCourier()
-        this.citySelectTarget.disabled = !enabled
-        this.warehouseSelectTarget.disabled = !warehouseEnabled
+        this.cityInputTarget.disabled = !enabled
+        this.warehouseInputTarget.disabled = !warehouseEnabled
         this.updateWarehousePlaceholder(warehouseEnabled)
+        if (!enabled) {
+            this.hideCityResults()
+        }
+        if (!warehouseEnabled) {
+            this.hideWarehouseResults()
+        }
+    }
+
+    searchCities(query) {
+        if (this.carrierId() === '') {
+            return
+        }
+
+        this.abortCitySearch()
+        this.renderState(this.cityResultsTarget, this.searchingLabel())
+        this.cityAbortController = new AbortController()
+
+        const url = new URL(this.carrierUrl(this.citiesUrlValue), window.location.origin)
+        url.searchParams.set('q', query)
+
+        fetch(url.toString(), {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            signal: this.cityAbortController.signal,
+        })
+            .then((response) => response.json())
+            .then((data) => {
+                this.showNotice(data.notice)
+                this.renderResults(this.cityResultsTarget, data.results || [], 'selectCity')
+            })
+            .catch((error) => {
+                if (error.name !== 'AbortError') {
+                    this.showNotice(this.lookupFailedValue)
+                    this.renderState(this.cityResultsTarget, this.loadErrorLabel())
+                }
+            })
+    }
+
+    searchWarehouses(query) {
+        if (this.carrierId() === '' || this.cityRefTarget.value === '') {
+            return
+        }
+
+        this.abortWarehouseSearch()
+        this.renderState(this.warehouseResultsTarget, this.searchingLabel())
+        this.warehouseAbortController = new AbortController()
+        const measure = this.measure()
+        const url = new URL(this.carrierUrl(this.warehousesUrlValue), window.location.origin)
+        url.searchParams.set('q', query || '')
+        url.searchParams.set('cityRef', this.cityRefTarget.value)
+        url.searchParams.set('type', this.apiType())
+        if (measure.weight !== '') {
+            url.searchParams.set('weight', measure.weight)
+        }
+        if (measure.volume !== '') {
+            url.searchParams.set('volume', measure.volume)
+        }
+
+        fetch(url.toString(), {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            signal: this.warehouseAbortController.signal,
+        })
+            .then((response) => response.json())
+            .then((data) => {
+                this.showNotice(data.notice)
+                this.renderResults(this.warehouseResultsTarget, data.results || [], 'selectWarehouse')
+            })
+            .catch((error) => {
+                if (error.name !== 'AbortError') {
+                    this.showNotice(this.lookupFailedValue)
+                    this.renderState(this.warehouseResultsTarget, this.loadErrorLabel())
+                }
+            })
+    }
+
+    renderResults(target, results, actionName) {
+        target.innerHTML = ''
+        target.hidden = false
+
+        if (results.length === 0) {
+            this.renderState(target, this.noResultsLabel())
+            return
+        }
+
+        results.forEach((result) => {
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.className = 'order-delivery-combobox__option'
+            button.dataset.ref = result.id || ''
+            button.dataset.text = result.text || ''
+            button.textContent = result.text || ''
+            button.disabled = Boolean(result.disabled)
+            button.dataset.action = `delivery-address#${actionName}`
+            target.appendChild(button)
+        })
+    }
+
+    renderState(target, label) {
+        target.innerHTML = ''
+        target.hidden = false
+        const state = document.createElement('div')
+        state.className = 'order-delivery-combobox__state'
+        state.textContent = label
+        target.appendChild(state)
+    }
+
+    handleResultsKeydown(event, resultsTarget) {
+        if (event.key === 'Escape') {
+            resultsTarget.hidden = true
+            return
+        }
+
+        if (event.key !== 'Enter' || resultsTarget.hidden) {
+            return
+        }
+
+        const option = Array.from(resultsTarget.querySelectorAll('button:not(:disabled)'))[0]
+        if (!option) {
+            return
+        }
+
+        event.preventDefault()
+        option.click()
+    }
+
+    closeResultsOnOutsideClick(event) {
+        if (!this.element.contains(event.target)) {
+            this.hideCityResults()
+            this.hideWarehouseResults()
+            return
+        }
+
+        if (!this.cityInputTarget.contains(event.target) && !this.cityResultsTarget.contains(event.target)) {
+            this.hideCityResults()
+        }
+        if (!this.warehouseInputTarget.contains(event.target) && !this.warehouseResultsTarget.contains(event.target)) {
+            this.hideWarehouseResults()
+        }
     }
 
     showNotice(text) {
@@ -210,9 +358,6 @@ export default class extends Controller {
         let missing = false
         let hasEntries = false
 
-        // The order settings card is associated to the form via the HTML form
-        // attribute and may live outside <form>, so query rows document-wide
-        // (there is a single order form per page).
         document.querySelectorAll('[data-order-form-target="row"]').forEach((row) => {
             const quantityInput = row.querySelector('[data-order-entry-target~="quantity"]')
             const quantity = quantityInput ? parseFloat(quantityInput.value) || 0 : 0
@@ -253,7 +398,6 @@ export default class extends Controller {
         return checked ? checked.value : 'warehouse'
     }
 
-    // Maps the UI toggle to the carrier address API type filter.
     apiType() {
         return this.toggleValue() === 'postomat' ? 'postomat' : 'branch'
     }
@@ -404,18 +548,18 @@ export default class extends Controller {
         }
 
         if (this.isCourier()) {
-            return this.carrierId() !== '' && this.cityNameTarget.value.trim() !== '' && destination !== ''
+            return this.carrierId() !== '' && this.cityRefTarget.value !== '' && destination !== ''
         }
 
         return this.carrierId() !== ''
-            && this.cityNameTarget.value.trim() !== ''
-            && this.warehouseNameTarget.value.trim() !== ''
+            && this.cityRefTarget.value !== ''
+            && this.warehouseRefTarget.value !== ''
     }
 
     deliveryStarted() {
         return this.carrierId() !== ''
-            || this.cityNameTarget.value.trim() !== ''
-            || this.warehouseNameTarget.value.trim() !== ''
+            || this.cityInputTarget.value.trim() !== ''
+            || this.warehouseInputTarget.value.trim() !== ''
             || this.addressTarget.value.trim() !== ''
             || this.codEnabled()
     }
@@ -488,44 +632,67 @@ export default class extends Controller {
     }
 
     clearStructuredSelection() {
-        this.clearSelect(this.citySelectTarget)
-        this.cityRefTarget.value = ''
-        this.cityNameTarget.value = ''
+        this.clearCity()
         this.clearWarehouse()
     }
 
+    clearCity() {
+        this.abortCitySearch()
+        this.hideCityResults()
+        this.cityInputTarget.value = ''
+        this.cityRefTarget.value = ''
+        this.cityNameTarget.value = ''
+    }
+
     clearWarehouse() {
-        this.clearSelect(this.warehouseSelectTarget)
+        this.abortWarehouseSearch()
+        this.hideWarehouseResults()
+        this.warehouseInputTarget.value = ''
         this.warehouseRefTarget.value = ''
         this.warehouseNameTarget.value = ''
     }
 
     updateWarehousePlaceholder(enabled) {
-        const placeholder = enabled ? this.warehousePlaceholderEnabledValue : this.warehousePlaceholderDisabledValue
-        this.warehouseSelectTarget.dataset.placeholder = placeholder
+        this.warehouseInputTarget.placeholder = enabled
+            ? this.warehousePlaceholderEnabledValue
+            : this.warehousePlaceholderDisabledValue
+    }
 
-        if (window.$ && $(this.warehouseSelectTarget).data('select2')) {
-            const renderedPlaceholder = $(this.warehouseSelectTarget).next('.select2').find('.select2-selection__placeholder')
-            renderedPlaceholder.text(placeholder)
+    hideCityResults() {
+        if (this.hasCityResultsTarget) {
+            this.cityResultsTarget.hidden = true
         }
     }
 
-    selected(select) {
-        const data = $(select).select2('data')
-        return data && data.length > 0 ? { id: data[0].id, text: data[0].text } : null
-    }
-
-    clearSelect(select) {
-        if (window.$ && $(select).data('select2')) {
-            $(select).val(null).trigger('change')
-        } else {
-            select.value = ''
+    hideWarehouseResults() {
+        if (this.hasWarehouseResultsTarget) {
+            this.warehouseResultsTarget.hidden = true
         }
     }
 
-    destroy(select) {
-        if ($(select).hasClass('select2-hidden-accessible')) {
-            $(select).select2('destroy')
+    abortCitySearch() {
+        if (this.cityAbortController) {
+            this.cityAbortController.abort()
+            this.cityAbortController = null
         }
+    }
+
+    abortWarehouseSearch() {
+        if (this.warehouseAbortController) {
+            this.warehouseAbortController.abort()
+            this.warehouseAbortController = null
+        }
+    }
+
+    searchingLabel() {
+        return this.element.dataset.searchingLabel || 'Searching...'
+    }
+
+    noResultsLabel() {
+        return this.element.dataset.noResultsLabel || 'No results found.'
+    }
+
+    loadErrorLabel() {
+        return this.element.dataset.loadErrorLabel || this.lookupFailedValue
     }
 }

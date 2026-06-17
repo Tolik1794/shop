@@ -437,13 +437,58 @@
 			pointer-events: none;
 		}
 
-		.select2-selection__rendered {
-			padding-left: $input-padding-x + 1.25rem !important;
+		.form-control {
+			padding-left: $input-padding-x + 1.25rem;
+		}
+	}
+
+	.order-delivery-combobox {
+		position: relative;
+	}
+
+	.order-delivery-combobox__results {
+		position: absolute;
+		z-index: 1050;
+		top: calc(100% + .125rem);
+		right: 0;
+		left: 0;
+		max-height: 14rem;
+		overflow-y: auto;
+		border: 1px solid $input-focus-border-color;
+		border-radius: $input-border-radius;
+		background: $input-bg;
+		box-shadow: $box-shadow-sm;
+	}
+
+	.order-delivery-combobox__option,
+	.order-delivery-combobox__state {
+		display: block;
+		width: 100%;
+		padding: .45rem .625rem;
+		border: 0;
+		background: transparent;
+		color: $input-color;
+		font-size: $font-size-sm;
+		line-height: 1.35;
+		text-align: left;
+	}
+
+	.order-delivery-combobox__option {
+		&:hover,
+		&:focus {
+			background: mix($primary, $white, 8%);
+			color: $primary;
+			outline: 0;
 		}
 
-		.select2-selection__arrow {
-			display: none;
+		&:disabled {
+			color: $text-muted;
+			cursor: not-allowed;
 		}
+	}
+
+	.order-delivery-combobox__state {
+		color: $text-muted;
 	}
 
 	.order-delivery__status {

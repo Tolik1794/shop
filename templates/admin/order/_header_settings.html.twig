@@ -17,6 +17,8 @@
             <div class="col-12">
                 {% set saved_delivery_type = form.vars.value and form.vars.value.deliveryType ? form.vars.value.deliveryType.value : null %}
                 {% set initial_delivery_type = saved_delivery_type ?: (form.vars.value and form.vars.value.deliveryAddress and not form.vars.value.deliveryCityRef ? 'manual' : 'warehouse') %}
+                {% set has_delivery_carrier = form.vars.value and form.vars.value.deliveryCarrier %}
+                {% set has_delivery_city = form.vars.value and form.vars.value.deliveryCityRef %}
                 {% set has_delivery_errors =
                     form.deliveryCarrier.vars.errors|length > 0
                     or form.deliveryType.vars.errors|length > 0
@@ -97,6 +99,7 @@
                                        value="{{ form.vars.value and form.vars.value.deliveryCityName ? form.vars.value.deliveryCityName : '' }}"
                                        placeholder="{{ 'delivery.address.search_city'|trans }}"
                                        autocomplete="off"
+                                       {{ not has_delivery_carrier or initial_delivery_type == 'manual' ? 'disabled' }}
                                        data-delivery-address-target="cityInput"
                                        data-action="input->delivery-address#cityInputChanged focus->delivery-address#cityInputFocused keydown->delivery-address#cityInputKeydown">
                                 <div class="order-delivery-combobox__results" data-delivery-address-target="cityResults" hidden></div>
@@ -111,6 +114,7 @@
                                        value="{{ form.vars.value and form.vars.value.deliveryWarehouseName ? form.vars.value.deliveryWarehouseName : '' }}"
                                        placeholder="{{ 'delivery.address.search_warehouse_disabled'|trans }}"
                                        autocomplete="off"
+                                       {{ not has_delivery_city or initial_delivery_type in ['manual', 'courier'] ? 'disabled' }}
                                        data-delivery-address-target="warehouseInput"
                                        data-action="input->delivery-address#warehouseInputChanged focus->delivery-address#warehouseInputFocused keydown->delivery-address#warehouseInputKeydown">
                                 <div class="order-delivery-combobox__results" data-delivery-address-target="warehouseResults" hidden></div>
