@@ -815,6 +815,16 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertResponseIsSuccessful();
 		self::assertSelectorExists('.order-delivery select[name="order[deliveryPayerType]"]');
 		self::assertSelectorExists('.order-delivery input[name="order[codEnabled]"]');
+		self::assertSelectorTextContains('.order-delivery', 'Recipient');
+		self::assertSelectorTextContains('.order-delivery', 'Delivery method');
+		self::assertSelectorTextContains('.order-delivery', 'Delivery point');
+		self::assertSelectorTextContains('.order-delivery', 'Delivery payment');
+		self::assertSelectorTextContains('.order-delivery', 'Delivery summary');
+		self::assertSelectorTextContains('.order-delivery [data-delivery-address-target~="status"]', 'Not filled');
+		self::assertSelectorTextContains('.order-delivery [data-delivery-address-target~="manualAction"]', 'Enter delivery address manually');
+		self::assertSelectorExists('.order-delivery [data-delivery-address-target~="previewPayer"]');
+		self::assertSelectorExists('.order-delivery [data-delivery-address-target~="previewCod"]');
+		self::assertSelectorExists('.order-delivery [data-delivery-address-target~="codDetails"][hidden]');
 	}
 
 	public function testDeliveryPayerFieldIsReadOnlyWithoutPermission(): void
@@ -829,7 +839,7 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertResponseIsSuccessful();
 		// The editable select is gone, replaced by a read-only display; COD stays available.
 		self::assertSelectorNotExists('.order-delivery select[name="order[deliveryPayerType]"]');
-		self::assertSelectorExists('.order-delivery input.form-control[readonly]');
+		self::assertSelectorExists('.order-delivery input.form-control[readonly][data-delivery-address-target~="payerReadonly"]');
 		self::assertSelectorExists('.order-delivery input[name="order[codEnabled]"]');
 	}
 

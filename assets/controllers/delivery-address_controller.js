@@ -14,7 +14,8 @@ export default class extends Controller {
         'address', 'citySelect', 'warehouseSelect', 'typeToggle', 'missingWarning', 'notice',
         'structuredField', 'warehouseField', 'warehouseLabel', 'addressField', 'addressLabel', 'manualAction',
         'structuredAction', 'commentField', 'preview', 'previewCarrier', 'previewType', 'previewCity',
-        'previewDestination', 'dimensionsWarning',
+        'previewDestination', 'previewPayer', 'previewCod', 'previewEmpty', 'dimensionsWarning',
+        'status', 'recipientPreview', 'payer', 'payerReadonly', 'codToggle', 'codDetails',
     ]
     static values = {
         citiesUrl: String,
@@ -27,9 +28,12 @@ export default class extends Controller {
 
     connect() {
         this.refreshMeasurements = this.refreshMeasurements.bind(this)
+        this.refreshExternal = this.refreshExternal.bind(this)
         document.addEventListener('product-search:add', this.refreshMeasurements)
         document.addEventListener('order-entry:changed', this.refreshMeasurements)
         document.addEventListener('order-entry:remove', this.refreshMeasurements)
+        document.addEventListener('input', this.refreshExternal)
+        document.addEventListener('change', this.refreshExternal)
 
         if (window.$ && $.fn.select2) {
             this.initCitySelect()
@@ -39,6 +43,7 @@ export default class extends Controller {
         this.syncInitialType()
         this.refreshAvailability()
         this.refreshMode()
+        this.refreshRecipient()
         this.refreshPreview()
         this.refreshMeasurements()
     }
@@ -47,6 +52,8 @@ export default class extends Controller {
         document.removeEventListener('product-search:add', this.refreshMeasurements)
         document.removeEventListener('order-entry:changed', this.refreshMeasurements)
         document.removeEventListener('order-entry:remove', this.refreshMeasurements)
+        document.removeEventListener('input', this.refreshExternal)
+        document.removeEventListener('change', this.refreshExternal)
 
         if (window.$ && $.fn.select2) {
             this.destroy(this.citySelectTarget)
@@ -184,6 +191,7 @@ export default class extends Controller {
         if (this.hasNoticeTarget) {
             this.noticeTarget.hidden = !text
         }
+        this.refreshStatus()
     }
 
     compose() {
@@ -289,23 +297,127 @@ export default class extends Controller {
         const destination = this.isManual()
             ? this.addressTarget.value.trim()
             : (this.isCourier() ? this.addressTarget.value : this.warehouseNameTarget.value).trim()
+        const payer = this.payerLabel()
+        const hasMainDeliveryData = carrier !== '' || city !== '' || destination !== ''
 
         this.previewCarrierTarget.textContent = carrier
         this.previewTypeTarget.textContent = type
         this.previewCityTarget.textContent = city
         this.previewDestinationTarget.textContent = destination
-        this.previewValueTargets().forEach((target) => {
-            target.hidden = target.textContent.trim() === ''
-        })
-        this.previewTarget.hidden = destination === ''
+        if (this.hasPreviewPayerTarget) {
+            this.previewPayerTarget.textContent = payer
+        }
+        if (this.hasPreviewCodTarget) {
+            this.previewCodTarget.textContent = this.codEnabled()
+                ? this.previewCodTarget.dataset.yesLabel
+                : this.previewCodTarget.dataset.noLabel
+        }
+        if (this.hasPreviewEmptyTarget) {
+            this.previewEmptyTarget.hidden = hasMainDeliveryData
+        }
+        this.previewValueTargets().forEach((target) => this.togglePreviewRow(target, hasMainDeliveryData))
+        this.refreshCodDetails()
+        this.refreshStatus()
     }
 
     addressChanged() {
         this.refreshPreview()
     }
 
+    paymentChanged() {
+        this.refreshPreview()
+    }
+
     refreshMeasurements() {
         this.measure()
+    }
+
+    refreshExternal(event) {
+        if (!event.target || !event.target.name) {
+            return
+        }
+
+        if ([
+            'order[customerPhone]',
+            'order[customerName]',
+            'order[customerLastName]',
+        ].includes(event.target.name)) {
+            this.refreshRecipient()
+            return
+        }
+
+        if ([
+            'order[deliveryPayerType]',
+            'order[codEnabled]',
+        ].includes(event.target.name)) {
+            this.refreshPreview()
+        }
+    }
+
+    refreshRecipient() {
+        if (!this.hasRecipientPreviewTarget) {
+            return
+        }
+
+        const phone = this.fieldValue('order[customerPhone]')
+        const firstName = this.fieldValue('order[customerName]')
+        const lastName = this.fieldValue('order[customerLastName]')
+        const name = [firstName, lastName].filter((value) => value !== '').join(' ')
+        const parts = [name, phone].filter((value) => value !== '')
+
+        this.recipientPreviewTarget.textContent = parts.length > 0
+            ? parts.join(' · ')
+            : this.recipientPreviewTarget.dataset.emptyLabel
+    }
+
+    refreshStatus() {
+        if (!this.hasStatusTarget) {
+            return
+        }
+
+        const status = this.deliveryStatus()
+        this.statusTarget.textContent = this.element.dataset[status.label]
+        this.statusTarget.dataset.status = status.name
+    }
+
+    deliveryStatus() {
+        if (this.element.dataset.deliveryAddressHasErrors === '1' || (this.hasNoticeTarget && !this.noticeTarget.hidden)) {
+            return { name: 'error', label: 'statusError' }
+        }
+
+        if (this.deliveryComplete()) {
+            return { name: 'complete', label: 'statusComplete' }
+        }
+
+        if (this.deliveryStarted()) {
+            return { name: 'partial', label: 'statusPartial' }
+        }
+
+        return { name: 'empty', label: 'statusEmpty' }
+    }
+
+    deliveryComplete() {
+        const destination = this.addressTarget.value.trim()
+
+        if (this.isManual()) {
+            return destination !== ''
+        }
+
+        if (this.isCourier()) {
+            return this.carrierId() !== '' && this.cityNameTarget.value.trim() !== '' && destination !== ''
+        }
+
+        return this.carrierId() !== ''
+            && this.cityNameTarget.value.trim() !== ''
+            && this.warehouseNameTarget.value.trim() !== ''
+    }
+
+    deliveryStarted() {
+        return this.carrierId() !== ''
+            || this.cityNameTarget.value.trim() !== ''
+            || this.warehouseNameTarget.value.trim() !== ''
+            || this.addressTarget.value.trim() !== ''
+            || this.codEnabled()
     }
 
     isManual() {
@@ -332,7 +444,47 @@ export default class extends Controller {
             this.previewTypeTarget,
             this.previewCityTarget,
             this.previewDestinationTarget,
-        ]
+            this.hasPreviewPayerTarget ? this.previewPayerTarget : null,
+            this.hasPreviewCodTarget ? this.previewCodTarget : null,
+        ].filter((target) => target !== null)
+    }
+
+    togglePreviewRow(target, hasMainDeliveryData) {
+        const row = target.closest('[data-delivery-preview-row]')
+        if (!row) {
+            target.hidden = target.textContent.trim() === ''
+            return
+        }
+
+        const shouldShow = hasMainDeliveryData && target.textContent.trim() !== ''
+        row.hidden = !shouldShow
+    }
+
+    payerLabel() {
+        if (this.hasPayerTarget && this.payerTarget.selectedOptions.length > 0) {
+            return this.payerTarget.selectedOptions[0].text.trim()
+        }
+
+        if (this.hasPayerReadonlyTarget) {
+            return this.payerReadonlyTarget.value.trim()
+        }
+
+        return ''
+    }
+
+    codEnabled() {
+        return this.hasCodToggleTarget && this.codToggleTarget.checked
+    }
+
+    refreshCodDetails() {
+        if (this.hasCodDetailsTarget) {
+            this.codDetailsTarget.hidden = !this.codEnabled()
+        }
+    }
+
+    fieldValue(name) {
+        const field = document.querySelector(`[name="${name}"]`)
+        return field ? field.value.trim() : ''
     }
 
     clearStructuredSelection() {

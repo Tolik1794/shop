@@ -446,26 +446,125 @@
 		}
 	}
 
+	.order-delivery__status {
+		flex: 0 0 auto;
+		padding: .2rem .45rem;
+		border-radius: $border-radius-sm;
+		background: $gray-100;
+		color: $gray-700;
+		font-size: $font-size-sm;
+		font-weight: 600;
+
+		&[data-status="partial"] {
+			background: mix($warning, $white, 20%);
+			color: darken($warning, 35%);
+		}
+
+		&[data-status="complete"] {
+			background: mix($success, $white, 16%);
+			color: darken($success, 20%);
+		}
+
+		&[data-status="error"] {
+			background: mix($danger, $white, 14%);
+			color: darken($danger, 12%);
+		}
+	}
+
+	.order-delivery-section {
+		padding: .625rem 0;
+		border-top: 1px solid $gray-200;
+
+		&:first-of-type {
+			border-top: 0;
+			padding-top: 0;
+		}
+	}
+
+	.order-delivery-section__title {
+		margin-bottom: .4rem;
+		color: $gray-700;
+		font-size: $font-size-sm;
+		font-weight: 700;
+	}
+
+	.order-delivery-recipient {
+		padding: .45rem .55rem;
+		border: 1px dashed $gray-300;
+		border-radius: $border-radius;
+		background: $gray-100;
+		color: $gray-700;
+		font-size: $font-size-sm;
+		line-height: 1.35;
+	}
+
+	.order-delivery-cod-details {
+		color: $text-muted;
+		font-size: $font-size-sm;
+		line-height: 1.35;
+	}
+
+	.order-delivery-warning {
+		display: flex;
+		gap: .5rem;
+		padding: .5rem .625rem;
+		border: 1px solid mix($warning, $white, 45%);
+		border-radius: $border-radius;
+		background: mix($warning, $white, 10%);
+		color: $gray-800;
+		font-size: $font-size-sm;
+		line-height: 1.35;
+
+		i {
+			margin-top: .15rem;
+			color: darken($warning, 15%);
+		}
+
+		details {
+			margin-top: .15rem;
+			color: $text-muted;
+		}
+
+		summary {
+			cursor: pointer;
+			color: $gray-700;
+			font-weight: 600;
+		}
+	}
+
 	.order-delivery-alert {
 		padding: .625rem .75rem;
 		font-size: $font-size-sm;
 	}
 
 	.order-delivery-preview {
-		display: flex;
-		flex-wrap: wrap;
-		gap: .25rem;
-		padding: .5rem .625rem;
+		padding: .55rem .625rem;
 		border: 1px solid $gray-200;
 		border-radius: $border-radius;
 		background: mix($primary, $white, 4%);
 		font-size: $font-size-sm;
 		line-height: 1.35;
+	}
 
-		> span:not(:first-child):not([hidden]) + span:not([hidden])::before {
-			content: "·";
-			margin-right: .25rem;
-			color: $gray-400;
+	.order-delivery-preview__empty {
+		color: $text-muted;
+	}
+
+	.order-delivery-preview__row {
+		display: grid;
+		grid-template-columns: minmax(6rem, .8fr) minmax(0, 1.2fr);
+		gap: .5rem;
+		padding: .15rem 0;
+
+		span {
+			color: $text-muted;
+		}
+
+		strong {
+			min-width: 0;
+			color: $headings-color;
+			font-weight: 600;
+			overflow-wrap: anywhere;
 		}
 	}
 
