@@ -11,7 +11,9 @@
 {% endblock %}
 
 {% block main_content %}
-	<main class="content delivery-settings">
+	<main class="content delivery-settings"{% if account.id %} {{ stimulus_controller('delivery-sender-ref', {
+		url: path('app_admin_delivery_account_senders', {store_id: store.id, carrier_id: carrier.id, account_id: account.id})
+	}) }}{% endif %}>
 		<div class="container-fluid p-0">
 			{{ include('admin/delivery/_carrier_tabs.html.twig', {active: 'connection'}) }}
 
@@ -26,7 +28,26 @@
 					</dl>
 					{{ form_row(form.enabled) }}
 					{{ form_row(form.isDefault) }}
-					{{ form_row(form.externalSenderRef) }}
+
+					{% if account.id %}
+						<div class="mb-3">
+							<label class="form-label" for="carrier-account-sender">{{ 'delivery.account.field.sender_ref_select'|trans }}</label>
+							<select id="carrier-account-sender"
+									class="form-select"
+									data-delivery-sender-ref-target="select"
+									data-action="change->delivery-sender-ref#change"
+									data-placeholder="{{ 'delivery.account.sender_lookup.placeholder'|trans }}"
+									data-lookup-failed="{{ 'delivery.address.lookup_failed'|trans }}">
+							</select>
+							<div class="alert alert-warning delivery-settings-alert mt-2 mb-0" data-delivery-sender-ref-target="notice" hidden></div>
+						</div>
+					{% else %}
+						<div class="alert alert-secondary py-2">
+							<i class="fa-solid fa-circle-info me-1"></i>{{ 'delivery.account.sender_lookup.no_key'|trans }}
+						</div>
+					{% endif %}
+
+					{{ form_row(form.externalSenderRef, {attr: form.externalSenderRef.vars.attr|merge({'data-delivery-sender-ref-target': 'ref'})}) }}
 				</div>
 			</div>
 

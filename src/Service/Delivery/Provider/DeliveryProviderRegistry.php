@@ -47,6 +47,28 @@ class DeliveryProviderRegistry
 		return $provider instanceof DeliveryAddressProviderInterface ? $provider : null;
 	}
 
+	/**
+	 * Returns the provider for a code if it supports listing sender contact persons,
+	 * otherwise null (carrier offers no contact picker).
+	 */
+	public function getContactProvider(string $code): ?DeliveryContactProviderInterface
+	{
+		$provider = $this->find($code);
+
+		return $provider instanceof DeliveryContactProviderInterface ? $provider : null;
+	}
+
+	/**
+	 * Returns the provider for a code if it supports listing sender counterparties,
+	 * otherwise null (carrier offers no sender picker).
+	 */
+	public function getSenderProvider(string $code): ?DeliverySenderProviderInterface
+	{
+		$provider = $this->find($code);
+
+		return $provider instanceof DeliverySenderProviderInterface ? $provider : null;
+	}
+
 	private function find(string $code): ?DeliveryProviderInterface
 	{
 		foreach ($this->providers as $provider) {

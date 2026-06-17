@@ -6,6 +6,8 @@ use App\Enum\ShippingDeclarationStatus;
 use App\Service\Delivery\Dto\CarrierCredentials;
 use App\Service\Delivery\Dto\CityOption;
 use App\Service\Delivery\Dto\ConnectionResult;
+use App\Service\Delivery\Dto\ContactPersonOption;
+use App\Service\Delivery\Dto\CounterpartyOption;
 use App\Service\Delivery\Dto\DeliveryDeclarationResult;
 use App\Service\Delivery\Dto\DeliveryShipmentRequest;
 use App\Service\Delivery\Dto\DeliveryTrackingResult;
@@ -17,7 +19,9 @@ use App\Service\Delivery\Dto\WarehouseOption;
 use App\Service\Delivery\Dto\WarehouseQuery;
 use App\Service\Delivery\Provider\CarrierSettingField;
 use App\Service\Delivery\Provider\DeliveryAddressProviderInterface;
+use App\Service\Delivery\Provider\DeliveryContactProviderInterface;
 use App\Service\Delivery\Provider\DeliveryPricingProviderInterface;
+use App\Service\Delivery\Provider\DeliverySenderProviderInterface;
 use App\Service\Delivery\Provider\DeliveryProviderInterface;
 use App\Service\Delivery\Provider\DeliveryScanSheetProviderInterface;
 use DateTimeImmutable;
@@ -26,16 +30,17 @@ use DateTimeImmutable;
  * Nova Poshta delivery provider (InternetDocument API).
  *
  * Sender references come from the per-store settings (passed through as request
- * options); recipient references come from the request recipient attributes.
- * The API key is read from the encrypted credentials. The adapter normalizes
- * Nova Poshta StatusCode values onto {@see ShippingDeclarationStatus}.
+ * options); the recipient city/warehouse refs come from the request recipient
+ * attributes, while the recipient counterparty + contact person are created on
+ * the fly via Counterparty/save (PrivatePerson, keyed by phone) before the
+ * waybill is saved. The API key is read from the encrypted credentials. The
+ * adapter normalizes Nova Poshta StatusCode values onto {@see ShippingDeclarationStatus}.
  *
- * Live use requires a real API key and structured recipient references
- * (city/warehouse refs); resolving free-text recipient addresses to Nova Poshta
- * refs is out of scope for this adapter and should populate the recipient
- * attributes upstream.
+ * Live use requires a real API key and structured recipient city/warehouse refs;
+ * resolving free-text recipient addresses to Nova Poshta refs is out of scope for
+ * this adapter and should populate the recipient attributes upstream.
  */
-class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressProviderInterface, DeliveryPricingProviderInterface, DeliveryScanSheetProviderInterface
+class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressProviderInterface, DeliveryContactProviderInterface, DeliverySenderProviderInterface, DeliveryPricingProviderInterface, DeliveryScanSheetProviderInterface
 {
 	public function __construct(private readonly NovaPoshtaApiClient $client)
 	{
@@ -103,7 +108,20 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 	{
 		$apiKey = $credentials->require('apiKey');
 
-		$response = $this->client->call($apiKey, 'InternetDocument', 'save', $this->buildSaveProperties($request));
+		// Nova Poshta requires a recipient counterparty + contact person Ref on the waybill. They are
+		// not stored on the order, so create (or reuse, by phone) a PrivatePerson recipient on the fly.
+		$recipientResponse = $this->client->call($apiKey, 'Counterparty', 'save', $this->buildRecipientProperties($request));
+		$recipientData = $recipientResponse['data'][0] ?? [];
+		$recipientRef = isset($recipientData['Ref']) ? (string) $recipientData['Ref'] : '';
+		$contactRef = isset($recipientData['ContactPerson']['data'][0]['Ref'])
+			? (string) $recipientData['ContactPerson']['data'][0]['Ref']
+			: '';
+
+		if (($recipientResponse['success'] ?? false) !== true || $recipientRef === '' || $contactRef === '') {
+			return DeliveryDeclarationResult::failure($this->errorsToString($recipientResponse), $recipientResponse);
+		}
+
+		$response = $this->client->call($apiKey, 'InternetDocument', 'save', $this->buildSaveProperties($request, $recipientRef, $contactRef));
 
 		if (($response['success'] ?? false) !== true) {
 			return DeliveryDeclarationResult::failure($this->errorsToString($response), $response);
@@ -136,6 +154,13 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		}
 
 		$data = $response['data'][0] ?? [];
+
+		// An empty row (no document returned) is treated as a transient miss, not a deletion, so a
+		// momentary blank Nova Poshta response cannot wrongly flip a live waybill. A genuinely
+		// deleted/unknown waybill comes back with an explicit StatusCode (2/3) mapped below.
+		if ($data === []) {
+			return DeliveryTrackingResult::failure($this->errorsToString($response), $response);
+		}
 
 		return DeliveryTrackingResult::of(
 			$this->mapStatus(isset($data['StatusCode']) ? (string) $data['StatusCode'] : ''),
@@ -312,6 +337,66 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		return $warehouses;
 	}
 
+	public function listSenderCounterparties(CarrierCredentials $credentials): array
+	{
+		$apiKey = $credentials->require('apiKey');
+
+		$response = $this->client->call($apiKey, 'Counterparty', 'getCounterparties', [
+			'CounterpartyProperty' => 'Sender',
+			'Page' => '1',
+		]);
+
+		if (($response['success'] ?? false) !== true) {
+			return [];
+		}
+
+		$senders = [];
+		foreach ($response['data'] ?? [] as $row) {
+			if (!is_array($row) || !isset($row['Ref'])) {
+				continue;
+			}
+
+			$name = isset($row['Description']) && (string) $row['Description'] !== ''
+				? (string) $row['Description']
+				: (string) ($row['CounterpartyFullName'] ?? '');
+
+			$senders[] = new CounterpartyOption((string) $row['Ref'], $name);
+		}
+
+		return $senders;
+	}
+
+	public function listSenderContacts(string $counterpartyRef, CarrierCredentials $credentials): array
+	{
+		$apiKey = $credentials->require('apiKey');
+
+		$response = $this->client->call($apiKey, 'Counterparty', 'getCounterpartyContactPersons', [
+			'Ref' => $counterpartyRef,
+			'Page' => '1',
+		]);
+
+		if (($response['success'] ?? false) !== true) {
+			return [];
+		}
+
+		$contacts = [];
+		foreach ($response['data'] ?? [] as $row) {
+			if (!is_array($row) || !isset($row['Ref'])) {
+				continue;
+			}
+
+			$name = isset($row['Description']) && (string) $row['Description'] !== ''
+				? (string) $row['Description']
+				: trim(sprintf('%s %s %s', $row['LastName'] ?? '', $row['FirstName'] ?? '', $row['MiddleName'] ?? ''));
+
+			$phone = isset($row['Phones']) && (string) $row['Phones'] !== '' ? (string) $row['Phones'] : null;
+
+			$contacts[] = new ContactPersonOption((string) $row['Ref'], $name !== '' ? $name : (string) $row['Ref'], $phone);
+		}
+
+		return $contacts;
+	}
+
 	/**
 	 * Fetches one reference page, retrying transient failures. Returns the row array, or
 	 * null when the page keeps failing — callers must abort the sync rather than cache a
@@ -478,9 +563,48 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 	}
 
 	/**
+	 * Builds the recipient counterparty (PrivatePerson) payload for Counterparty/save. Nova Poshta
+	 * keys private recipients by phone, so repeated generations reuse the same counterparty/contact.
+	 *
 	 * @return array<string, mixed>
 	 */
-	private function buildSaveProperties(DeliveryShipmentRequest $request): array
+	private function buildRecipientProperties(DeliveryShipmentRequest $request): array
+	{
+		$recipient = $request->recipient;
+		[$lastName, $firstName, $middleName] = $this->splitFullName($recipient->name);
+
+		return array_filter([
+			'CounterpartyProperty' => 'Recipient',
+			'CounterpartyType' => 'PrivatePerson',
+			'FirstName' => $firstName,
+			'LastName' => $lastName,
+			'MiddleName' => $middleName,
+			'Phone' => $recipient->phone,
+		], static fn ($value): bool => $value !== null && $value !== '');
+	}
+
+	/**
+	 * Splits a recipient full name into [LastName, FirstName, MiddleName] using the Ukrainian
+	 * "Прізвище Ім'я По-батькові" order Nova Poshta expects. Both surname and first name are
+	 * required by the API, so when only one token is present it is used for both.
+	 *
+	 * @return array{0: string, 1: string, 2: string}
+	 */
+	private function splitFullName(?string $name): array
+	{
+		$parts = preg_split('/\s+/u', trim((string) $name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+		$lastName = $parts[0] ?? '';
+		$firstName = $parts[1] ?? $lastName;
+		$middleName = $parts[2] ?? '';
+
+		return [$lastName, $firstName, $middleName];
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	private function buildSaveProperties(DeliveryShipmentRequest $request, string $recipientRef, string $contactRef): array
 	{
 		$recipient = $request->recipient;
 
@@ -500,11 +624,11 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 			'SenderAddress' => $request->option('senderWarehouseRef'),
 			'ContactSender' => $request->option('senderContactRef'),
 			'SendersPhone' => $request->option('sendersPhone'),
-			// Recipient (from order; Nova Poshta refs expected in recipient attributes).
+			// Recipient: city/warehouse refs from the order; counterparty/contact refs created above.
 			'CityRecipient' => $recipient->attribute('cityRef'),
-			'Recipient' => $recipient->attribute('recipientRef'),
+			'Recipient' => $recipientRef,
 			'RecipientAddress' => $recipient->attribute('warehouseRef'),
-			'ContactRecipient' => $recipient->attribute('contactRef'),
+			'ContactRecipient' => $contactRef,
 			'RecipientsPhone' => $recipient->phone,
 		];
 
@@ -550,6 +674,8 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 			'5', '6', '7', '8', '41', '101', '104' => ShippingDeclarationStatus::IN_TRANSIT,
 			'102', '103', '111' => ShippingDeclarationStatus::RETURNED,
 			'105', '107' => ShippingDeclarationStatus::CANCELED,
+			// 2 = Видалено, 3 = Номер не знайдено: the waybill no longer exists at Nova Poshta.
+			'2', '3' => ShippingDeclarationStatus::DELETED,
 			default => ShippingDeclarationStatus::CREATED,
 		};
 	}

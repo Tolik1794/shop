@@ -22,6 +22,8 @@ enum ShippingDeclarationStatus: string
 	case RETURNED = 'returned';
 	/** Declaration was canceled (locally and/or at the carrier). */
 	case CANCELED = 'canceled';
+	/** Waybill was deleted or no longer exists at the carrier (e.g. removed in the carrier cabinet). */
+	case DELETED = 'deleted';
 	/** Carrier rejected the declaration request. */
 	case FAILED = 'failed';
 

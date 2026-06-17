@@ -900,6 +900,10 @@ delivery:
         testing: 'Testing…'
         credentials_locked: 'You are not allowed to view or change this carrier''s API keys.'
         secret_hint: 'A key is already stored. Leave the secret fields empty to keep it.'
+        sender_lookup:
+            placeholder: '— select a sender counterparty —'
+            no_key: 'Save the carrier API key first to pick a sender from the list.'
+            empty: 'This API key has no sender counterparties.'
         section:
             account: 'Account'
             credentials: 'API credentials (keys)'
@@ -907,6 +911,7 @@ delivery:
             is_default: 'Default account'
             is_default_help: 'Used when no other account is explicitly chosen for the store.'
             sender_ref: 'Sender counterparty (Ref)'
+            sender_ref_select: 'Sender counterparty from carrier cabinet'
         flash:
             saved: 'Account saved.'
             no_legal_entity: 'The store has no legal entity. Assign one to the store first.'
@@ -928,10 +933,15 @@ delivery:
             phone: 'Phone'
             external_ref: 'Carrier contact Ref'
             external_ref_help: 'The contact person identifier in the carrier cabinet.'
+            external_ref_select: 'Contact person from carrier cabinet'
             source_manager: 'Prefill from manager'
             source_manager_placeholder: '— none —'
             source_manager_help: 'A prefill hint only; the contact stays a carrier-side sender property.'
             status: 'Status'
+        lookup:
+            placeholder: '— select a contact person —'
+            no_sender: 'Set the sender Ref on the Connection tab first to load contact persons.'
+            empty: 'The sender has no contact persons in the carrier cabinet.'
     sending_point:
         add: 'Add sending point'
         empty: 'No sending points yet.'
@@ -1149,6 +1159,7 @@ delivery:
         delivered: 'Delivered'
         returned: 'Returned'
         canceled: 'Canceled'
+        deleted: 'Deleted'
         failed: 'Failed'
     flash:
         carrier_saved: 'Carrier settings saved.'

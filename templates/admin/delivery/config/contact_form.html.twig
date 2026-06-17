@@ -10,7 +10,9 @@
 {% endblock %}
 
 {% block main_content %}
-	<main class="content delivery-settings">
+	<main class="content delivery-settings" {{ stimulus_controller('delivery-contact-ref', {
+		url: path('app_api_admin_delivery_contact_persons_list', {store_id: store.id, carrier_id: carrier.id})
+	}) }}>
 		<div class="container-fluid p-0">
 			{{ include('admin/delivery/_carrier_tabs.html.twig', {active: 'contacts'}) }}
 
@@ -18,9 +20,22 @@
 			<div class="card mb-3">
 				<div class="card-header"><h5 class="card-title mb-0">{{ 'delivery.contact.section'|trans }}</h5></div>
 				<div class="card-body">
-					{{ form_row(form.name) }}
-					{{ form_row(form.phone) }}
-					{{ form_row(form.externalRef) }}
+					{{ form_row(form.name, {attr: form.name.vars.attr|merge({'data-delivery-contact-ref-target': 'name'})}) }}
+					{{ form_row(form.phone, {attr: form.phone.vars.attr|merge({'data-delivery-contact-ref-target': 'phone'})}) }}
+
+					<div class="mb-3">
+						<label class="form-label" for="carrier-contact-person">{{ 'delivery.contact.field.external_ref_select'|trans }}</label>
+						<select id="carrier-contact-person"
+								class="form-select"
+								data-delivery-contact-ref-target="select"
+								data-action="change->delivery-contact-ref#change"
+								data-placeholder="{{ 'delivery.contact.lookup.placeholder'|trans }}"
+								data-lookup-failed="{{ 'delivery.address.lookup_failed'|trans }}">
+						</select>
+						<div class="alert alert-warning delivery-settings-alert mt-2 mb-0" data-delivery-contact-ref-target="notice" hidden></div>
+					</div>
+
+					{{ form_row(form.externalRef, {attr: form.externalRef.vars.attr|merge({'data-delivery-contact-ref-target': 'ref'})}) }}
 					{{ form_row(form.sourceManager) }}
 					{{ include('admin/_components/form/_segmented_choice.html.twig', {field: form.status, columns: 2, wrapper_class: 'mb-0'}) }}
 				</div>

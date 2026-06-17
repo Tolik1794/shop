@@ -19,16 +19,19 @@ class NovaPoshtaProviderTest extends TestCase
 {
 	public function testCreateDeclarationParsesSuccess(): void
 	{
-		$provider = $this->provider([$this->json([
-			'success' => true,
-			'data' => [[
-				'Ref' => 'ref-1',
-				'IntDocNumber' => '59000000000001',
-				'CostOnSite' => 75,
-				'EstimatedDeliveryDate' => '2026-06-20 00:00:00',
-			]],
-			'errors' => [],
-		])]);
+		$provider = $this->provider([
+			$this->recipientResponse(),
+			$this->json([
+				'success' => true,
+				'data' => [[
+					'Ref' => 'ref-1',
+					'IntDocNumber' => '59000000000001',
+					'CostOnSite' => 75,
+					'EstimatedDeliveryDate' => '2026-06-20 00:00:00',
+				]],
+				'errors' => [],
+			]),
+		]);
 
 		$result = $provider->createDeclaration($this->request(), $this->credentials());
 
@@ -42,16 +45,35 @@ class NovaPoshtaProviderTest extends TestCase
 
 	public function testCreateDeclarationParsesFailure(): void
 	{
-		$provider = $this->provider([$this->json([
-			'success' => false,
-			'data' => [],
-			'errors' => ['API key is invalid'],
-		])]);
+		$provider = $this->provider([
+			$this->recipientResponse(),
+			$this->json([
+				'success' => false,
+				'data' => [],
+				'errors' => ['API key is invalid'],
+			]),
+		]);
 
 		$result = $provider->createDeclaration($this->request(), $this->credentials());
 
 		self::assertFalse($result->successful);
 		self::assertStringContainsString('API key is invalid', (string) $result->errorMessage);
+	}
+
+	public function testCreateDeclarationFailsWhenRecipientCounterpartyFails(): void
+	{
+		// Only the Counterparty/save response is provided: the waybill call must not be attempted,
+		// otherwise the mock client would error on the missing second response.
+		$provider = $this->provider([$this->json([
+			'success' => false,
+			'data' => [],
+			'errors' => ['Recipient phone is invalid'],
+		])]);
+
+		$result = $provider->createDeclaration($this->request(), $this->credentials());
+
+		self::assertFalse($result->successful);
+		self::assertStringContainsString('Recipient phone is invalid', (string) $result->errorMessage);
 	}
 
 	public function testTrackStatusMapsCarrierStatusCode(): void
@@ -75,6 +97,31 @@ class NovaPoshtaProviderTest extends TestCase
 		$result = $provider->trackStatus('59000000000001', $this->credentials());
 
 		self::assertSame(ShippingDeclarationStatus::IN_TRANSIT, $result->status);
+	}
+
+	public function testTrackStatusMapsDeletedWaybill(): void
+	{
+		// Nova Poshta returns StatusCode 3 (number not found) / 2 (deleted) for a removed waybill.
+		$provider = $this->provider([$this->json([
+			'success' => true,
+			'data' => [['StatusCode' => '3', 'Status' => 'Номер не знайдено']],
+		])]);
+
+		$result = $provider->trackStatus('59000000000001', $this->credentials());
+
+		self::assertTrue($result->successful);
+		self::assertSame(ShippingDeclarationStatus::DELETED, $result->status);
+	}
+
+	public function testTrackStatusEmptyDataIsFailure(): void
+	{
+		// An empty row must not flip a live waybill to a deleted state.
+		$provider = $this->provider([$this->json(['success' => true, 'data' => []])]);
+
+		$result = $provider->trackStatus('59000000000001', $this->credentials());
+
+		self::assertFalse($result->successful);
+		self::assertNull($result->status);
 	}
 
 	public function testCancelDeclaration(): void
@@ -163,6 +210,69 @@ class NovaPoshtaProviderTest extends TestCase
 		self::assertSame('pm-1', $warehouses[0]->ref);
 	}
 
+	public function testListSenderContactsParsesContactPersons(): void
+	{
+		$provider = $this->provider([$this->json([
+			'success' => true,
+			'data' => [
+				['Ref' => 'contact-1', 'Description' => 'Іваненко Іван', 'Phones' => '380671111111'],
+				['Ref' => 'contact-2', 'LastName' => 'Петренко', 'FirstName' => 'Петро', 'MiddleName' => ''],
+			],
+		])]);
+
+		$contacts = $provider->listSenderContacts('sender-ref', $this->credentials());
+
+		self::assertCount(2, $contacts);
+		self::assertSame('contact-1', $contacts[0]->ref);
+		self::assertSame('Іваненко Іван', $contacts[0]->name);
+		self::assertSame('380671111111', $contacts[0]->phone);
+		self::assertSame('Іваненко Іван · 380671111111', $contacts[0]->label());
+		// Name assembled from parts when Description is absent.
+		self::assertSame('Петренко Петро', $contacts[1]->name);
+		self::assertNull($contacts[1]->phone);
+	}
+
+	public function testListSenderContactsReturnsEmptyOnFailure(): void
+	{
+		$provider = $this->provider([$this->json([
+			'success' => false,
+			'data' => [],
+			'errors' => ['Counterparty Ref is invalid'],
+		])]);
+
+		self::assertSame([], $provider->listSenderContacts('sender-ref', $this->credentials()));
+	}
+
+	public function testListSenderCounterpartiesParsesSenders(): void
+	{
+		$provider = $this->provider([$this->json([
+			'success' => true,
+			'data' => [
+				['Ref' => 'sender-1', 'Description' => 'ТОВ «Магазин»'],
+				['Ref' => 'sender-2', 'CounterpartyFullName' => 'ФОП Іваненко'],
+			],
+		])]);
+
+		$senders = $provider->listSenderCounterparties($this->credentials());
+
+		self::assertCount(2, $senders);
+		self::assertSame('sender-1', $senders[0]->ref);
+		self::assertSame('ТОВ «Магазин»', $senders[0]->name);
+		// Name falls back to CounterpartyFullName when Description is absent.
+		self::assertSame('ФОП Іваненко', $senders[1]->name);
+	}
+
+	public function testListSenderCounterpartiesReturnsEmptyOnFailure(): void
+	{
+		$provider = $this->provider([$this->json([
+			'success' => false,
+			'data' => [],
+			'errors' => ['API key is invalid'],
+		])]);
+
+		self::assertSame([], $provider->listSenderCounterparties($this->credentials()));
+	}
+
 	/**
 	 * @param MockResponse[] $responses
 	 */
@@ -180,13 +290,28 @@ class NovaPoshtaProviderTest extends TestCase
 	{
 		return new DeliveryShipmentRequest(
 			sender: new ShipmentParty(name: 'Shop', phone: '+380500000000'),
-			recipient: new ShipmentParty(name: 'Customer', phone: '+380671111111', attributes: ['cityRef' => 'city-1', 'warehouseRef' => 'wh-1']),
+			recipient: new ShipmentParty(name: 'Іваненко Іван', phone: '+380671111111', attributes: ['cityRef' => 'city-1', 'warehouseRef' => 'wh-1']),
 			parcels: [new ShipmentParcel('Goods', '1', '0.5', '100.0000')],
 			declaredValue: '100.0000',
 			currencyCode: 'UAH',
 			reference: 'SHP-1',
 			options: ['senderCityRef' => 'sender-city', 'senderRef' => 'sender-ref'],
 		);
+	}
+
+	/**
+	 * Successful Counterparty/save response: the recipient counterparty + contact created before
+	 * the waybill (Recipient Ref and nested ContactPerson Ref).
+	 */
+	private function recipientResponse(): MockResponse
+	{
+		return $this->json([
+			'success' => true,
+			'data' => [[
+				'Ref' => 'recipient-ref-1',
+				'ContactPerson' => ['success' => true, 'data' => [['Ref' => 'contact-ref-1']]],
+			]],
+		]);
 	}
 
 	/**

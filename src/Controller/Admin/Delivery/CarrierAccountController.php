@@ -161,6 +161,65 @@ class CarrierAccountController extends AbstractAdvancedController
 	}
 
 	/**
+	 * Select2 lookup of the account's sender counterparties from the carrier API. Lets an
+	 * operator pick the sender Ref instead of typing it; works only once the API key is stored
+	 * (decrypted server-side), mirroring the Test Connection action's credential handling.
+	 */
+	#[Route('/account/{account_id}/senders', name: 'senders', methods: ['GET'])]
+	#[IsGranted('delivery.carrier.manage')]
+	public function senders(
+		#[MapEntity(expr: 'repository.find(store_id)')]
+		Store $store,
+		#[MapEntity(id: 'carrier_id')]
+		DeliveryCarrier $carrier,
+		#[MapEntity(id: 'account_id')]
+		CarrierAccount $account,
+	): JsonResponse
+	{
+		$provider = $this->providerRegistry->getSenderProvider($carrier->getCode() ?? '');
+		if ($provider === null) {
+			return $this->select2([], $this->translator->trans('delivery.address.not_configured'));
+		}
+
+		$credentials = $this->accountManager->decryptCredentials($account);
+		$apiKey = $credentials->get('apiKey');
+		if ($apiKey === null || $apiKey === '') {
+			return $this->select2([], $this->translator->trans('delivery.account.sender_lookup.no_key'));
+		}
+
+		try {
+			$senders = $provider->listSenderCounterparties($credentials);
+		} catch (Throwable) {
+			return $this->select2([], $this->translator->trans('delivery.address.lookup_failed'));
+		}
+
+		$results = array_map(static fn ($sender): array => [
+			'id' => $sender->ref,
+			'text' => $sender->label(),
+		], $senders);
+
+		if ($results === []) {
+			return $this->select2([], $this->translator->trans('delivery.account.sender_lookup.empty'));
+		}
+
+		return $this->select2($results);
+	}
+
+	/**
+	 * @param array<int, array<string, mixed>> $results
+	 */
+	private function select2(array $results, ?string $notice = null): JsonResponse
+	{
+		$payload = ['results' => $results, 'pagination' => ['more' => false]];
+
+		if ($notice !== null) {
+			$payload['notice'] = $notice;
+		}
+
+		return $this->json($payload);
+	}
+
+	/**
 	 * Sensitive (credential) account-scope connection fields from the provider schema.
 	 *
 	 * @return CarrierSettingField[]
