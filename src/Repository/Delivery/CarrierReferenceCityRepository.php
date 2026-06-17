@@ -29,12 +29,26 @@ class CarrierReferenceCityRepository extends ServiceEntityRepository
 	 */
 	public function searchByName(DeliveryCarrier $carrier, string $query, int $limit = 30): array
 	{
+		// Rank exact name matches first, then name prefix, then name substring, and finally
+		// area/district matches, so searching "Харків"/"Київ" surfaces the city itself instead
+		// of being buried under alphabetically-earlier settlements that merely contain the term.
 		return $this->createQueryBuilder('city')
+			->addSelect(
+				'CASE'
+				. ' WHEN LOWER(city.name) = LOWER(:exact) THEN 0'
+				. ' WHEN LOWER(city.name) LIKE LOWER(:prefix) THEN 1'
+				. ' WHEN LOWER(city.name) LIKE LOWER(:like) THEN 2'
+				. ' ELSE 3'
+				. ' END AS HIDDEN relevance'
+			)
 			->andWhere('city.carrier = :carrier')
-			->andWhere('LOWER(city.name) LIKE LOWER(:query)')
+			->andWhere('(LOWER(city.name) LIKE LOWER(:like) OR LOWER(city.areaDescription) LIKE LOWER(:like))')
 			->setParameter('carrier', $carrier)
-			->setParameter('query', '%' . $query . '%')
-			->orderBy('city.name', 'ASC')
+			->setParameter('exact', $query)
+			->setParameter('prefix', $query . '%')
+			->setParameter('like', '%' . $query . '%')
+			->orderBy('relevance', 'ASC')
+			->addOrderBy('city.name', 'ASC')
 			->setMaxResults($limit)
 			->getQuery()
 			->getResult();

@@ -94,7 +94,6 @@
                         <div class="mb-2" data-delivery-address-target="structuredField">
                             <label class="form-label mb-1">{{ 'delivery.address.city'|trans }}</label>
                             <div class="order-delivery-combobox order-delivery-city-search">
-                                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                                 <input type="text" class="form-control"
                                        value="{{ form.vars.value and form.vars.value.deliveryCityName ? form.vars.value.deliveryCityName : '' }}"
                                        placeholder="{{ 'delivery.address.search_city'|trans }}"
@@ -177,7 +176,6 @@
 
                         <div class="form-check">
                             {{ form_widget(form.codEnabled, {attr: {form: order_form_id, class: 'form-check-input', 'data-delivery-address-target': 'codToggle', 'data-action': 'change->delivery-address#paymentChanged'}}) }}
-                            <label class="form-check-label" for="{{ form.codEnabled.vars.id }}">{{ 'delivery.address.cod'|trans }}</label>
                             {{ form_errors(form.codEnabled) }}
                         </div>
                         <div class="order-delivery-cod-details mt-1" data-delivery-address-target="codDetails" hidden>
