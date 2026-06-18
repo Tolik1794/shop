@@ -50,6 +50,27 @@ class BusinessConstraintsTest extends KernelTestCase
 		$this->entityManager->flush();
 	}
 
+	public function testCategorySlugMustBeUniqueWithinStore(): void
+	{
+		$store = $this->persistStore('cat-slug-store-' . uniqid());
+		$this->persistCategory($store, 'Cat A')->setSlug('shared-slug');
+		$this->persistCategory($store, 'Cat B')->setSlug('shared-slug');
+
+		$this->expectException(Exception::class);
+		$this->entityManager->flush();
+	}
+
+	public function testProductPublicIdMustBeUnique(): void
+	{
+		$store = $this->persistStore('product-public-id-store-' . uniqid());
+		$category = $this->persistCategory($store, 'Products');
+		$this->persistProduct($store, $category, 'SKU-A')->setPublicId('00000000000000000000000000000001');
+		$this->persistProduct($store, $category, 'SKU-B')->setPublicId('00000000000000000000000000000001');
+
+		$this->expectException(Exception::class);
+		$this->entityManager->flush();
+	}
+
 	public function testWarehouseNameMustBeUniqueWithinStore(): void
 	{
 		$store = $this->persistStore('warehouse-store-' . uniqid());

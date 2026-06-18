@@ -452,9 +452,14 @@ admin:
       parent: 'Parent category'
       path: 'Category path'
       children_count: 'Subcategories'
+      slug: 'Slug'
+      slug_help: 'Leave blank to generate from the name.'
+      seo_title: 'SEO title'
+      seo_description: 'SEO description'
     sections:
       basic: 'Basic information'
       details: 'Category details'
+      seo: 'SEO'
     search:
       label: 'Search categories'
       placeholder: 'Search categories'
@@ -493,6 +498,23 @@ admin:
       spare_part: 'Spare parts'
       hardware: 'Hardware'
       related: 'Related'
+    sections:
+      content_seo: 'Content & SEO'
+    fields:
+      slug: 'Slug'
+      slug_help: 'Leave blank to generate from the name.'
+      short_description: 'Short description'
+      description: 'Description'
+      seo_title: 'SEO title'
+      seo_description: 'SEO description'
+    images:
+      title: 'Images'
+      add: 'Add images'
+      alt: 'Alt text'
+      sort_order: 'Order'
+      remove: 'Remove'
+      empty: 'No images yet.'
+      invalid_type: 'Please upload a JPEG, PNG or WebP image.'
   product_price:
     recipe_calculation:
       button: 'Calculate from recipe'

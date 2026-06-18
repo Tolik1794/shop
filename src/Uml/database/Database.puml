@@ -15,6 +15,7 @@ package "02 Catalog" as Catalog {
     entity Category
     entity Unit
     entity Product
+    entity ProductImage
     entity ProductPrice
     entity ProductDiscountRule
     entity ProductDiscountTarget
@@ -116,6 +117,7 @@ Currency |o--o{ InventoryDocument
 
 Category ||--o{ Product
 Unit ||--o{ Product
+Product ||--o{ ProductImage
 Product ||--o{ ProductPrice
 Product ||--o{ ProductDiscountTarget
 Category ||--o{ ProductDiscountTarget

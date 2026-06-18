@@ -51,6 +51,9 @@
                         <div class="col-12 col-md-6">
                             {{ form_row(form.parent) }}
                         </div>
+                        <div class="col-12 col-md-6">
+                            {{ form_row(form.slug) }}
+                        </div>
                         <div class="col-12">
                             {{ form_row(form.description) }}
                         </div>
@@ -59,6 +62,22 @@
                                 {{ form_row(form.markupPercent) }}
                             </div>
                         {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">{{ 'admin.category.sections.seo'|trans }}</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            {{ form_row(form.seoTitle) }}
+                        </div>
+                        <div class="col-12">
+                            {{ form_row(form.seoDescription) }}
+                        </div>
                     </div>
                 </div>
             </div>

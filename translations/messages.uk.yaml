@@ -465,9 +465,14 @@ admin:
       children_count: 'Підкатегорії'
       markup_percent: 'Націнка, %'
       markup_percent_help: 'Порожньо — успадковується від батьківської категорії або налаштування магазину.'
+      slug: 'Слаг'
+      slug_help: 'Залиште порожнім, щоб згенерувати з назви.'
+      seo_title: 'SEO-заголовок'
+      seo_description: 'SEO-опис'
     sections:
       basic: 'Основна інформація'
       details: 'Деталі категорії'
+      seo: 'SEO'
     search:
       label: 'Пошук категорій'
       placeholder: 'Пошук категорій'
@@ -497,9 +502,24 @@ admin:
     sections:
       basic: 'Основна інформація'
       availability_pricing: 'Доступність і ціна'
+      content_seo: 'Контент і SEO'
     fields:
       auto_pricing: 'Автоматичне ціноутворення'
       auto_pricing_help: 'Ціна продажу перераховується автоматично від собівартості та націнки при оприбуткуванні чи виробництві. Вимикається автоматично після ручної зміни регулярної ціни.'
+      slug: 'Слаг'
+      slug_help: 'Залиште порожнім, щоб згенерувати з назви.'
+      short_description: 'Короткий опис'
+      description: 'Опис'
+      seo_title: 'SEO-заголовок'
+      seo_description: 'SEO-опис'
+    images:
+      title: 'Зображення'
+      add: 'Додати зображення'
+      alt: 'Alt-текст'
+      sort_order: 'Порядок'
+      remove: 'Видалити'
+      empty: 'Зображень ще немає.'
+      invalid_type: 'Завантажте зображення у форматі JPEG, PNG або WebP.'
     parameters:
       title: 'Параметри товару'
       add: 'Додати параметр'

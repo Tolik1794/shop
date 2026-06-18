@@ -14,6 +14,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(repositoryClass: CategoryRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_category_store_parent_name', columns: ['store_id', 'parent_id', 'name'], options: ['where' => '(parent_id IS NOT NULL)'])]
 #[ORM\UniqueConstraint(name: 'uniq_category_store_root_name', columns: ['store_id', 'name'], options: ['where' => '(parent_id IS NULL)'])]
+#[ORM\UniqueConstraint(name: 'uniq_category_public_id', columns: ['public_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_category_store_slug', columns: ['store_id', 'slug'])]
 class Category
 {
 	#[ORM\Id]
@@ -21,11 +23,29 @@ class Category
 	#[ORM\Column]
 	private ?int $id = null;
 
+	/** Opaque stable identifier exposed to the storefront API. */
+	#[ORM\Column(length: 32)]
+	private ?string $publicId = null;
+
 	#[ORM\Column(length: 255)]
 	private ?string $name = null;
 
+	/** URL-friendly identifier, unique within the store. */
+	#[ORM\Column(length: 255)]
+	private ?string $slug = null;
+
 	#[ORM\Column(length: 255, nullable: true)]
 	private ?string $description = null;
+
+	#[ORM\Column(length: 255, nullable: true)]
+	private ?string $seoTitle = null;
+
+	#[ORM\Column(length: 500, nullable: true)]
+	private ?string $seoDescription = null;
+
+	/** Monotonic counter bumped on every save; used by the storefront sync to detect changes. */
+	#[ORM\Column]
+	private int $revision = 1;
 
 	#[ORM\Column]
 	private int $level = 0;
@@ -100,6 +120,18 @@ class Category
 		return $this->id;
 	}
 
+	public function getPublicId(): ?string
+	{
+		return $this->publicId;
+	}
+
+	public function setPublicId(string $publicId): self
+	{
+		$this->publicId = $publicId;
+
+		return $this;
+	}
+
 	public function getName(): ?string
 	{
 		return $this->name;
@@ -112,6 +144,18 @@ class Category
 		return $this;
 	}
 
+	public function getSlug(): ?string
+	{
+		return $this->slug;
+	}
+
+	public function setSlug(?string $slug): self
+	{
+		$this->slug = $slug;
+
+		return $this;
+	}
+
 	public function getDescription(): ?string
 	{
 		return $this->description;
@@ -120,6 +164,44 @@ class Category
 	public function setDescription(?string $description): self
 	{
 		$this->description = $description;
+
+		return $this;
+	}
+
+	public function getSeoTitle(): ?string
+	{
+		return $this->seoTitle;
+	}
+
+	public function setSeoTitle(?string $seoTitle): self
+	{
+		$this->seoTitle = $seoTitle;
+
+		return $this;
+	}
+
+	public function getSeoDescription(): ?string
+	{
+		return $this->seoDescription;
+	}
+
+	public function setSeoDescription(?string $seoDescription): self
+	{
+		$this->seoDescription = $seoDescription;
+
+		return $this;
+	}
+
+	public function getRevision(): int
+	{
+		return $this->revision;
+	}
+
+	/** Advances the sync revision and refreshes the change timestamp. */
+	public function bumpRevision(): self
+	{
+		$this->revision++;
+		$this->updatedAt = new DateTimeImmutable();
 
 		return $this;
 	}

@@ -10,6 +10,7 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
+use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
@@ -48,6 +49,19 @@ class CategoryType extends AbstractType
 				'disabled' => false,
 		        'label' => 'admin.category.fields.parent',
 		        'attr' => ['class' => 'select2'],
+	        ])
+	        ->add('slug', TextType::class, [
+		        'required' => false,
+		        'label' => 'admin.category.fields.slug',
+		        'help' => 'admin.category.fields.slug_help',
+	        ])
+	        ->add('seoTitle', TextType::class, [
+		        'required' => false,
+		        'label' => 'admin.category.fields.seo_title',
+	        ])
+	        ->add('seoDescription', TextareaType::class, [
+		        'required' => false,
+		        'label' => 'admin.category.fields.seo_description',
 	        ])
         ;
 

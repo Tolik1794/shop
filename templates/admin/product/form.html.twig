@@ -53,8 +53,63 @@
                         <div class="col-12 col-md-6">
                             {{ form_row(form.unit) }}
                         </div>
-                        <div class="col-12">
+                        <div class="col-12 col-md-6">
+                            {{ form_row(form.slug) }}
+                        </div>
+                        <div class="col-12 col-md-6">
                             {{ form_row(form.productKind) }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">{{ 'admin.product.sections.content_seo'|trans }}</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            {{ form_row(form.shortDescription) }}
+                        </div>
+                        <div class="col-12">
+                            {{ form_row(form.description) }}
+                        </div>
+                        <div class="col-12">
+                            {{ form_row(form.seoTitle) }}
+                        </div>
+                        <div class="col-12">
+                            {{ form_row(form.seoDescription) }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title mb-0">{{ 'admin.product.images.title'|trans }}</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row g-3">
+                        {% for image in form.images %}
+                            <div class="col-12 col-md-6 col-lg-4">
+                                <div class="border rounded p-2 h-100">
+                                    {% if image.vars.data.fileName %}
+                                        <img src="{{ product_image_path(image.vars.data.fileName)|imagine_filter('product_thumbnail') }}"
+                                             alt="{{ image.vars.data.alt }}" class="img-fluid mb-2 rounded">
+                                    {% endif %}
+                                    {{ form_row(image.alt) }}
+                                    {{ form_row(image.sortOrder) }}
+                                    {{ form_row(image.remove) }}
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="col-12">
+                                <p class="text-muted small mb-0">{{ 'admin.product.images.empty'|trans }}</p>
+                            </div>
+                        {% endfor %}
+                        <div class="col-12">
+                            {{ form_row(form.newImages) }}
                         </div>
                     </div>
                 </div>

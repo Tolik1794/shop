@@ -8,7 +8,7 @@
 | 2 | OpenAPI-контракт | `completed` |
 | 3 | StorefrontIntegration, admin CRUD, RBAC і керування токенами | `completed` |
 | 4 | Stateless authentication, problem details і request correlation | `completed` |
-| 5 | SEO та media-модель каталогу, міграція, UML та i18n | `pending` |
+| 5 | SEO та media-модель каталогу, міграція, UML та i18n | `completed` |
 | 6 | Catalog snapshot та incremental changes | `pending` |
 | 7 | Transactional outbox, webhooks і reconcile | `pending` |
 | 8 | Read model на клієнтському backend | `pending` |
@@ -20,7 +20,7 @@
 | 14 | Загальна документація, UML та переклади | `pending` |
 | 15 | Пілотний rollout | `pending` |
 
-Поточна точка: **етап 4 завершено; наступний етап — 5, SEO та media-модель каталогу, міграція, UML та i18n**.
+Поточна точка: **етап 5 завершено; наступний етап — 6, catalog snapshot та incremental changes**.
 
 ### Правила виконання етапів
 
@@ -518,3 +518,48 @@ sequenceDiagram
   - `git diff --check`.
 - Git commit: не створювався.
 - Наступний етап: **5 — SEO та media-модель каталогу, міграція, UML та i18n**.
+
+### Етап 5 — завершено
+
+- Дата: `2026-06-18`.
+- Результат:
+  - додано до `Category` поля `publicId`, `slug`, `seoTitle`, `seoDescription`, `revision` з unique-індексами `(public_id)` і `(store_id, slug)`;
+  - додано до `Product` поля `publicId`, `slug`, `shortDescription`, `description`, `seoTitle`, `seoDescription`, `revision`, зв'язок `images` та unique-індекси `(public_id)`, `(store_id, slug)`;
+  - додано сутність `ProductImage` (`publicId`, `fileName`, `alt`, `sortOrder`) з FK `ON DELETE CASCADE` і unique `(public_id)`;
+  - публікаційним сигналом залишено наявний `ActiveStatusEnum.status` (ACTIVE = опубліковано), нового поля не додавали;
+  - `revision` — звичайний лічильник, що інкрементується менеджером (`bumpRevision`), без `#[ORM\Version]`, щоб не нав'язувати optimistic-lock і stale-form на всі правки каталогу;
+  - додано сервіси `PublicIdGenerator` і `CatalogSlugGenerator` (AsciiSlugger + унікальність у межах магазину);
+  - `CategoryManager`/`ProductManager.save` призначають publicId, генерують унікальний slug і бампають revision; `ProductManager.addUploadedImages` завантажує файли через наявний `FileUploader` у теку `/product/image`;
+  - `CatalogIdentityListener` (prePersist) гарантує `publicId`/`slug` на будь-якому шляху persist (фікстури, тести, ad-hoc) — без правок десятків наявних тест-хелперів;
+  - `ProductImageFileListener` (postRemove) видаляє файл зображення з диска при видаленні рядка;
+  - форми `CategoryType`/`ProductType` розширено полями slug/SEO/описів; додано `ProductImageType` і мультизавантаження `newImages`; адмін-шаблони показують мініатюри через нову Twig-функцію `product_image_path` + `imagine_filter`;
+  - додано LiipImagine filter sets `product_thumbnail`, `product_gallery`;
+  - оновлено UML `02_Catalog`, `10_Database_Invariants_And_Indexes`, `Database` (+ SVG), переклади en/uk та `docs/admin-user-guide.md`.
+- Основні змінені/додані файли:
+  - `src/Entity/Category.php`, `src/Entity/Product.php`, `src/Entity/ProductImage.php`;
+  - `src/Repository/ProductImageRepository.php`;
+  - `src/Service/Catalog/PublicIdGenerator.php`, `src/Service/Catalog/CatalogSlugGenerator.php`;
+  - `src/Manager/CategoryManager.php`, `src/Manager/ProductManager.php`;
+  - `src/EventListener/CatalogIdentityListener.php`, `src/EventListener/ProductImageFileListener.php`;
+  - `src/Form/Admin/Type/CategoryType.php`, `src/Form/Admin/Type/ProductType.php`, `src/Form/Admin/Type/ProductImageType.php`;
+  - `src/Controller/Admin/ProductController.php`;
+  - `src/Twig/CatalogImageExtension.php`;
+  - `templates/admin/category/form.html.twig`, `templates/admin/product/form.html.twig`;
+  - `config/packages/liip_imagine.yaml`;
+  - `migrations/Version20260618190000.php`;
+  - `src/Uml/database/02_Catalog.*`, `10_Database_Invariants_And_Indexes.*`, `Database.*`;
+  - `translations/messages.en.yaml`, `translations/messages.uk.yaml`, `docs/admin-user-guide.md`;
+  - `tests/Service/Catalog/*`, `tests/Manager/ProductManagerCatalogTest.php`, `tests/Database/BusinessConstraintsTest.php`.
+- Перевірки:
+  - `php bin/console lint:container`;
+  - `php bin/console lint:twig templates`;
+  - `php bin/console lint:yaml config/packages/liip_imagine.yaml translations/messages.en.yaml translations/messages.uk.yaml`;
+  - `php bin/console debug:translation uk --domain=messages --only-missing`: missing-ключів немає;
+  - `php bin/console doctrine:migrations:migrate --dry-run --no-interaction`: 1 нова міграція, 32 SQL;
+  - стейдж-5 міграцію застосовано до **тестової** БД (з дозволу); dev/prod не змінювалися;
+  - `php bin/console doctrine:schema:validate` (test): mapping коректний і БД синхронна;
+  - PHPUnit: каталожні тести (13) + регресійний прогін product/category/order/warehouse/storefront (84) — успішно;
+  - PlantUML SVG перегенеровано локально;
+  - `git diff --check`.
+- Git commit: не створювався.
+- Наступний етап: **6 — catalog snapshot та incremental changes**.

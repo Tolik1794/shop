@@ -14,6 +14,8 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: ProductRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_product_store_code', columns: ['store_id', 'code'])]
+#[ORM\UniqueConstraint(name: 'uniq_product_public_id', columns: ['public_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_product_store_slug', columns: ['store_id', 'slug'])]
 class Product
 {
     #[ORM\Id]
@@ -21,11 +23,35 @@ class Product
     #[ORM\Column]
     private ?int $id = null;
 
+    /** Opaque stable identifier exposed to the storefront API. */
+    #[ORM\Column(length: 32)]
+    private ?string $publicId = null;
+
     #[ORM\Column(length: 255)]
     private ?string $name = null;
 
     #[ORM\Column(length: 255)]
     private ?string $code = null;
+
+    /** URL-friendly identifier, unique within the store. */
+    #[ORM\Column(length: 255)]
+    private ?string $slug = null;
+
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $shortDescription = null;
+
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $description = null;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $seoTitle = null;
+
+    #[ORM\Column(length: 500, nullable: true)]
+    private ?string $seoDescription = null;
+
+    /** Monotonic counter bumped on every save; used by the storefront sync to detect changes. */
+    #[ORM\Column]
+    private int $revision = 1;
 
 	#[ORM\Column]
 	private ?bool $canBeSold = null;
@@ -115,6 +141,15 @@ class Product
     #[ORM\OrderBy(['sortOrder' => 'ASC', 'id' => 'ASC'])]
     private Collection $productRelations;
 
+    #[ORM\OneToMany(
+		targetEntity: ProductImage::class,
+	    mappedBy: 'product',
+	    cascade: ['persist'],
+	    orphanRemoval: true
+    )]
+    #[ORM\OrderBy(['sortOrder' => 'ASC', 'id' => 'ASC'])]
+    private Collection $images;
+
     public function __construct()
     {
 		$this->status = ActiveStatusEnum::ACTIVE;
@@ -125,11 +160,24 @@ class Product
 		$this->productPrices = new ArrayCollection();
         $this->productParameters = new ArrayCollection();
         $this->productRelations = new ArrayCollection();
+        $this->images = new ArrayCollection();
     }
 
     public function getId(): ?int
     {
         return $this->id;
+    }
+
+    public function getPublicId(): ?string
+    {
+        return $this->publicId;
+    }
+
+    public function setPublicId(string $publicId): self
+    {
+        $this->publicId = $publicId;
+
+        return $this;
     }
 
     public function getName(): ?string
@@ -152,6 +200,80 @@ class Product
     public function setCode(string $code): self
     {
         $this->code = $code;
+
+        return $this;
+    }
+
+    public function getSlug(): ?string
+    {
+        return $this->slug;
+    }
+
+    public function setSlug(?string $slug): self
+    {
+        $this->slug = $slug;
+
+        return $this;
+    }
+
+    public function getShortDescription(): ?string
+    {
+        return $this->shortDescription;
+    }
+
+    public function setShortDescription(?string $shortDescription): self
+    {
+        $this->shortDescription = $shortDescription;
+
+        return $this;
+    }
+
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
+    public function setDescription(?string $description): self
+    {
+        $this->description = $description;
+
+        return $this;
+    }
+
+    public function getSeoTitle(): ?string
+    {
+        return $this->seoTitle;
+    }
+
+    public function setSeoTitle(?string $seoTitle): self
+    {
+        $this->seoTitle = $seoTitle;
+
+        return $this;
+    }
+
+    public function getSeoDescription(): ?string
+    {
+        return $this->seoDescription;
+    }
+
+    public function setSeoDescription(?string $seoDescription): self
+    {
+        $this->seoDescription = $seoDescription;
+
+        return $this;
+    }
+
+    public function getRevision(): int
+    {
+        return $this->revision;
+    }
+
+    /** Advances the sync revision and refreshes the change timestamp. */
+    public function bumpRevision(): self
+    {
+        $this->revision++;
+        $this->updatedAt = new DateTimeImmutable();
 
         return $this;
     }
@@ -495,6 +617,35 @@ class Product
             // set the owning side to null (unless already changed)
             if ($productRelation->getProduct() === $this) {
                 $productRelation->setProduct(null);
+            }
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, ProductImage>
+     */
+    public function getImages(): Collection
+    {
+        return $this->images;
+    }
+
+    public function addImage(ProductImage $image): self
+    {
+        if (!$this->images->contains($image)) {
+            $this->images->add($image);
+            $image->setProduct($this);
+        }
+
+        return $this;
+    }
+
+    public function removeImage(ProductImage $image): self
+    {
+        if ($this->images->removeElement($image)) {
+            if ($image->getProduct() === $this) {
+                $image->setProduct(null);
             }
         }
 

@@ -19,12 +19,17 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
+use Symfony\Component\Form\Extension\Core\Type\FileType;
+use Symfony\Component\Form\Extension\Core\Type\TextareaType;
+use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormEvent;
 use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
+use Symfony\Component\Validator\Constraints\All;
+use Symfony\Component\Validator\Constraints\File;
 
 class ProductType extends AbstractType
 {
@@ -82,7 +87,69 @@ class ProductType extends AbstractType
 		        'by_reference' => false,
 		        'label' => 'admin.product.relations.title',
 	        ])
+	        ->add('slug', TextType::class, [
+		        'required' => false,
+		        'label' => 'admin.product.fields.slug',
+		        'help' => 'admin.product.fields.slug_help',
+	        ])
+	        ->add('shortDescription', TextareaType::class, [
+		        'required' => false,
+		        'label' => 'admin.product.fields.short_description',
+	        ])
+	        ->add('description', TextareaType::class, [
+		        'required' => false,
+		        'label' => 'admin.product.fields.description',
+	        ])
+	        ->add('seoTitle', TextType::class, [
+		        'required' => false,
+		        'label' => 'admin.product.fields.seo_title',
+	        ])
+	        ->add('seoDescription', TextareaType::class, [
+		        'required' => false,
+		        'label' => 'admin.product.fields.seo_description',
+	        ])
+	        ->add('images', CollectionType::class, [
+		        'entry_type' => ProductImageType::class,
+		        'entry_options' => ['label' => false],
+		        'allow_add' => false,
+		        'allow_delete' => true,
+		        'by_reference' => false,
+		        'label' => false,
+	        ])
+	        ->add('newImages', FileType::class, [
+		        'mapped' => false,
+		        'required' => false,
+		        'multiple' => true,
+		        'label' => 'admin.product.images.add',
+		        'constraints' => [
+			        new All([
+				        'constraints' => [
+					        new File(
+						        maxSize: '5M',
+						        mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+						        mimeTypesMessage: 'admin.product.images.invalid_type',
+					        ),
+				        ],
+			        ]),
+		        ],
+	        ])
         ;
+
+		// Drop image rows the user marked for removal; orphanRemoval then deletes them.
+		$builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event): void {
+			$data = $event->getData();
+			if (!is_array($data) || !isset($data['images']) || !is_array($data['images'])) {
+				return;
+			}
+
+			foreach ($data['images'] as $key => $imageData) {
+				if (is_array($imageData) && !empty($imageData['remove'])) {
+					unset($data['images'][$key]);
+				}
+			}
+
+			$event->setData($data);
+		});
 
 		if ($options['manage_pricing']) {
 			$builder->add('autoPricing', CheckboxType::class, [

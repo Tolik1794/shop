@@ -136,6 +136,7 @@ class ProductController extends AbstractAdvancedController
 		$form->handleRequest($request);
 
 		if ($form->isSubmitted() && $form->isValid()) {
+			$this->productManager->addUploadedImages($product, $form->get('newImages')->getData() ?? []);
 			$this->productManager->save($product);
 			$this->productRelationManager->syncMirrors($product);
 
@@ -165,6 +166,7 @@ class ProductController extends AbstractAdvancedController
 		$form->handleRequest($request);
 
 		if ($form->isSubmitted() && $form->isValid()) {
+			$this->productManager->addUploadedImages($product, $form->get('newImages')->getData() ?? []);
 			$this->productManager->save($product);
 			$this->productRelationManager->syncMirrors($product);
 

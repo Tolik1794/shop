@@ -40,11 +40,16 @@ enum ProductRelationTypeEnum {
 entity Category {
     * id: int
     --
+    * publicId: string(32) <<unique>>
     * name: string(255)
+    * slug: string(255)
     description: string(255)?
+    seoTitle: string(255)?
+    seoDescription: string(500)?
     * level: int
     markupPercent: decimal(7, 4)?
     * status: ActiveStatusEnum
+    * revision: int
     * createdAt: DateTimeImmutable
     * updatedAt: DateTimeImmutable
     deletedAt: DateTimeImmutable?
@@ -87,8 +92,14 @@ entity Unit {
 entity Product {
     * id: int
     --
+    * publicId: string(32) <<unique>>
     * name: string(255)
     * code: string(255)
+    * slug: string(255)
+    shortDescription: text?
+    description: text?
+    seoTitle: string(255)?
+    seoDescription: string(500)?
     * canBeSold: bool
     * canBePurchased: bool
     * canBeManufactured: bool
@@ -100,6 +111,7 @@ entity Product {
     widthCm: decimal(10, 2)?
     heightCm: decimal(10, 2)?
     * status: ActiveStatusEnum
+    * revision: int
     * createdAt: DateTimeImmutable
     * updatedAt: DateTimeImmutable
     deletedAt: DateTimeImmutable?
@@ -108,6 +120,17 @@ entity Product {
     createdBy: User?
     updatedBy: User?
     * productKind: ProductKindEnum
+}
+
+entity ProductImage {
+    * id: int
+    --
+    * publicId: string(32) <<unique>>
+    * fileName: string(255)
+    alt: string(255)?
+    * sortOrder: smallint
+    * createdAt: DateTimeImmutable
+    * product: Product
 }
 
 entity ProductPrice {
@@ -215,11 +238,17 @@ ProductParameterName ||--o{ CategoryProductParameterName : allowed for category
 Product ||--o{ ProductRelation : owns relations
 Product ||--o{ ProductRelation : referenced as related
 ProductRelationTypeEnum ||--o{ ProductRelation : classifies
+Product ||--o{ ProductImage : has images
 
 note right of Category
   Unique:
   (store_id, parent_id, name) when parent_id is not null
   (store_id, name) when parent_id is null
+  (public_id)
+  (store_id, slug)
+
+  publicId and slug are exposed to the storefront API.
+  revision is bumped on every save for change-based sync.
 end note
 
 note right of CategoryAdditionalName
@@ -235,6 +264,12 @@ end note
 note right of Product
   Unique:
   (store_id, code)
+  (public_id)
+  (store_id, slug)
+
+  publicId, slug, descriptions, SEO fields and images are exposed
+  to the storefront API. revision is bumped on every save for
+  change-based sync.
 
   unit is a reference to Unit to avoid inconsistent text values like:
   шт, шт., штук, pcs.
@@ -323,6 +358,17 @@ end note
 note right of ProductParameter
   Unique:
   (product_id, product_parameter_name_id)
+end note
+
+note right of ProductImage
+  Ordered product gallery images for the storefront.
+
+  Unique:
+  (public_id)
+
+  fileName stores only the file name under the product image
+  upload folder. ON DELETE CASCADE removes images with the product;
+  the stored file is removed by a postRemove listener.
 end note
 
 note right of ProductRelation
