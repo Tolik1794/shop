@@ -281,3 +281,12 @@ Frontend is located in `assets/` and Twig templates:
 - `public/images/` - public images.
 - `public/index.php` - Symfony front controller.
 - `public/build/` - generated Encore output. Do not edit manually.
+
+## Language and communication
+
+- Always communicate with the user in Ukrainian.
+- Write plans, explanations, summaries, questions, and final responses in Ukrainian.
+- Ask clarification questions in Ukrainian.
+- Keep code, class names, method names, variable names, routes, commands, SQL, migrations, logs, and error messages in their original language.
+- Do not translate technical identifiers or existing project terms.
+- If the user writes in another language, still answer in Ukrainian unless explicitly asked otherwise.
