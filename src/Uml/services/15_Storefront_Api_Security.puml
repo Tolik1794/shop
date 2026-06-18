@@ -1,0 +1,101 @@
+@startuml
+
+title 15. Storefront API request edge (auth, problem details, correlation)
+
+class StorefrontApiFirewall <<firewall>> {
+  pattern ^/(?:uk/)?api/storefront/v1
+  stateless, Bearer access_token
+}
+
+class StorefrontAccessTokenHandler <<security>> {
+  + getUserBadgeFrom(token): UserBadge
+}
+
+class StorefrontTokenService <<service>> {
+  + parse(token)
+  + matches(integration, token)
+}
+
+class StorefrontIntegrationRepository <<repository>> {
+  + findOneByPublicId(publicId)
+  + touchLastUsedAt(id, now)
+}
+
+class StorefrontApiUser <<security>> {
+  + getRoles(): ROLE_STOREFRONT[(_ACTIVE)]
+  + getPublicId()
+  + getStoreId()
+}
+
+class StorefrontApiEntryPoint <<security>> {
+  + start(): 401 problem+json
+  (missing token)
+}
+
+class StorefrontApiFailureHandler <<security>> {
+  + onAuthenticationFailure(): 401 problem+json
+  (invalid token)
+}
+
+class StorefrontLoginSuccessSubscriber <<subscriber>> {
+  onLoginSuccess(): throttled touchLastUsedAt
+}
+
+class StorefrontRequestIdSubscriber <<subscriber>> {
+  REQUEST: resolve X-Request-Id
+  RESPONSE: echo X-Request-Id
+}
+
+class StorefrontApiExceptionSubscriber <<subscriber>> {
+  EXCEPTION: map -> problem+json
+}
+
+class ProblemDetailsFactory <<service>> {
+  + create(status, code, title, requestId)
+  + validation(requestId, violations)
+}
+
+class StorefrontApiRequest <<service>> {
+  + matches(request)
+  + requestId(request)
+}
+
+class PingController <<controller>> {
+  GET /api/storefront/v1/ping
+}
+
+StorefrontApiFirewall --> StorefrontAccessTokenHandler
+StorefrontApiFirewall --> StorefrontApiEntryPoint
+StorefrontApiFirewall --> StorefrontApiFailureHandler
+StorefrontApiFailureHandler --> ProblemDetailsFactory
+StorefrontApiFailureHandler --> StorefrontApiRequest
+StorefrontAccessTokenHandler --> StorefrontIntegrationRepository
+StorefrontAccessTokenHandler --> StorefrontTokenService
+StorefrontAccessTokenHandler --> StorefrontApiUser
+StorefrontLoginSuccessSubscriber --> StorefrontIntegrationRepository
+StorefrontApiEntryPoint --> ProblemDetailsFactory
+StorefrontApiExceptionSubscriber --> ProblemDetailsFactory
+StorefrontApiEntryPoint --> StorefrontApiRequest
+StorefrontApiExceptionSubscriber --> StorefrontApiRequest
+StorefrontRequestIdSubscriber --> StorefrontApiRequest
+PingController --> StorefrontApiUser
+
+note bottom of StorefrontAccessTokenHandler
+  Malformed / unknown / revoked / expired-grace
+  token -> BadCredentials -> 401.
+  Inactive integration authenticates but lacks
+  ROLE_STOREFRONT_ACTIVE -> 403 via access_control.
+end note
+
+note bottom of StorefrontApiExceptionSubscriber
+  Runs after the firewall exception listener.
+  403 / 404 / 409 / generic 500 mapped to RFC 9457.
+  No internal message leaked outside debug.
+end note
+
+note bottom of StorefrontIntegrationRepository
+  touchLastUsedAt is a DQL update; it does not
+  bump the optimistic-lock version column.
+end note
+
+@enduml

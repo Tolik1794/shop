@@ -7,7 +7,7 @@
 | 1 | Основна специфікація, ownership-матриця, словник і sequence diagrams | `completed` |
 | 2 | OpenAPI-контракт | `completed` |
 | 3 | StorefrontIntegration, admin CRUD, RBAC і керування токенами | `completed` |
-| 4 | Stateless authentication, problem details і request correlation | `pending` |
+| 4 | Stateless authentication, problem details і request correlation | `completed` |
 | 5 | SEO та media-модель каталогу, міграція, UML та i18n | `pending` |
 | 6 | Catalog snapshot та incremental changes | `pending` |
 | 7 | Transactional outbox, webhooks і reconcile | `pending` |
@@ -20,7 +20,7 @@
 | 14 | Загальна документація, UML та переклади | `pending` |
 | 15 | Пілотний rollout | `pending` |
 
-Поточна точка: **етап 3 завершено; наступний етап — 4, stateless authentication, problem details і request correlation**.
+Поточна точка: **етап 4 завершено; наступний етап — 5, SEO та media-модель каталогу, міграція, UML та i18n**.
 
 ### Правила виконання етапів
 
@@ -475,3 +475,46 @@ sequenceDiagram
 - Повний PHPUnit suite зупинено після 481/572 тестів через тривалу відсутність прогресу в наявному блоці `StockReservationServiceTest`; тести етапу 3 окремо проходять.
 - Git commit: не створювався.
 - Наступний етап: **4 — stateless authentication, problem details і request correlation**.
+
+### Етап 4 — завершено
+
+- Дата: `2026-06-18`.
+- Результат:
+  - додано stateless firewall `storefront_api` для `^/(?:uk/)?api/storefront/v1` з Bearer access-token автентифікацією;
+  - реалізовано `StorefrontAccessTokenHandler`, який резолвить токен у `StorefrontIntegration` через новий `findOneByPublicId` і `StorefrontTokenService::matches` (malformed/unknown/revoked/expired-grace → 401);
+  - неактивна інтеграція автентифікується, але без `ROLE_STOREFRONT_ACTIVE`, тому access-control повертає 403;
+  - додано `StorefrontApiEntryPoint` (missing token) і `StorefrontApiFailureHandler` (invalid token), обидва віддають однаковий 401 problem+json;
+  - реалізовано RFC 9457 `application/problem+json` через `ProblemDetailsFactory` і `StorefrontApiExceptionSubscriber` (403/404/409/500, без витоку внутрішніх повідомлень поза debug);
+  - реалізовано кореляцію `X-Request-Id` через `StorefrontRequestIdSubscriber` (приймає безпечний клієнтський id або генерує, відлунює у відповіді);
+  - додано version-safe throttled оновлення `lastUsedAt` через `StorefrontLoginSuccessSubscriber` і `touchLastUsedAt` DQL update (не чіпає `version`);
+  - додано пробний `GET /api/storefront/v1/ping`;
+  - додано service UML `15_Storefront_Api_Security` зі згенерованим SVG і оновлено `docs/services/storefront-integrations.md`.
+- Основні змінені/додані файли:
+  - `config/packages/security.yaml`;
+  - `src/Security/Storefront/StorefrontApiUser.php`;
+  - `src/Security/Storefront/StorefrontAccessTokenHandler.php`;
+  - `src/Security/Storefront/StorefrontApiEntryPoint.php`;
+  - `src/Security/Storefront/StorefrontApiFailureHandler.php`;
+  - `src/Service/Storefront/ProblemDetailsFactory.php`;
+  - `src/Service/Storefront/StorefrontApiRequest.php`;
+  - `src/EventSubscriber/StorefrontRequestIdSubscriber.php`;
+  - `src/EventSubscriber/StorefrontApiExceptionSubscriber.php`;
+  - `src/EventSubscriber/StorefrontLoginSuccessSubscriber.php`;
+  - `src/Controller/Api/Storefront/PingController.php`;
+  - `src/Repository/StorefrontIntegrationRepository.php`;
+  - `src/Uml/services/15_Storefront_Api_Security.puml` + `.svg`;
+  - `docs/services/storefront-integrations.md`;
+  - `tests/Security/Storefront/StorefrontAccessTokenHandlerTest.php`;
+  - `tests/Controller/StorefrontApiAuthTest.php`.
+- Перевірки:
+  - `php bin/console lint:container`;
+  - `php bin/console lint:yaml config/packages/security.yaml`;
+  - `php bin/console lint:twig templates`;
+  - `php bin/console debug:router | grep storefront`: `/api/storefront/v1/ping` (+`/uk/` варіант) зареєстровано;
+  - `php bin/console doctrine:schema:validate --skip-sync`: mapping валідний;
+  - `php bin/console debug:translation uk --domain=messages --only-missing`: нових ключів немає (API problem titles — стабільні машинні рядки, не admin UI);
+  - стейдж-3 міграцію застосовано до **тестової** БД (з дозволу) для функціональних тестів; dev/prod БД не змінювалися, нової міграції етап не додає;
+  - 27 storefront PHPUnit-тестів: успішно, 62 assertions (6 unit handler + 7 functional auth + 14 наявних стейдж-3);
+  - `git diff --check`.
+- Git commit: не створювався.
+- Наступний етап: **5 — SEO та media-модель каталогу, міграція, UML та i18n**.
