@@ -47,8 +47,26 @@ final class ExternalApiPayloadRedactor
 				return $value;
 			}
 		}
+		if (is_string($value)) {
+			return $this->redactText($value);
+		}
 
 		return $value;
+	}
+
+	private function redactText(string $value): string
+	{
+		$value = preg_replace(
+			'~(<([a-z0-9_-]*(?:api[_-]?key|token|password|secret)[a-z0-9_-]*)>)[^<]*(</\2>)~i',
+			'$1' . self::MASK . '$3',
+			$value,
+		) ?? $value;
+
+		return preg_replace(
+			'~([a-z0-9_-]*(?:api[_-]?key|token|password|secret)[a-z0-9_-]*)(\s*[:=]\s*)([^&\s,;]+)~i',
+			'$1$2' . self::MASK,
+			$value,
+		) ?? $value;
 	}
 
 	private function looksLikeJson(string $value): bool

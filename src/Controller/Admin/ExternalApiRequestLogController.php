@@ -7,6 +7,8 @@ use App\Entity\Store;
 use App\Form\Admin\FilterType\ExternalApiRequestLogFilterType;
 use App\Repository\ExternalApiRequestLogRepository;
 use App\Service\ExternalApi\ExternalApiPayloadFormatter;
+use App\Service\ExternalApi\ExternalApiPayloadRedactor;
+use App\Service\ExternalApi\ExternalApiRequestViewFormatter;
 use App\Service\FilterFormHandler;
 use App\Tools\AbstractAdvancedController;
 use JsonException;
@@ -23,6 +25,8 @@ class ExternalApiRequestLogController extends AbstractAdvancedController
 	public function __construct(
 		private readonly ExternalApiRequestLogRepository $repository,
 		private readonly ExternalApiPayloadFormatter $formatter,
+		private readonly ExternalApiPayloadRedactor $redactor,
+		private readonly ExternalApiRequestViewFormatter $viewFormatter,
 	)
 	{
 	}
@@ -63,11 +67,16 @@ class ExternalApiRequestLogController extends AbstractAdvancedController
 		if ($selected === null) {
 			$selected = $pagination->current();
 		}
+		$listRows = [];
+		foreach ($pagination as $log) {
+			$listRows[$log->getId()] = $this->viewFormatter->format($log);
+		}
 
 		return $this->render('admin/external_api_request/index.html.twig', [
 			'pagination' => $pagination,
 			'first_entity' => $selected,
 			'filter_form' => $filterForm->createView(),
+			'list_rows' => $listRows,
 		]);
 	}
 
@@ -86,6 +95,7 @@ class ExternalApiRequestLogController extends AbstractAdvancedController
 		return $this->render('admin/external_api_request/show.html.twig', [
 			'entity' => $externalApiRequest,
 			'formatted' => $this->formatPayloads($externalApiRequest),
+			'presentation' => $this->viewFormatter->format($externalApiRequest),
 			'query_params' => $request->query->all(),
 		]);
 	}
@@ -96,13 +106,31 @@ class ExternalApiRequestLogController extends AbstractAdvancedController
 	private function formatPayloads(ExternalApiRequestLog $log): array
 	{
 		return [
-			'requestHeaders' => $this->formatArray($log->getRequestHeaders()),
-			'requestQuery' => $this->formatArray($log->getRequestQuery()),
-			'requestBody' => $this->formatter->format($log->getRequestBody(), $log->getRequestBodyFormat()),
-			'responseHeaders' => $this->formatArray($log->getResponseHeaders()),
-			'responseBody' => $this->formatter->format($log->getResponseBody(), $log->getResponseBodyFormat()),
-			'metadata' => $this->formatArray($log->getMetadata()),
+			'requestHeaders' => $this->formatArray($this->redactedArray($log->getRequestHeaders())),
+			'requestQuery' => $this->formatArray($this->redactedArray($log->getRequestQuery())),
+			'requestBody' => $this->formatBody($log->getRequestBody(), $log->getRequestBodyFormat()),
+			'responseHeaders' => $this->formatArray($this->redactedArray($log->getResponseHeaders())),
+			'responseBody' => $this->formatBody($log->getResponseBody(), $log->getResponseBodyFormat()),
+			'metadata' => $this->formatArray($this->redactedArray($log->getMetadata())),
 		];
+	}
+
+	private function formatBody(?string $body, ?string $format): string
+	{
+		$redacted = $this->redactor->redact($body);
+
+		return $this->formatter->format(is_string($redacted) ? $redacted : null, $format);
+	}
+
+	/**
+	 * @param array<string, mixed>|null $value
+	 * @return array<string, mixed>|null
+	 */
+	private function redactedArray(?array $value): ?array
+	{
+		$redacted = $this->redactor->redact($value);
+
+		return is_array($redacted) ? $redacted : null;
 	}
 
 	/**

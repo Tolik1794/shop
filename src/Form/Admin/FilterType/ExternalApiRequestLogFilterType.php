@@ -8,6 +8,7 @@ use Doctrine\ORM\QueryBuilder;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\SearchType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -130,6 +131,36 @@ class ExternalApiRequestLogFilterType extends AbstractType
 							->setParameter('apiRequestRelatedEntity', '%' . trim($value) . '%')
 							->setParameter('apiRequestRelatedEntityId', ctype_digit(trim($value)) ? (int) trim($value) : 0);
 					}
+				},
+			])
+			->add('quick', HiddenType::class, [
+				'label' => false,
+				'required' => false,
+				'mapped' => false,
+				'query_callback' => function (QueryBuilder $qb, mixed $value): void {
+					if (!is_string($value) || $value === '') {
+						return;
+					}
+
+					$rootAlias = current($qb->getRootAliases());
+
+					match ($value) {
+						'error' => $qb
+							->andWhere(sprintf('%s.success = :apiRequestQuickError', $rootAlias))
+							->setParameter('apiRequestQuickError', false),
+						'success' => $qb
+							->andWhere(sprintf('%s.success = :apiRequestQuickSuccess', $rootAlias))
+							->setParameter('apiRequestQuickSuccess', true),
+						'slow' => $qb
+							->andWhere(sprintf('%s.durationMs > :apiRequestQuickSlow', $rootAlias))
+							->setParameter('apiRequestQuickSlow', 2000),
+						'today' => $qb
+							->andWhere(sprintf('%s.occurredAt >= :apiRequestQuickTodayFrom', $rootAlias))
+							->andWhere(sprintf('%s.occurredAt < :apiRequestQuickTodayTo', $rootAlias))
+							->setParameter('apiRequestQuickTodayFrom', new DateTimeImmutable('today'))
+							->setParameter('apiRequestQuickTodayTo', new DateTimeImmutable('tomorrow')),
+						default => null,
+					};
 				},
 			])
 			->setMethod('GET');

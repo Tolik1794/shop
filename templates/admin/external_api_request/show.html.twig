@@ -17,7 +17,6 @@
 					{% endif %}
 					{{ include('admin/order/_copy_button.html.twig', {
 						value: value,
-						label: copy_label,
 						title: copy_label,
 						feedback: 'external_api_request.copy.copied'|trans
 					}) }}
@@ -28,15 +27,15 @@
 	{% endif %}
 {% endmacro %}
 
-<div class="card show-card" {{ stimulus_target('reload-card', 'card') }} data-card-id="{{ entity.id }}">
-	{{ include('admin/_components/show_card/_header.html.twig', {
-		title: 'external_api_request.record'|trans ~ ' #' ~ entity.id,
-		subtitle: entity.apiMethod ?: entity.endpoint,
-		badges: header_badges
-	}) }}
-	<div class="card-body">
-		{% set summary_fields %}
-			<dl class="detail-list">
+{% set overview_body %}
+	<div class="card show-card">
+		{{ include('admin/_components/show_card/_header.html.twig', {
+			title: 'external_api_request.record'|trans ~ ' #' ~ entity.id,
+			subtitle: presentation.method,
+			badges: header_badges
+		}) }}
+		<div class="card-body">
+			<dl class="detail-list external-api-request-summary">
 				<div>
 					<dt>{{ 'external_api_request.field.occurred_at'|trans }}</dt>
 					<dd>{{ entity.occurredAt|date('Y-m-d H:i:s') }}</dd>
@@ -47,7 +46,12 @@
 				</div>
 				<div>
 					<dt>{{ 'external_api_request.field.api_method'|trans }}</dt>
-					<dd>{{ entity.apiMethod ?: '—' }}</dd>
+					<dd>
+						<span>{{ presentation.method }}</span>
+						{% if presentation.methodDescription %}
+							<small class="d-block text-muted">{{ presentation.methodDescription }}</small>
+						{% endif %}
+					</dd>
 				</div>
 				<div>
 					<dt>{{ 'external_api_request.field.endpoint'|trans }}</dt>
@@ -55,15 +59,14 @@
 						<span>{{ entity.endpoint }}</span>
 						{{ include('admin/order/_copy_button.html.twig', {
 							value: entity.endpoint,
-							label: 'external_api_request.copy.endpoint'|trans,
 							title: 'external_api_request.copy.endpoint'|trans,
 							feedback: 'external_api_request.copy.copied'|trans
 						}) }}
 					</dd>
 				</div>
 				<div>
-					<dt>{{ 'external_api_request.field.http_method'|trans }}</dt>
-					<dd>{{ entity.httpMethod }}</dd>
+					<dt>{{ 'external_api_request.field.status'|trans }}</dt>
+					<dd>{{ entity.httpMethod }} · {{ entity.httpStatusCode is not null ? 'HTTP ' ~ entity.httpStatusCode : '—' }}</dd>
 				</div>
 				<div>
 					<dt>{{ 'external_api_request.field.duration'|trans }}</dt>
@@ -75,52 +78,90 @@
 				</div>
 				<div>
 					<dt>{{ 'external_api_request.field.related_entity'|trans }}</dt>
-					<dd>{{ entity.relatedEntityLabel ?: (entity.relatedEntityType ? entity.relatedEntityType ~ ' #' ~ entity.relatedEntityId : '—') }}</dd>
+					<dd title="{{ presentation.relatedFull }}">{{ presentation.relatedFull }}</dd>
 				</div>
 			</dl>
-		{% endset %}
-		{{ include('admin/_components/detail/_section.html.twig', {title: 'external_api_request.section.summary'|trans, body: summary_fields}) }}
+		</div>
+	</div>
+{% endset %}
 
-		{% if entity.errorMessage or entity.exceptionClass %}
-			{% set error_fields %}
-				<dl class="detail-list">
-					<div>
-						<dt>{{ 'external_api_request.field.error'|trans }}</dt>
-						<dd>{{ entity.errorMessage ?: '—' }}</dd>
-					</div>
-					<div>
-						<dt>{{ 'external_api_request.field.exception'|trans }}</dt>
-						<dd class="text-muted">{{ entity.exceptionClass ?: '—' }}</dd>
-					</div>
-				</dl>
-			{% endset %}
-			{{ include('admin/_components/detail/_section.html.twig', {title: 'external_api_request.section.error'|trans, variant: 'reverse', body: error_fields}) }}
-		{% endif %}
-
-		{% set request_body %}
+{% set request_body %}
+	<div class="card">
+		<div class="card-header">
+			<h5 class="card-title mb-0">{{ 'external_api_request.tab.request'|trans }}</h5>
+		</div>
+		<div class="card-body">
 			{{ _self.payload_block('external_api_request.field.request_headers'|trans, formatted.requestHeaders, 'external_api_request.copy.request_headers'|trans, false) }}
 			{{ _self.payload_block('external_api_request.field.request_query'|trans, formatted.requestQuery, 'external_api_request.copy.request_query'|trans, false) }}
 			{{ _self.payload_block('external_api_request.field.request_body'|trans, formatted.requestBody, 'external_api_request.copy.request_body'|trans, entity.requestBodyTruncated) }}
 			{% if formatted.requestHeaders is empty and formatted.requestQuery is empty and formatted.requestBody is empty %}
 				<p class="text-muted mb-0">{{ 'external_api_request.empty_body'|trans }}</p>
 			{% endif %}
-		{% endset %}
-		{{ include('admin/_components/detail/_section.html.twig', {title: 'external_api_request.section.request'|trans, body: request_body}) }}
+		</div>
+	</div>
+{% endset %}
 
-		{% set response_body %}
-			{{ _self.payload_block('external_api_request.field.response_headers'|trans, formatted.responseHeaders, 'external_api_request.copy.response_headers'|trans, false) }}
+{% set response_body %}
+	<div class="card">
+		<div class="card-header">
+			<h5 class="card-title mb-0">{{ 'external_api_request.tab.response'|trans }}</h5>
+		</div>
+		<div class="card-body">
 			{{ _self.payload_block('external_api_request.field.response_body'|trans, formatted.responseBody, 'external_api_request.copy.response_body'|trans, entity.responseBodyTruncated) }}
-			{% if formatted.responseHeaders is empty and formatted.responseBody is empty %}
+
+			{% if formatted.responseHeaders is not empty %}
+				<details class="external-api-request-collapsible">
+					<summary>{{ 'external_api_request.response_headers_details'|trans }}</summary>
+					<div class="pt-2">
+						{{ _self.payload_block('external_api_request.field.response_headers'|trans, formatted.responseHeaders, 'external_api_request.copy.response_headers'|trans, false) }}
+					</div>
+				</details>
+			{% endif %}
+
+			{% if entity.errorMessage or entity.exceptionClass %}
+				<div class="alert alert-danger py-2 px-3 mt-3 mb-0">
+					{% if entity.errorMessage %}<div>{{ entity.errorMessage }}</div>{% endif %}
+					{% if entity.exceptionClass %}<div class="small opacity-75">{{ entity.exceptionClass }}</div>{% endif %}
+				</div>
+			{% endif %}
+
+			{% if formatted.responseHeaders is empty and formatted.responseBody is empty and not entity.errorMessage %}
 				<p class="text-muted mb-0">{{ 'external_api_request.empty_body'|trans }}</p>
 			{% endif %}
-		{% endset %}
-		{{ include('admin/_components/detail/_section.html.twig', {title: 'external_api_request.section.response'|trans, body: response_body}) }}
-
-		{% if formatted.metadata is not empty %}
-			{% set metadata_body %}
-				{{ _self.payload_block('external_api_request.field.metadata'|trans, formatted.metadata, 'external_api_request.copy.metadata'|trans, false) }}
-			{% endset %}
-			{{ include('admin/_components/detail/_section.html.twig', {title: 'external_api_request.section.metadata'|trans, body: metadata_body}) }}
-		{% endif %}
+		</div>
 	</div>
+{% endset %}
+
+{% set metadata_body %}
+	<div class="card">
+		<div class="card-header">
+			<h5 class="card-title mb-0">{{ 'external_api_request.tab.metadata'|trans }}</h5>
+		</div>
+		<div class="card-body">
+			{{ _self.payload_block('external_api_request.field.metadata'|trans, formatted.metadata, 'external_api_request.copy.metadata'|trans, false) }}
+			{% if formatted.metadata is empty %}
+				<p class="text-muted mb-0">{{ 'external_api_request.empty_body'|trans }}</p>
+			{% endif %}
+		</div>
+	</div>
+{% endset %}
+
+{% set overview_tab %}
+	<i class="fa-solid fa-file-contract" title="{{ 'external_api_request.tab.overview'|trans }}" aria-label="{{ 'external_api_request.tab.overview'|trans }}"></i>
+{% endset %}
+{% set request_tab %}
+	<i class="fa-solid fa-arrow-up-from-bracket" title="{{ 'external_api_request.tab.request'|trans }}" aria-label="{{ 'external_api_request.tab.request'|trans }}"></i>
+{% endset %}
+{% set response_tab %}
+	<i class="fa-solid fa-arrow-down-to-bracket" title="{{ 'external_api_request.tab.response'|trans }}" aria-label="{{ 'external_api_request.tab.response'|trans }}"></i>
+{% endset %}
+{% set metadata_tab %}
+	<i class="fa-solid fa-code" title="{{ 'external_api_request.tab.metadata'|trans }}" aria-label="{{ 'external_api_request.tab.metadata'|trans }}"></i>
+{% endset %}
+
+<div class="external-api-request-detail" {{ stimulus_target('reload-card', 'card') }} data-card-id="{{ entity.id }}">
+	{{ include('admin/_components/card/_tab_card.html.twig', {
+		tab_head: [overview_tab, request_tab, response_tab, metadata_tab],
+		tab_body: [overview_body, request_body, response_body, metadata_body]
+	}) }}
 </div>

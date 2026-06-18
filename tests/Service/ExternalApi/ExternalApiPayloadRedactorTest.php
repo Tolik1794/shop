@@ -37,4 +37,18 @@ class ExternalApiPayloadRedactorTest extends TestCase
 			$redactor->redact('{"token":"secret","nested":{"apiKey":"secret-key"},"name":"Customer"}'),
 		);
 	}
+
+	public function testMasksSensitiveValuesInsideTextAndXml(): void
+	{
+		$redactor = new ExternalApiPayloadRedactor();
+
+		self::assertSame(
+			'token=[masked]&name=Customer password: [masked]',
+			$redactor->redact('token=secret-token&name=Customer password: secret-password'),
+		);
+		self::assertSame(
+			'<request><apiKey>[masked]</apiKey><name>Customer</name></request>',
+			$redactor->redact('<request><apiKey>secret-key</apiKey><name>Customer</name></request>'),
+		);
+	}
 }
