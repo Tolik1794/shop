@@ -1,0 +1,1247 @@
+openapi: 3.1.2
+info:
+  title: Storefront API
+  version: 1.0.0
+  description: |
+    Server-to-server API for a client storefront bound to one Store.
+    The administration application remains the system of record for commerce data.
+servers:
+  - url: /api/storefront/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Context
+  - name: Catalog
+  - name: Checkout
+  - name: Delivery
+  - name: Orders
+
+paths:
+  /context:
+    get:
+      tags: [Context]
+      operationId: getStorefrontContext
+      summary: Get Store context and enabled capabilities
+      responses:
+        '200':
+          description: Storefront context
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorefrontContext'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /catalog/snapshot:
+    get:
+      tags: [Catalog]
+      operationId: getCatalogSnapshot
+      summary: Read a stable page from a full catalog snapshot
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Snapshot page
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogSnapshotPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /catalog/changes:
+    get:
+      tags: [Catalog]
+      operationId: getCatalogChanges
+      summary: Read ordered catalog changes after a cursor
+      parameters:
+        - name: after
+          in: query
+          required: true
+          description: Last successfully applied opaque change cursor
+          schema:
+            $ref: '#/components/schemas/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Ordered change page
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogChangePage'
+        '410':
+          description: Cursor is no longer retained; rebuild from a snapshot
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Problem'
+                  - type: object
+                    properties:
+                      code:
+                        const: sync_cursor_expired
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /categories:
+    get:
+      tags: [Catalog]
+      operationId: listCategories
+      summary: List public categories
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Category page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /categories/{publicId}:
+    get:
+      tags: [Catalog]
+      operationId: getCategory
+      summary: Get one public category
+      parameters:
+        - $ref: '#/components/parameters/PublicId'
+      responses:
+        '200':
+          description: Category
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /products:
+    get:
+      tags: [Catalog]
+      operationId: listProducts
+      summary: List public sellable products
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: categoryId
+          in: query
+          schema:
+            $ref: '#/components/schemas/PublicId'
+        - name: query
+          in: query
+          schema:
+            type: string
+            maxLength: 255
+      responses:
+        '200':
+          description: Product page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /products/{publicId}:
+    get:
+      tags: [Catalog]
+      operationId: getProduct
+      summary: Get one public sellable product
+      parameters:
+        - $ref: '#/components/parameters/PublicId'
+      responses:
+        '200':
+          description: Product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /products/resolve:
+    post:
+      tags: [Catalog]
+      operationId: resolveProducts
+      summary: Resolve current product data for a cart
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [productIds]
+              properties:
+                productIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  uniqueItems: true
+                  items:
+                    $ref: '#/components/schemas/PublicId'
+      responses:
+        '200':
+          description: Products found in the authenticated Store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [products, missingProductIds]
+                properties:
+                  products:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+                  missingProductIds:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicId'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /checkout/preview:
+    post:
+      tags: [Checkout]
+      operationId: previewCheckout
+      summary: Authoritatively calculate price and availability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutPreviewRequest'
+      responses:
+        '200':
+          description: Authoritative preview, including business issues when checkout cannot proceed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutPreview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /delivery/carriers:
+    get:
+      tags: [Delivery]
+      operationId: listDeliveryCarriers
+      summary: List carriers enabled for the authenticated Store
+      responses:
+        '200':
+          description: Enabled carriers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [carriers]
+                properties:
+                  carriers:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeliveryCarrier'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /delivery/carriers/{carrierCode}/cities:
+    get:
+      tags: [Delivery]
+      operationId: searchDeliveryCities
+      summary: Search carrier cities
+      parameters:
+        - $ref: '#/components/parameters/CarrierCode'
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 255
+      responses:
+        '200':
+          description: City options
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cities]
+                properties:
+                  cities:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeliveryCity'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /delivery/carriers/{carrierCode}/warehouses:
+    get:
+      tags: [Delivery]
+      operationId: listDeliveryWarehouses
+      summary: List branches or postomats for a carrier city
+      parameters:
+        - $ref: '#/components/parameters/CarrierCode'
+        - name: cityRef
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [warehouse, postomat]
+        - name: query
+          in: query
+          schema:
+            type: string
+            maxLength: 255
+        - name: weightKg
+          in: query
+          schema:
+            $ref: '#/components/schemas/NonNegativeDecimal'
+        - name: volumeLiters
+          in: query
+          schema:
+            $ref: '#/components/schemas/NonNegativeDecimal'
+      responses:
+        '200':
+          description: Warehouse options
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [warehouses]
+                properties:
+                  warehouses:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DeliveryWarehouse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /orders:
+    post:
+      tags: [Orders]
+      operationId: createOrder
+      summary: Revalidate checkout and create a draft order
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+      responses:
+        '201':
+          description: Draft order created
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /orders/by-client-id/{clientOrderId}:
+    get:
+      tags: [Orders]
+      operationId: getOrderByClientId
+      summary: Resolve a previous order creation result
+      parameters:
+        - name: clientOrderId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ClientOrderId'
+      responses:
+        '200':
+          description: Order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+webhooks:
+  catalogChangesAvailable:
+    post:
+      operationId: receiveCatalogChangesAvailable
+      summary: Notify the client backend that newer catalog changes are available
+      parameters:
+        - $ref: '#/components/parameters/WebhookEventId'
+        - $ref: '#/components/parameters/WebhookTimestamp'
+        - $ref: '#/components/parameters/WebhookSignature'
+        - $ref: '#/components/parameters/WebhookDeliveryAttempt'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogWebhook'
+      responses:
+        '202':
+          description: Event accepted or previously processed
+        '400':
+          description: Invalid payload
+        '401':
+          description: Invalid signature or replay window
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: StorefrontIntegration token
+
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/Cursor'
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    PublicId:
+      name: publicId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/PublicId'
+    CarrierCode:
+      name: carrierCode
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9_]{1,64}$'
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 255
+    WebhookEventId:
+      name: X-Storefront-Event-Id
+      in: header
+      required: true
+      schema:
+        $ref: '#/components/schemas/PublicId'
+    WebhookTimestamp:
+      name: X-Storefront-Timestamp
+      in: header
+      required: true
+      schema:
+        type: integer
+    WebhookSignature:
+      name: X-Storefront-Signature
+      in: header
+      required: true
+      schema:
+        type: string
+        pattern: '^v1=[a-f0-9]{64}$'
+    WebhookDeliveryAttempt:
+      name: X-Storefront-Delivery-Attempt
+      in: header
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+
+  headers:
+    RequestId:
+      description: Correlation ID accepted from or generated for this request
+      schema:
+        type: string
+        maxLength: 255
+    IdempotencyReplayed:
+      description: True when a stored response was returned for a repeated request
+      schema:
+        type: boolean
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid access token
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Integration is inactive, revoked, or not permitted
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Resource does not exist in the authenticated Store
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: Checkout changed or idempotency key conflicts with another payload
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnprocessableEntity:
+      description: Request validation failed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
+    TooManyRequests:
+      description: Request rate exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ServiceUnavailable:
+      description: A required commerce or delivery operation is temporarily unavailable
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  schemas:
+    PublicId:
+      type: string
+      minLength: 16
+      maxLength: 64
+      pattern: '^[A-Za-z0-9_-]+$'
+    Cursor:
+      type: string
+      minLength: 1
+      maxLength: 512
+    ClientOrderId:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^[A-Za-z0-9._:-]+$'
+    Decimal:
+      type: string
+      pattern: '^-?(0|[1-9][0-9]*)(\.[0-9]{1,4})?$'
+    PositiveDecimal:
+      allOf:
+        - $ref: '#/components/schemas/Decimal'
+        - pattern: '^(0*[1-9][0-9]*|0*\.[0-9]*[1-9][0-9]*)$'
+    NonNegativeDecimal:
+      allOf:
+        - $ref: '#/components/schemas/Decimal'
+        - pattern: '^(0|[1-9][0-9]*)(\.[0-9]{1,4})?$'
+    DateTime:
+      type: string
+      format: date-time
+    Currency:
+      type: object
+      required: [code, symbol, decimalPlaces]
+      properties:
+        code:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        symbol:
+          type: string
+          maxLength: 10
+        decimalPlaces:
+          type: integer
+          minimum: 0
+          maximum: 4
+    StorefrontContext:
+      type: object
+      required: [store, baseCurrency, locales, capabilities]
+      properties:
+        store:
+          type: object
+          required: [publicId, name, slug]
+          properties:
+            publicId:
+              $ref: '#/components/schemas/PublicId'
+            name:
+              type: string
+            slug:
+              type: string
+            description:
+              type: [string, 'null']
+            logoUrl:
+              type: [string, 'null']
+              format: uri-reference
+        baseCurrency:
+          $ref: '#/components/schemas/Currency'
+        locales:
+          type: array
+          items:
+            type: string
+            enum: [en, uk]
+        capabilities:
+          type: object
+          required: [catalogSync, checkout, delivery]
+          properties:
+            catalogSync:
+              type: boolean
+            checkout:
+              type: boolean
+            delivery:
+              type: boolean
+    Seo:
+      type: object
+      required: [title, description]
+      properties:
+        title:
+          type: [string, 'null']
+          maxLength: 255
+        description:
+          type: [string, 'null']
+          maxLength: 500
+    Category:
+      type: object
+      required: [publicId, slug, name, revision, updatedAt]
+      properties:
+        publicId:
+          $ref: '#/components/schemas/PublicId'
+        parentPublicId:
+          oneOf:
+            - $ref: '#/components/schemas/PublicId'
+            - type: 'null'
+        slug:
+          type: string
+          maxLength: 255
+        name:
+          type: string
+          maxLength: 255
+        description:
+          type: [string, 'null']
+        seo:
+          $ref: '#/components/schemas/Seo'
+        revision:
+          type: integer
+          minimum: 1
+        updatedAt:
+          $ref: '#/components/schemas/DateTime'
+    ProductMedia:
+      type: object
+      required: [publicId, url, sortOrder]
+      properties:
+        publicId:
+          $ref: '#/components/schemas/PublicId'
+        url:
+          type: string
+          format: uri-reference
+        alt:
+          type: [string, 'null']
+          maxLength: 255
+        sortOrder:
+          type: integer
+    ProductParameter:
+      type: object
+      required: [name, value]
+      properties:
+        name:
+          type: string
+        value:
+          type: string
+    ProductRelation:
+      type: object
+      required: [productPublicId, type, sortOrder]
+      properties:
+        productPublicId:
+          $ref: '#/components/schemas/PublicId'
+        type:
+          type: string
+          enum: [accessory, spare_part, hardware, related]
+        sortOrder:
+          type: integer
+    Availability:
+      type: object
+      required: [status, availableQuantity, canBackorder, canManufacture]
+      properties:
+        status:
+          type: string
+          enum: [in_stock, backorder, production, unavailable]
+        availableQuantity:
+          $ref: '#/components/schemas/NonNegativeDecimal'
+        canBackorder:
+          type: boolean
+        canManufacture:
+          type: boolean
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          $ref: '#/components/schemas/NonNegativeDecimal'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+    Product:
+      type: object
+      required:
+        [publicId, slug, sku, name, kind, categoryPublicId, unit, price, availability, revision, updatedAt]
+      properties:
+        publicId:
+          $ref: '#/components/schemas/PublicId'
+        slug:
+          type: string
+          maxLength: 255
+        sku:
+          type: string
+          maxLength: 255
+        name:
+          type: string
+          maxLength: 255
+        kind:
+          type: string
+          enum: [material, finished_product, resale_product, semi_finished_product, service]
+        categoryPublicId:
+          $ref: '#/components/schemas/PublicId'
+        shortDescription:
+          type: [string, 'null']
+        description:
+          type: [string, 'null']
+        seo:
+          $ref: '#/components/schemas/Seo'
+        media:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductMedia'
+        unit:
+          type: object
+          required: [code, name, precision]
+          properties:
+            code:
+              type: string
+              maxLength: 50
+            name:
+              type: string
+            precision:
+              type: integer
+              minimum: 0
+              maximum: 4
+        parameters:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductParameter'
+        relations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductRelation'
+        price:
+          $ref: '#/components/schemas/Money'
+        availability:
+          $ref: '#/components/schemas/Availability'
+        weightKg:
+          oneOf:
+            - $ref: '#/components/schemas/NonNegativeDecimal'
+            - type: 'null'
+        volumeLiters:
+          oneOf:
+            - $ref: '#/components/schemas/NonNegativeDecimal'
+            - type: 'null'
+        revision:
+          type: integer
+          minimum: 1
+        updatedAt:
+          $ref: '#/components/schemas/DateTime'
+    CategoryPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+        nextCursor:
+          oneOf:
+            - $ref: '#/components/schemas/Cursor'
+            - type: 'null'
+    ProductPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+        nextCursor:
+          oneOf:
+            - $ref: '#/components/schemas/Cursor'
+            - type: 'null'
+    CatalogResource:
+      oneOf:
+        - $ref: '#/components/schemas/CategoryResource'
+        - $ref: '#/components/schemas/ProductResource'
+      discriminator:
+        propertyName: resourceType
+        mapping:
+          category: '#/components/schemas/CategoryResource'
+          product: '#/components/schemas/ProductResource'
+    CategoryResource:
+      type: object
+      required: [resourceType, data]
+      properties:
+        resourceType:
+          const: category
+        data:
+          $ref: '#/components/schemas/Category'
+    ProductResource:
+      type: object
+      required: [resourceType, data]
+      properties:
+        resourceType:
+          const: product
+        data:
+          $ref: '#/components/schemas/Product'
+    CatalogSnapshotPage:
+      type: object
+      required: [items, snapshotCursor, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogResource'
+        snapshotCursor:
+          $ref: '#/components/schemas/Cursor'
+        nextCursor:
+          oneOf:
+            - $ref: '#/components/schemas/Cursor'
+            - type: 'null'
+    CatalogChange:
+      type: object
+      required: [eventId, cursor, operation, resourceType, resourcePublicId, occurredAt]
+      properties:
+        eventId:
+          $ref: '#/components/schemas/PublicId'
+        cursor:
+          $ref: '#/components/schemas/Cursor'
+        operation:
+          type: string
+          enum: [upsert, delete]
+        resourceType:
+          type: string
+          enum: [category, product]
+        resourcePublicId:
+          $ref: '#/components/schemas/PublicId'
+        revision:
+          type: [integer, 'null']
+          minimum: 1
+        occurredAt:
+          $ref: '#/components/schemas/DateTime'
+        data:
+          oneOf:
+            - $ref: '#/components/schemas/Category'
+            - $ref: '#/components/schemas/Product'
+            - type: 'null'
+    CatalogChangePage:
+      type: object
+      required: [changes, nextCursor, hasMore]
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogChange'
+        nextCursor:
+          $ref: '#/components/schemas/Cursor'
+        hasMore:
+          type: boolean
+    CartItem:
+      type: object
+      required: [productPublicId, quantity]
+      properties:
+        productPublicId:
+          $ref: '#/components/schemas/PublicId'
+        quantity:
+          $ref: '#/components/schemas/PositiveDecimal'
+    CheckoutPreviewRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/CartItem'
+        delivery:
+          oneOf:
+            - $ref: '#/components/schemas/DeliverySelection'
+            - type: 'null'
+    CheckoutIssue:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum:
+            [product_not_found, product_unavailable, quantity_unavailable, invalid_quantity, price_unavailable, delivery_invalid]
+        productPublicId:
+          oneOf:
+            - $ref: '#/components/schemas/PublicId'
+            - type: 'null'
+        message:
+          type: string
+    CheckoutLine:
+      type: object
+      required: [productPublicId, name, sku, quantity, unitPrice, lineTotal, availability]
+      properties:
+        productPublicId:
+          $ref: '#/components/schemas/PublicId'
+        name:
+          type: string
+        sku:
+          type: string
+        quantity:
+          $ref: '#/components/schemas/PositiveDecimal'
+        unitPrice:
+          $ref: '#/components/schemas/Money'
+        discountAmount:
+          $ref: '#/components/schemas/Money'
+        lineTotal:
+          $ref: '#/components/schemas/Money'
+        availability:
+          $ref: '#/components/schemas/Availability'
+    CheckoutPreview:
+      type: object
+      required: [canCreateOrder, lines, subtotal, discountTotal, total, issues, pricingFingerprint, expiresAt]
+      properties:
+        canCreateOrder:
+          type: boolean
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckoutLine'
+        subtotal:
+          $ref: '#/components/schemas/Money'
+        discountTotal:
+          $ref: '#/components/schemas/Money'
+        total:
+          $ref: '#/components/schemas/Money'
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckoutIssue'
+        pricingFingerprint:
+          type: string
+          minLength: 16
+          maxLength: 512
+        expiresAt:
+          $ref: '#/components/schemas/DateTime'
+    DeliveryCarrier:
+      type: object
+      required: [code, name, supportedTypes]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        supportedTypes:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum: [warehouse, postomat, courier, manual]
+    DeliveryCity:
+      type: object
+      required: [ref, name]
+      properties:
+        ref:
+          type: string
+        name:
+          type: string
+        area:
+          type: [string, 'null']
+    DeliveryWarehouse:
+      type: object
+      required: [ref, name, type, fits]
+      properties:
+        ref:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+          enum: [warehouse, postomat]
+        number:
+          type: [string, 'null']
+        address:
+          type: [string, 'null']
+        fits:
+          type: boolean
+    DeliverySelection:
+      oneOf:
+        - $ref: '#/components/schemas/DeliveryWarehouseSelection'
+        - $ref: '#/components/schemas/DeliveryCourierSelection'
+        - $ref: '#/components/schemas/DeliveryManualSelection'
+      discriminator:
+        propertyName: type
+        mapping:
+          warehouse: '#/components/schemas/DeliveryWarehouseSelection'
+          postomat: '#/components/schemas/DeliveryWarehouseSelection'
+          courier: '#/components/schemas/DeliveryCourierSelection'
+          manual: '#/components/schemas/DeliveryManualSelection'
+    DeliveryWarehouseSelection:
+      type: object
+      required: [carrierCode, type, cityRef, warehouseRef]
+      properties:
+        carrierCode:
+          type: string
+          pattern: '^[a-z0-9_]{1,64}$'
+        type:
+          type: string
+          enum: [warehouse, postomat]
+        cityRef:
+          type: string
+          minLength: 1
+          maxLength: 255
+        warehouseRef:
+          type: string
+          minLength: 1
+          maxLength: 255
+    DeliveryCourierSelection:
+      type: object
+      required: [carrierCode, type, address]
+      properties:
+        carrierCode:
+          type: string
+          pattern: '^[a-z0-9_]{1,64}$'
+        type:
+          const: courier
+        cityRef:
+          type: [string, 'null']
+          maxLength: 255
+        address:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    DeliveryManualSelection:
+      type: object
+      required: [type, address]
+      properties:
+        carrierCode:
+          type: [string, 'null']
+          pattern: '^[a-z0-9_]{1,64}$'
+        type:
+          const: manual
+        address:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    Customer:
+      type: object
+      required: [firstName, lastName, phone]
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 255
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 255
+        phone:
+          type: string
+          pattern: '^\+380[0-9]{9}$'
+        email:
+          type: [string, 'null']
+          format: email
+          maxLength: 255
+    CreateOrderRequest:
+      type: object
+      required: [clientOrderId, pricingFingerprint, customer, items]
+      properties:
+        clientOrderId:
+          $ref: '#/components/schemas/ClientOrderId'
+        pricingFingerprint:
+          type: string
+          minLength: 16
+          maxLength: 512
+        customer:
+          $ref: '#/components/schemas/Customer'
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/CartItem'
+        delivery:
+          oneOf:
+            - $ref: '#/components/schemas/DeliverySelection'
+            - type: 'null'
+        customerComment:
+          type: [string, 'null']
+          maxLength: 2000
+    Order:
+      type: object
+      required: [publicId, number, clientOrderId, status, total, createdAt]
+      properties:
+        publicId:
+          $ref: '#/components/schemas/PublicId'
+        number:
+          type: string
+        clientOrderId:
+          $ref: '#/components/schemas/ClientOrderId'
+        status:
+          const: draft
+        total:
+          $ref: '#/components/schemas/Money'
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+    CatalogWebhook:
+      type: object
+      required: [type, latestCursor, occurredAt]
+      properties:
+        type:
+          const: catalog.changes_available
+        latestCursor:
+          $ref: '#/components/schemas/Cursor'
+        occurredAt:
+          $ref: '#/components/schemas/DateTime'
+    Violation:
+      type: object
+      required: [path, message, code]
+      properties:
+        path:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+    Problem:
+      type: object
+      required: [type, title, status, code, requestId]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: [string, 'null']
+        instance:
+          type: [string, 'null']
+          format: uri-reference
+        code:
+          type: string
+          examples:
+            - invalid_token
+            - integration_inactive
+            - resource_not_found
+            - checkout_changed
+            - idempotency_conflict
+            - rate_limited
+        requestId:
+          type: string
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [violations]
+          properties:
+            violations:
+              type: array
+              items:
+                $ref: '#/components/schemas/Violation'

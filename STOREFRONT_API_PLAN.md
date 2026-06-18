@@ -5,7 +5,7 @@
 | Етап | Результат | Статус |
 |---:|---|---|
 | 1 | Основна специфікація, ownership-матриця, словник і sequence diagrams | `completed` |
-| 2 | OpenAPI-контракт | `pending` |
+| 2 | OpenAPI-контракт | `completed` |
 | 3 | StorefrontIntegration, admin CRUD, RBAC і керування токенами | `pending` |
 | 4 | Stateless authentication, problem details і request correlation | `pending` |
 | 5 | SEO та media-модель каталогу, міграція, UML та i18n | `pending` |
@@ -20,7 +20,7 @@
 | 14 | Загальна документація, UML та переклади | `pending` |
 | 15 | Пілотний rollout | `pending` |
 
-Поточна точка: **етап 1 завершено; наступний етап — 2, OpenAPI-контракт**.
+Поточна точка: **етап 2 завершено; наступний етап — 3, StorefrontIntegration та керування доступом**.
 
 ### Правила виконання етапів
 
@@ -413,3 +413,25 @@ sequenceDiagram
   - `git diff --check`.
 - Git commit: не створювався.
 - Наступний етап: **2 — OpenAPI-контракт у `docs/storefront-api/openapi.yaml`**.
+
+### Етап 2 — завершено
+
+- Дата: `2026-06-18`.
+- Результат:
+  - створено OpenAPI `3.1.2` контракт для Storefront API v1;
+  - описано 14 endpoint-ів context, catalog, checkout, delivery та orders;
+  - додано Bearer security scheme, RFC 9457 problem details і validation errors;
+  - зафіксовано cursor pagination, snapshot/change contracts та webhook;
+  - описано одну валюту Store, aggregate availability і автоматичний fulfillment;
+  - описано checkout fingerprint, idempotency та створення draft-замовлення;
+  - зафіксовано типізовані delivery payload-и без внутрішніх warehouse/batch IDs.
+- Змінені файли:
+  - `docs/storefront-api/openapi.yaml`;
+  - `STOREFRONT_API_PLAN.md`.
+- Перевірки:
+  - YAML успішно розібрано через Symfony YAML у PHP-контейнері;
+  - перевірено 14 унікальних `operationId`;
+  - перевірено наявність цілей для всіх локальних `$ref`;
+  - `git diff --check`.
+- Git commit: не створювався.
+- Наступний етап: **3 — `StorefrontIntegration`, admin CRUD, RBAC і керування токенами**.
