@@ -1,0 +1,66 @@
+@startuml
+
+title 14. Storefront integration credential management
+
+class StorefrontIntegrationController <<controller>> {
+  + index/new/edit
+  + rotateToken()
+  + rotateWebhookSecret()
+  + revoke()
+  + credentials()
+}
+
+class StorefrontIntegrationManager <<manager>> {
+  + create(): StorefrontCredentials
+  + update()
+  + rotateAccessToken(): StorefrontCredentials
+  + rotateWebhookSecret(): StorefrontCredentials
+  + revoke()
+}
+
+class StorefrontTokenService <<service>> {
+  + generate(): StorefrontToken
+  + parse(token)
+  + matches(integration, token)
+}
+
+class StorefrontSecretCipher <<service>> {
+  + encrypt(secret)
+  + decrypt(ciphertext)
+}
+
+class StorefrontAllowlistParser <<service>> {
+  + parseIps(text)
+  + parseOrigins(text)
+}
+
+class ConcurrencyGuard <<service>> {
+  + lock(entity)
+}
+
+class StorefrontIntegration <<entity>>
+
+StorefrontIntegrationController --> StorefrontIntegrationManager
+StorefrontIntegrationController --> StorefrontAllowlistParser
+StorefrontIntegrationManager --> StorefrontTokenService
+StorefrontIntegrationManager --> StorefrontSecretCipher
+StorefrontIntegrationManager --> ConcurrencyGuard
+StorefrontIntegrationManager --> StorefrontIntegration
+
+note bottom of StorefrontTokenService
+  Access tokens are hashed with Argon2id.
+  The previous token has a 24-hour grace period.
+end note
+
+note bottom of StorefrontSecretCipher
+  Independent webhook secret.
+  libsodium secretbox with a purpose-derived key.
+end note
+
+note right of StorefrontIntegrationController
+  Mutations are permission + CSRF protected.
+  Store ownership is checked for every entity route.
+  Plaintext credentials use a one-time no-store page.
+end note
+
+@enduml

@@ -33,6 +33,7 @@ admin:
     delivery: 'Доставка'
     exchange_rates: 'Курси валют'
     external_api_requests: 'Зовнішні API-запити'
+    storefront_integrations: 'Інтеграції вітрин'
     discounts: 'Знижки'
     legal_entities: 'Юридичні особи'
     tax_control: 'Податковий контроль'
@@ -1660,3 +1661,42 @@ external_api_request:
     response_headers: 'Копіювати response headers'
     response_body: 'Копіювати response body'
     metadata: 'Копіювати metadata'
+
+storefront:
+  integration:
+    title: 'Інтеграції вітрин'
+    subtitle: 'Серверні підключення клієнтських сайтів до цього магазину.'
+    empty: 'Інтеграції вітрин ще не налаштовані.'
+    field:
+      name: 'Назва'
+      public_id: 'Публічний ID'
+      status: 'Статус'
+      webhook_url: 'Webhook URL'
+      allowed_ips: 'Дозволені IP-адреси та CIDR'
+      allowed_origins: 'Дозволені origins'
+      last_used_at: 'Останнє використання'
+    help:
+      webhook_url: 'Необовʼязковий HTTPS endpoint для підписаних повідомлень про зміни.'
+      allowed_ips: 'Необовʼязкове додаткове обмеження. Один IPv4, IPv6 або CIDR на рядок.'
+      allowed_origins: 'Необовʼязкове додаткове обмеження. Один точний scheme://host[:port] origin на рядок.'
+    status:
+      active: 'Активна'
+      inactive: 'Неактивна'
+      revoked: 'Відкликана'
+    action:
+      new: 'Нова інтеграція вітрини'
+      rotate_token: 'Оновити токен'
+      rotate_webhook: 'Оновити webhook secret'
+      revoke: 'Відкликати'
+    confirm:
+      revoke: 'Остаточно відкликати інтеграцію? Наявні токени перестануть працювати.'
+    message:
+      conflict: 'Інтеграцію вітрини змінив інший користувач. Оновіть сторінку та повторіть спробу.'
+      change_failed: 'Інтеграцію вітрини не можна змінити в її поточному стані.'
+    credentials:
+      title: 'Дані доступу вітрини'
+      subtitle: 'Скопіюйте значення зараз. Повторно вони не відображатимуться.'
+      once: 'Секрети показуються лише один раз. Збережіть їх у сховищі секретів backend клієнтського сайту.'
+      access_token: 'Токен доступу'
+      webhook_secret: 'Секрет підпису webhook'
+      done: 'Дані доступу збережено'

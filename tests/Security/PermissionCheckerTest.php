@@ -40,6 +40,25 @@ class PermissionCheckerTest extends TestCase
 		self::assertTrue($this->checker()->isGranted($user, 'order.edit'));
 	}
 
+	public function testStorefrontPermissionsDefaultOnlyToAdministrativeGroups(): void
+	{
+		$catalog = new PermissionCatalog();
+		$permissions = [
+			'storefront.integration.view',
+			'storefront.integration.manage',
+			'storefront.integration.rotate',
+			'storefront.integration.revoke',
+		];
+
+		foreach ($permissions as $permission) {
+			self::assertContains($permission, $catalog->groupPermissions('admin'));
+			self::assertContains($permission, $catalog->groupPermissions('store_admin'));
+			self::assertNotContains($permission, $catalog->groupPermissions('manager'));
+			self::assertNotContains($permission, $catalog->groupPermissions('stockkeeper'));
+			self::assertNotContains($permission, $catalog->groupPermissions('user'));
+		}
+	}
+
 	private function checker(): PermissionChecker
 	{
 		return new PermissionChecker(new PermissionCatalog());

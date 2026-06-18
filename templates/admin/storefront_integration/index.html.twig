@@ -1,0 +1,74 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ 'storefront.integration.title'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: 'storefront.integration.title'|trans,
+		subtitle: 'storefront.integration.subtitle'|trans
+	}) }}
+{% endblock %}
+
+{% block main_content %}
+	<main class="content">
+		<div class="container-fluid p-0">
+			{{ include('admin/_components/_quick_action_flashes.html.twig') }}
+			<div class="card">
+				<div class="card-header d-flex align-items-center gap-2">
+					<h5 class="card-title mb-0 me-auto">{{ 'storefront.integration.title'|trans }}</h5>
+					{% if is_granted('storefront.integration.manage') %}
+						<a class="btn btn-primary btn-sm" href="{{ path('app_admin_storefront_integration_new', {store_id: store.id}) }}">
+							<i class="fa-solid fa-plus me-1"></i>{{ 'admin.common.new'|trans }}
+						</a>
+					{% endif %}
+				</div>
+				<div class="table-responsive">
+					<table class="table table-hover mb-0">
+						<thead><tr>
+							<th>{{ 'storefront.integration.field.name'|trans }}</th>
+							<th>{{ 'storefront.integration.field.public_id'|trans }}</th>
+							<th>{{ 'storefront.integration.field.status'|trans }}</th>
+							<th>{{ 'storefront.integration.field.webhook_url'|trans }}</th>
+							<th>{{ 'storefront.integration.field.last_used_at'|trans }}</th>
+							<th class="text-end">{{ 'admin.common.actions'|trans }}</th>
+						</tr></thead>
+						<tbody>
+						{% for entity in integrations %}
+							<tr>
+								<td class="fw-semibold">{{ entity.name }}</td>
+								<td><code>{{ entity.publicId }}</code></td>
+								<td><span class="badge {{ entity.revoked ? 'bg-danger' : (entity.status.value == 'active' ? 'bg-success' : 'bg-secondary') }}">{{ ('storefront.integration.status.' ~ entity.status.value)|trans }}</span></td>
+								<td class="text-muted">{{ entity.webhookUrl ?: '—' }}</td>
+								<td class="text-muted text-nowrap">{{ entity.lastUsedAt ? entity.lastUsedAt|date('Y-m-d H:i') : '—' }}</td>
+								<td class="text-end text-nowrap">
+									{% if not entity.revoked and is_granted('storefront.integration.manage') %}
+										<a class="btn btn-light btn-sm" href="{{ path('app_admin_storefront_integration_edit', {store_id: store.id, id: entity.id}) }}">{{ 'admin.common.edit'|trans }}</a>
+									{% endif %}
+									{% if not entity.revoked and is_granted('storefront.integration.rotate') %}
+										<form class="d-inline" method="post" action="{{ path('app_admin_storefront_integration_rotate_token', {store_id: store.id, id: entity.id}) }}">
+											<input type="hidden" name="_token" value="{{ csrf_token('rotate_storefront_token_' ~ entity.id) }}">
+											<button class="btn btn-outline-secondary btn-sm" type="submit">{{ 'storefront.integration.action.rotate_token'|trans }}</button>
+										</form>
+										<form class="d-inline" method="post" action="{{ path('app_admin_storefront_integration_rotate_webhook_secret', {store_id: store.id, id: entity.id}) }}">
+											<input type="hidden" name="_token" value="{{ csrf_token('rotate_storefront_webhook_' ~ entity.id) }}">
+											<button class="btn btn-outline-secondary btn-sm" type="submit">{{ 'storefront.integration.action.rotate_webhook'|trans }}</button>
+										</form>
+									{% endif %}
+									{% if not entity.revoked and is_granted('storefront.integration.revoke') %}
+										<form class="d-inline" method="post" action="{{ path('app_admin_storefront_integration_revoke', {store_id: store.id, id: entity.id}) }}" onsubmit="return confirm('{{ 'storefront.integration.confirm.revoke'|trans|e('js') }}');">
+											<input type="hidden" name="_token" value="{{ csrf_token('revoke_storefront_integration_' ~ entity.id) }}">
+											<button class="btn btn-outline-danger btn-sm" type="submit">{{ 'storefront.integration.action.revoke'|trans }}</button>
+										</form>
+									{% endif %}
+								</td>
+							</tr>
+						{% else %}
+							<tr><td colspan="6" class="text-center text-muted py-4">{{ 'storefront.integration.empty'|trans }}</td></tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</main>
+{% endblock %}

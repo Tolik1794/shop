@@ -944,3 +944,14 @@
 7. Створити оплату і реверс оплати.
 8. Переглянути історію замовлення і закупівлі.
 9. Якщо магазин використовує виробництво, створити рецепт і провести виробниче замовлення.
+# Storefront integrations
+
+Storefront integrations connect a client website backend to one specific store. Open **System → Storefront integrations** inside the required store.
+
+1. Create an integration and enter its name, optional HTTPS webhook URL, and optional IP/origin allowlists.
+2. Copy the generated access token and webhook signing secret immediately. They are shown only once and must be stored in the client backend secret storage.
+3. Use **Rotate token** to issue a replacement token. The previous token remains valid for 24 hours to allow a controlled deployment.
+4. Use **Rotate webhook secret** independently when changing webhook credentials.
+5. Use **Revoke** only when the integration must be permanently disabled. Revocation cannot be undone and invalidates all access tokens.
+
+Storefront access tokens and webhook secrets are never displayed in the integration list. An inactive integration can be enabled again; a revoked integration cannot be edited or reactivated.

@@ -91,6 +91,10 @@ package "12 Delivery carriers" as Delivery {
     entity ShippingDeclaration
 }
 
+package "13 Storefront integrations" as Storefront {
+    entity StorefrontIntegration
+}
+
 Store ||--o{ Product
 Store ||--o{ Warehouse
 Store ||--o{ Order
@@ -102,6 +106,7 @@ Store ||--o{ ProductionRecipe
 Store ||--o{ ProductionOrder
 Store ||--o{ StatusHistory
 Store |o--o{ ExternalApiRequestLog
+Store ||--o{ StorefrontIntegration
 
 Currency ||--o{ Store : base currency
 Currency ||--o{ Order

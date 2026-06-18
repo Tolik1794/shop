@@ -33,6 +33,7 @@ admin:
     delivery: 'Delivery'
     exchange_rates: 'Exchange rates'
     external_api_requests: 'External API requests'
+    storefront_integrations: 'Storefront integrations'
     discounts: 'Discounts'
     legal_entities: 'Legal entities'
     tax_control: 'Tax control'
@@ -1270,3 +1271,42 @@ external_api_request:
     response_headers: 'Copy response headers'
     response_body: 'Copy response body'
     metadata: 'Copy metadata'
+
+storefront:
+  integration:
+    title: 'Storefront integrations'
+    subtitle: 'Server-to-server connections between this store and client websites.'
+    empty: 'No storefront integrations configured.'
+    field:
+      name: 'Name'
+      public_id: 'Public ID'
+      status: 'Status'
+      webhook_url: 'Webhook URL'
+      allowed_ips: 'Allowed IP addresses and CIDRs'
+      allowed_origins: 'Allowed origins'
+      last_used_at: 'Last used'
+    help:
+      webhook_url: 'Optional HTTPS endpoint that receives signed change notifications.'
+      allowed_ips: 'Optional additional restriction. Enter one IPv4, IPv6 or CIDR per line.'
+      allowed_origins: 'Optional additional restriction. Enter one exact scheme://host[:port] origin per line.'
+    status:
+      active: 'Active'
+      inactive: 'Inactive'
+      revoked: 'Revoked'
+    action:
+      new: 'New storefront integration'
+      rotate_token: 'Rotate token'
+      rotate_webhook: 'Rotate webhook secret'
+      revoke: 'Revoke'
+    confirm:
+      revoke: 'Permanently revoke this integration? Existing tokens will stop working.'
+    message:
+      conflict: 'The storefront integration was changed by another user. Refresh and try again.'
+      change_failed: 'The storefront integration cannot be changed in its current state.'
+    credentials:
+      title: 'Storefront credentials'
+      subtitle: 'Copy these values now. They cannot be shown again.'
+      once: 'These secrets are shown only once. Store them in the client backend secret storage.'
+      access_token: 'Access token'
+      webhook_secret: 'Webhook signing secret'
+      done: 'I have saved the credentials'

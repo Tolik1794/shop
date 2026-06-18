@@ -185,6 +185,16 @@ note bottom
   - OrderHistory should preserve the detailed order timeline.
   - StatusHistory should still be created for generic document status transitions.
 
+  StorefrontIntegration:
+  - publicId is globally unique and opaque.
+  - (store_id, name) is unique.
+  - Access token plaintext is never stored; tokenHash and previousTokenHash use Argon2id.
+  - previousTokenHash is accepted only before previousTokenValidUntil.
+  - webhookSecret is encrypted at rest and never rendered after its one-time reveal.
+  - status=revoked is terminal and invalidates both current and previous tokens.
+  - Rotate and revoke operations lock the integration row inside a transaction.
+  - allowedIps contains valid IP/CIDR entries; allowedOrigins contains exact origins without paths.
+
   Production:
   - ProductionOrder.product should usually have canBeManufactured=true.
   - ProductionRecipe.product should usually have canBeManufactured=true.
@@ -258,6 +268,9 @@ note bottom
   PaymentHistory(payment_id)
   PaymentHistory(order_id)
   PaymentHistory(purchase_id)
+  StorefrontIntegration(public_id)
+  StorefrontIntegration(store_id, name)
+  StorefrontIntegration(store_id, status)
   PaymentHistory(actor_id)
   ProductionOrder(store_id, status)
   ProductionOrder(created_by_id)

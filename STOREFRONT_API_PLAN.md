@@ -6,7 +6,7 @@
 |---:|---|---|
 | 1 | Основна специфікація, ownership-матриця, словник і sequence diagrams | `completed` |
 | 2 | OpenAPI-контракт | `completed` |
-| 3 | StorefrontIntegration, admin CRUD, RBAC і керування токенами | `pending` |
+| 3 | StorefrontIntegration, admin CRUD, RBAC і керування токенами | `completed` |
 | 4 | Stateless authentication, problem details і request correlation | `pending` |
 | 5 | SEO та media-модель каталогу, міграція, UML та i18n | `pending` |
 | 6 | Catalog snapshot та incremental changes | `pending` |
@@ -20,7 +20,7 @@
 | 14 | Загальна документація, UML та переклади | `pending` |
 | 15 | Пілотний rollout | `pending` |
 
-Поточна точка: **етап 2 завершено; наступний етап — 3, StorefrontIntegration та керування доступом**.
+Поточна точка: **етап 3 завершено; наступний етап — 4, stateless authentication, problem details і request correlation**.
 
 ### Правила виконання етапів
 
@@ -435,3 +435,43 @@ sequenceDiagram
   - `git diff --check`.
 - Git commit: не створювався.
 - Наступний етап: **3 — `StorefrontIntegration`, admin CRUD, RBAC і керування токенами**.
+
+### Етап 3 — завершено
+
+- Дата: `2026-06-18`.
+- Результат:
+  - додано store-scoped `StorefrontIntegration` з optimistic version, статусами, audit timestamps та optional IP/origin allowlists;
+  - додано нову Doctrine migration для інтеграцій і чотирьох permission-кодів без застосування міграції;
+  - реалізовано admin CRUD, store isolation, CSRF, RBAC і terminal revoke;
+  - реалізовано opaque access tokens `sfi_<publicId>_<secret>`, Argon2id hash, 24-годинний grace period та одноразовий показ;
+  - реалізовано незалежний encrypted webhook secret і його ротацію;
+  - додано concurrency-safe rotate/revoke з row lock і HTTP 409 для конфліктів;
+  - оновлено menu, English/Ukrainian i18n, admin/service docs, database/service UML та SVG;
+  - додано unit, manager, controller-auth і permission tests.
+- Основні змінені файли:
+  - `src/Entity/StorefrontIntegration.php`;
+  - `src/Manager/StorefrontIntegrationManager.php`;
+  - `src/Controller/Admin/StorefrontIntegrationController.php`;
+  - `src/Service/Storefront/*`;
+  - `templates/admin/storefront_integration/*`;
+  - `migrations/Version20260618180000.php`;
+  - `src/Security/PermissionCatalog.php`;
+  - `docs/services/storefront-integrations.md`;
+  - `src/Uml/database/13_Storefront_Integration.puml`;
+  - `src/Uml/services/14_Storefront_Integration.puml`;
+  - `tests/Service/Storefront/*`;
+  - `tests/Manager/StorefrontIntegrationManagerTest.php`;
+  - `tests/Controller/StorefrontIntegrationControllerTest.php`.
+- Перевірки:
+  - 18 релевантних PHPUnit-тестів: успішно, 56 assertions;
+  - `php bin/console lint:container`;
+  - `php bin/console lint:twig templates`;
+  - `php bin/console lint:yaml translations/messages.en.yaml translations/messages.uk.yaml`;
+  - `php bin/console debug:translation uk --domain=messages --only-missing`;
+  - `php bin/console doctrine:migrations:migrate --dry-run --no-interaction`: одна нова migration, 24 SQL queries;
+  - Doctrine mapping валідний; database schema очікувано не синхронна до застосування нової migration;
+  - PlantUML SVG перегенеровано локально;
+  - `git diff --check`.
+- Повний PHPUnit suite зупинено після 481/572 тестів через тривалу відсутність прогресу в наявному блоці `StockReservationServiceTest`; тести етапу 3 окремо проходять.
+- Git commit: не створювався.
+- Наступний етап: **4 — stateless authentication, problem details і request correlation**.

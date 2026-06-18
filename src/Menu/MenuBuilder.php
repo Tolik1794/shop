@@ -84,6 +84,7 @@ final class MenuBuilder
 
 		$system = $this->createSidebarGroup('admin.menu.system', 'fa-gears', 'menu-system');
 		$this->addSidebarLink($system, 'customer_label.view', 'admin.menu.customer_labels', 'app_admin_customer_label_index', $routeParameters, 'fa-tags');
+		$this->addSidebarLink($system, 'storefront.integration.view', 'admin.menu.storefront_integrations', 'app_admin_storefront_integration_index', $routeParameters, 'fa-link');
 		$this->addSidebarLink($system, 'exchange_rate.manage', 'admin.menu.exchange_rates', 'app_admin_exchange_rate_index', $routeParameters, 'fa-money-bill-transfer');
 		$this->addSidebarLink($system, 'external_api_request.view', 'admin.menu.external_api_requests', 'app_admin_external_api_request_index', $routeParameters, 'fa-plug-circle-bolt');
 		$this->addSidebarGroup($menu, $system);

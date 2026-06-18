@@ -1,0 +1,62 @@
+@startuml
+
+title Shop database - Storefront integrations
+
+!include ./_common.puml
+
+enum StorefrontIntegrationStatus {
+    active
+    inactive
+    revoked
+}
+
+entity StorefrontIntegration {
+    * id: int
+    --
+    * version: int <<optimistic lock>>
+    * publicId: string(32) <<unique>>
+    * name: string(255)
+    * status: StorefrontIntegrationStatus
+    * tokenHash: string(255)
+    previousTokenHash: string(255)?
+    previousTokenValidUntil: DateTimeImmutable?
+    * webhookSecret: text <<encrypted>>
+    webhookUrl: string(2048)?
+    * allowedIps: json
+    * allowedOrigins: json
+    lastUsedAt: DateTimeImmutable?
+    tokenRotatedAt: DateTimeImmutable?
+    webhookSecretRotatedAt: DateTimeImmutable?
+    revokedAt: DateTimeImmutable?
+    * createdAt: DateTimeImmutable
+    * updatedAt: DateTimeImmutable
+    * store: Store
+    createdBy: User?
+    updatedBy: User?
+}
+
+StorefrontIntegrationStatus ||--o{ StorefrontIntegration : status
+Store ||--o{ StorefrontIntegration : exposes API to
+User |o--o{ StorefrontIntegration : creates/updates
+
+note right of StorefrontIntegration
+  Unique:
+  publicId
+  (store_id, name)
+
+  Access token format:
+  sfi_<publicId>_<randomSecret>
+
+  Only Argon2id hashes are stored.
+  After rotation, previousTokenHash remains valid
+  until previousTokenValidUntil (24 hours).
+
+  webhookSecret is encrypted with libsodium and
+  an APP_SECRET-derived storefront-specific key.
+  Plaintext tokens and secrets are shown once only.
+
+  status=revoked is terminal. Revocation invalidates
+  both current and previous access tokens.
+end note
+
+@enduml
