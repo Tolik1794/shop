@@ -76,6 +76,47 @@ class ProductPriceRepository extends ServiceEntityRepository
 		return $qb->getQuery()->getOneOrNullResult();
 	}
 
+	/**
+	 * Latest current REGULAR base-currency price per product, in a single query.
+	 * Rows are ordered newest-first so the first row seen per product wins.
+	 *
+	 * @param int[] $productIds
+	 *
+	 * @return array<int, string> productId => priceBase
+	 */
+	public function findCurrentRegularBasePrices(array $productIds, ?DateTimeImmutable $date = null): array
+	{
+		if ($productIds === []) {
+			return [];
+		}
+
+		$date ??= new DateTimeImmutable();
+
+		$rows = $this->createQueryBuilder('productPrice')
+			->select('IDENTITY(productPrice.product) AS productId', 'productPrice.priceBase AS priceBase')
+			->andWhere('productPrice.product IN (:productIds)')
+			->andWhere('productPrice.type = :type')
+			->andWhere('productPrice.validFrom <= :date')
+			->andWhere('productPrice.validTo IS NULL OR productPrice.validTo > :date')
+			->setParameter('productIds', array_values($productIds))
+			->setParameter('type', ProductPriceTypeEnum::REGULAR)
+			->setParameter('date', $date)
+			->orderBy('productPrice.validFrom', 'DESC')
+			->addOrderBy('productPrice.id', 'DESC')
+			->getQuery()
+			->getArrayResult();
+
+		$prices = [];
+		foreach ($rows as $row) {
+			$productId = (int) $row['productId'];
+			if (!isset($prices[$productId])) {
+				$prices[$productId] = (string) $row['priceBase'];
+			}
+		}
+
+		return $prices;
+	}
+
 	public function hasBlockingPriceForNewStart(ProductPrice $productPrice): bool
 	{
 		if (!$this->hasRequiredRelations($productPrice)) {

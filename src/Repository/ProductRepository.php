@@ -53,6 +53,75 @@ class ProductRepository extends ServiceEntityRepository
 			->setParameter('store', $store);
 	}
 
+	/**
+	 * Store-scoped query for the public storefront: active, non-deleted, sellable products,
+	 * with category and unit fetch-joined to avoid N+1, ordered by id for keyset pagination.
+	 * Optional filters: category public id and a free-text query over name/code.
+	 */
+	public function createStorefrontListQB(Store $store, ?string $categoryPublicId = null, ?string $query = null): QueryBuilder
+	{
+		$qb = $this->createQueryBuilder('product')
+			->addSelect('category', 'unit')
+			->innerJoin('product.category', 'category')
+			->innerJoin('product.unit', 'unit')
+			->where('product.store = :store')
+			->andWhere('product.deletedAt IS NULL')
+			->andWhere('product.status = :activeStatus')
+			->andWhere('product.canBeSold = true')
+			->setParameter('store', $store)
+			->setParameter('activeStatus', ActiveStatusEnum::ACTIVE)
+			->orderBy('product.id', 'ASC');
+
+		if ($categoryPublicId !== null && $categoryPublicId !== '') {
+			$qb->andWhere('category.publicId = :categoryPublicId')
+				->setParameter('categoryPublicId', $categoryPublicId);
+		}
+
+		if ($query !== null && trim($query) !== '') {
+			$like = '%' . str_replace(['%', '_'], ['\%', '\_'], mb_strtolower(trim($query))) . '%';
+			$qb->andWhere('LOWER(product.name) LIKE :q OR LOWER(product.code) LIKE :q')
+				->setParameter('q', $like);
+		}
+
+		return $qb;
+	}
+
+	public function findOneStorefront(Store $store, string $publicId): ?Product
+	{
+		return $this->createQueryBuilder('product')
+			->addSelect('category', 'unit')
+			->innerJoin('product.category', 'category')
+			->innerJoin('product.unit', 'unit')
+			->where('product.store = :store')
+			->andWhere('product.publicId = :publicId')
+			->andWhere('product.deletedAt IS NULL')
+			->andWhere('product.status = :activeStatus')
+			->andWhere('product.canBeSold = true')
+			->setParameter('store', $store)
+			->setParameter('publicId', $publicId)
+			->setParameter('activeStatus', ActiveStatusEnum::ACTIVE)
+			->getQuery()
+			->getOneOrNullResult();
+	}
+
+	/**
+	 * @param string[] $publicIds
+	 *
+	 * @return Product[]
+	 */
+	public function findStorefrontByPublicIds(Store $store, array $publicIds): array
+	{
+		if ($publicIds === []) {
+			return [];
+		}
+
+		return $this->createStorefrontListQB($store)
+			->andWhere('product.publicId IN (:publicIds)')
+			->setParameter('publicIds', array_values($publicIds))
+			->getQuery()
+			->getResult();
+	}
+
 	public function getIndexPage(Product $product, int $limit = 20): int
 	{
 		$count = (int) $this->createQueryBuilder('product')

@@ -32,6 +32,7 @@ entity Currency {
 entity Store {
     * id: int
     --
+    * publicId: string(32) <<unique>>
     * name: string(255)
     * slug: string(255) <<unique>>
     * phone: string(255)

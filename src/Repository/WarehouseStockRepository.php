@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Entity\WarehouseStock;
 use App\Entity\Warehouse;
 use App\Entity\Product;
+use App\Entity\Store;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -122,6 +123,40 @@ class WarehouseStockRepository extends ServiceEntityRepository
 			->getOneOrNullResult();
 
 		return $averageCost['averageCost'] ?? null;
+	}
+
+	/**
+	 * Aggregate available quantity (on hand minus reserved, never negative per row) per
+	 * product across the store's warehouses, in a single query.
+	 *
+	 * @param int[] $productIds
+	 *
+	 * @return array<int, string> productId => availableQuantity
+	 */
+	public function findAvailableQuantitiesByStore(Store $store, array $productIds): array
+	{
+		if ($productIds === []) {
+			return [];
+		}
+
+		$rows = $this->createQueryBuilder('warehouseStock')
+			->select('IDENTITY(warehouseStock.product) AS productId')
+			->addSelect('SUM(CASE WHEN warehouseStock.quantityOnHand - warehouseStock.reservedQuantity > 0 THEN warehouseStock.quantityOnHand - warehouseStock.reservedQuantity ELSE 0 END) AS available')
+			->innerJoin('warehouseStock.warehouse', 'warehouse')
+			->andWhere('warehouse.store = :store')
+			->andWhere('warehouseStock.product IN (:productIds)')
+			->setParameter('store', $store)
+			->setParameter('productIds', array_values($productIds))
+			->groupBy('warehouseStock.product')
+			->getQuery()
+			->getArrayResult();
+
+		$available = [];
+		foreach ($rows as $row) {
+			$available[(int) $row['productId']] = (string) $row['available'];
+		}
+
+		return $available;
 	}
 
 	public function getIndexPage(WarehouseStock $warehouseStock, int $limit = 20): int

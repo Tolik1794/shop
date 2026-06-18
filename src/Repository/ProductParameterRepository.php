@@ -39,6 +39,29 @@ class ProductParameterRepository extends ServiceEntityRepository
         }
     }
 
+    /**
+     * Loads parameters for a set of products in one query (name fetch-joined), to avoid N+1.
+     *
+     * @param int[] $productIds
+     *
+     * @return ProductParameter[]
+     */
+    public function findByProducts(array $productIds): array
+    {
+        if ($productIds === []) {
+            return [];
+        }
+
+        return $this->createQueryBuilder('productParameter')
+            ->addSelect('productParameterName')
+            ->innerJoin('productParameter.productParameterName', 'productParameterName')
+            ->where('productParameter.product IN (:productIds)')
+            ->setParameter('productIds', array_values($productIds))
+            ->orderBy('productParameterName.name', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
 //    /**
 //     * @return ProductParameter[] Returns an array of ProductParameter objects
 //     */

@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\Category;
 use App\Entity\Store;
+use App\Enum\ActiveStatusEnum;
 use App\Tools\RepositoryHelperTrait;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ParameterType;
@@ -26,6 +27,32 @@ class CategoryRepository extends ServiceEntityRepository
 	public function __construct(ManagerRegistry $registry)
 	{
 		parent::__construct($registry, Category::class);
+	}
+
+	/**
+	 * Store-scoped query for the public storefront: active, non-deleted categories with the
+	 * parent fetch-joined (for parentPublicId) and ordered by id for keyset pagination.
+	 */
+	public function createStorefrontListQB(Store $store): QueryBuilder
+	{
+		return $this->createQueryBuilder('category')
+			->addSelect('parent')
+			->leftJoin('category.parent', 'parent')
+			->where('category.store = :store')
+			->andWhere('category.deletedAt IS NULL')
+			->andWhere('category.status = :activeStatus')
+			->setParameter('store', $store)
+			->setParameter('activeStatus', ActiveStatusEnum::ACTIVE)
+			->orderBy('category.id', 'ASC');
+	}
+
+	public function findOneStorefront(Store $store, string $publicId): ?Category
+	{
+		return $this->createStorefrontListQB($store)
+			->andWhere('category.publicId = :publicId')
+			->setParameter('publicId', $publicId)
+			->getQuery()
+			->getOneOrNullResult();
 	}
 
 	public function add(Category $entity, bool $flush = false): void

@@ -9,7 +9,7 @@
 | 3 | StorefrontIntegration, admin CRUD, RBAC і керування токенами | `completed` |
 | 4 | Stateless authentication, problem details і request correlation | `completed` |
 | 5 | SEO та media-модель каталогу, міграція, UML та i18n | `completed` |
-| 6 | Catalog snapshot та incremental changes | `pending` |
+| 6 | Catalog snapshot та incremental changes | `completed` |
 | 7 | Transactional outbox, webhooks і reconcile | `pending` |
 | 8 | Read model на клієнтському backend | `pending` |
 | 9 | Checkout preview | `pending` |
@@ -20,7 +20,7 @@
 | 14 | Загальна документація, UML та переклади | `pending` |
 | 15 | Пілотний rollout | `pending` |
 
-Поточна точка: **етап 5 завершено; наступний етап — 6, catalog snapshot та incremental changes**.
+Поточна точка: **етап 6 завершено; наступний етап — 7, transactional outbox, webhooks і reconcile (включно з `/catalog/changes`)**.
 
 ### Правила виконання етапів
 
@@ -563,3 +563,36 @@ sequenceDiagram
   - `git diff --check`.
 - Git commit: не створювався.
 - Наступний етап: **6 — catalog snapshot та incremental changes**.
+
+### Етап 6 — завершено
+
+- Дата: `2026-06-18`.
+- Результат:
+  - реалізовано read-only catalog API під `/api/storefront/v1`: `GET /context`, `GET /categories`, `GET /categories/{publicId}`, `GET /products`, `GET /products/{publicId}`, `POST /products/resolve`, `GET /catalog/snapshot`;
+  - усі відповіді — JSON DTO (`src/Dto/Storefront/*`, `JsonSerializable`), ніколи не серіалізуються Doctrine-сутності; усі запити scoped до автентифікованого Store;
+  - `/catalog/changes` свідомо відкладено до етапу 7 (потребує outbox: `eventId`, послідовний cursor, `delete`-події); `snapshotCursor` віддається як opaque forward-compatible токен (`{seq:0}`);
+  - додано `Store.publicId` (VARCHAR(32) unique) для `/context` — окрема міграція з backfill через `gen_random_uuid()`, заповнення гарантує `CatalogIdentityListener` (prePersist) для всіх шляхів persist;
+  - N+1 усунено: для списків застосовано batch-запити (ціна `priceBase`, доступність `SUM(CASE...)`, параметри, зв'язки, зображення — по одному запиту), category/unit fetch-join у list QB;
+  - ціна = поточна REGULAR `priceBase` (базова валюта) з fallback на `baseSalePrice`; availability = `max(0, onHand-reserved)` по складах магазину, статус in_stock/backorder/production/unavailable;
+  - реалізовано opaque keyset cursor (`CursorCodec`), пагінація списків і snapshot (категорії, потім товари); невалідний cursor → 422 problem+json;
+  - store isolation: токен одного магазину не бачить дані іншого (404/порожні списки).
+- Основні змінені/додані файли:
+  - `src/Entity/Store.php`, `migrations/Version20260618200000.php`, `src/EventListener/CatalogIdentityListener.php`;
+  - `src/Dto/Storefront/*` (Seo, Money, Availability, Unit, ProductParameter, ProductRelation, ProductMedia, Category, Product, Context, page-envelopes);
+  - `src/Service/Storefront/Catalog/*` (`StorefrontCatalogFormatter`, `CursorCodec`, `StorefrontProductAssembler`, `StorefrontStoreResolver`);
+  - `src/Repository/{Product,Category,ProductPrice,WarehouseStock,ProductParameter,ProductRelation,ProductImage}Repository.php` (storefront QB + batch методи);
+  - `src/Controller/Api/Storefront/{Context,Category,Product,ProductResolve,CatalogSnapshot}Controller.php`;
+  - `src/Uml/database/01_Core_Store_Users.*`, `10_Database_Invariants_And_Indexes.*`;
+  - `tests/Service/Storefront/Catalog/CursorCodecTest.php`, `tests/Controller/StorefrontCatalogApiTest.php`.
+- Перевірки:
+  - `php bin/console lint:container`;
+  - `php bin/console debug:router | grep storefront`: 7 нових endpoint-ів (+`/uk/` варіанти);
+  - `php bin/console doctrine:migrations:migrate --dry-run --no-interaction`: 1 нова migration, 6 SQL;
+  - стейдж-6 міграцію застосовано до **тестової** БД (з дозволу); dev/prod не змінювалися;
+  - `php bin/console doctrine:schema:validate` (test): mapping коректний і БД синхронна;
+  - `php bin/console debug:translation uk --domain=messages --only-missing`: нових ключів немає (UI-тексту не додано);
+  - PHPUnit: 29 storefront-тестів (catalog + auth) + регресійний прогін 63 тестів (catalog/store/order/dashboard) — успішно;
+  - PlantUML SVG перегенеровано локально;
+  - `git diff --check`.
+- Git commit: не створювався.
+- Наступний етап: **7 — transactional outbox, webhooks і reconcile (з `/catalog/changes`)**.

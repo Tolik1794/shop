@@ -15,12 +15,17 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: StoreRepository::class)]
 #[ORM\UniqueConstraint(name: 'uniq_store_slug', columns: ['slug'])]
+#[ORM\UniqueConstraint(name: 'uniq_store_public_id', columns: ['public_id'])]
 class Store implements AvatarEntityInterface
 {
 	#[ORM\Id]
 	#[ORM\GeneratedValue]
 	#[ORM\Column]
 	private ?int $id = null;
+
+	/** Opaque stable identifier exposed to the storefront API. */
+	#[ORM\Column(length: 32)]
+	private ?string $publicId = null;
 
 	#[ORM\Column(length: 255)]
 	private ?string $name = null;
@@ -147,6 +152,18 @@ class Store implements AvatarEntityInterface
 	public function getId(): ?int
 	{
 		return $this->id;
+	}
+
+	public function getPublicId(): ?string
+	{
+		return $this->publicId;
+	}
+
+	public function setPublicId(string $publicId): self
+	{
+		$this->publicId = $publicId;
+
+		return $this;
 	}
 
 	public function getName(): ?string

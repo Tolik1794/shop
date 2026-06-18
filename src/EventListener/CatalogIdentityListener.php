@@ -5,16 +5,19 @@ namespace App\EventListener;
 use App\Entity\Category;
 use App\Entity\Product;
 use App\Entity\ProductImage;
+use App\Entity\Store;
 use App\Service\Catalog\PublicIdGenerator;
 use Doctrine\Bundle\DoctrineBundle\Attribute\AsEntityListener;
 use Doctrine\ORM\Events;
 
 /**
- * Guarantees the NOT NULL public_id (and a slug fallback) on every persisted catalog row,
- * regardless of the persist path. The catalog managers still assign nice, store-unique
- * human slugs before persisting; this listener only fills what is still missing so that
- * direct persists (fixtures, tests, ad-hoc tooling) cannot violate the NOT NULL columns.
+ * Guarantees the NOT NULL public_id (and, for catalog rows, a slug fallback) on every
+ * persisted Store/Category/Product/ProductImage, regardless of the persist path. Managers
+ * still assign nice, store-unique human slugs before persisting; this listener only fills
+ * what is still missing so direct persists (fixtures, tests, ad-hoc tooling) cannot violate
+ * the NOT NULL columns.
  */
+#[AsEntityListener(event: Events::prePersist, entity: Store::class)]
 #[AsEntityListener(event: Events::prePersist, entity: Category::class)]
 #[AsEntityListener(event: Events::prePersist, entity: Product::class)]
 #[AsEntityListener(event: Events::prePersist, entity: ProductImage::class)]
@@ -39,7 +42,7 @@ final class CatalogIdentityListener
 			return;
 		}
 
-		if ($entity instanceof ProductImage && !$entity->getPublicId()) {
+		if (($entity instanceof Store || $entity instanceof ProductImage) && !$entity->getPublicId()) {
 			$entity->setPublicId($this->publicIds->generate());
 		}
 	}

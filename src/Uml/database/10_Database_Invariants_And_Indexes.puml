@@ -224,6 +224,7 @@ note bottom
   ProductDiscountTarget(rule_id)
   ProductDiscountTarget(product_id)
   ProductDiscountTarget(category_id)
+  Store(public_id)
   Category(public_id)
   Category(store_id, slug)
   Product(public_id)
