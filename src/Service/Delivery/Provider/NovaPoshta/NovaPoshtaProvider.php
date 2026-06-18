@@ -24,6 +24,7 @@ use App\Service\Delivery\Provider\DeliveryPricingProviderInterface;
 use App\Service\Delivery\Provider\DeliverySenderProviderInterface;
 use App\Service\Delivery\Provider\DeliveryProviderInterface;
 use App\Service\Delivery\Provider\DeliveryScanSheetProviderInterface;
+use App\Service\ExternalApi\ExternalApiRequestContext;
 use DateTimeImmutable;
 
 /**
@@ -69,7 +70,7 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		];
 	}
 
-	public function testConnection(CarrierCredentials $credentials): ConnectionResult
+	public function testConnection(CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ConnectionResult
 	{
 		$apiKey = $credentials->get('apiKey');
 		if ($apiKey === null || $apiKey === '') {
@@ -80,7 +81,7 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		$response = $this->client->call($apiKey, 'Counterparty', 'getCounterparties', [
 			'CounterpartyProperty' => 'Sender',
 			'Page' => '1',
-		]);
+		], $context);
 
 		return ($response['success'] ?? false) === true
 			? ConnectionResult::success(null, $response)
@@ -104,13 +105,13 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		return ReferenceSyncResult::success($cities, $warehouses);
 	}
 
-	public function createDeclaration(DeliveryShipmentRequest $request, CarrierCredentials $credentials): DeliveryDeclarationResult
+	public function createDeclaration(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryDeclarationResult
 	{
 		$apiKey = $credentials->require('apiKey');
 
 		// Nova Poshta requires a recipient counterparty + contact person Ref on the waybill. They are
 		// not stored on the order, so create (or reuse, by phone) a PrivatePerson recipient on the fly.
-		$recipientResponse = $this->client->call($apiKey, 'Counterparty', 'save', $this->buildRecipientProperties($request));
+		$recipientResponse = $this->client->call($apiKey, 'Counterparty', 'save', $this->buildRecipientProperties($request), $context);
 		$recipientData = $recipientResponse['data'][0] ?? [];
 		$recipientRef = isset($recipientData['Ref']) ? (string) $recipientData['Ref'] : '';
 		$contactRef = isset($recipientData['ContactPerson']['data'][0]['Ref'])
@@ -121,7 +122,7 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 			return DeliveryDeclarationResult::failure($this->errorsToString($recipientResponse), $recipientResponse);
 		}
 
-		$response = $this->client->call($apiKey, 'InternetDocument', 'save', $this->buildSaveProperties($request, $recipientRef, $contactRef));
+		$response = $this->client->call($apiKey, 'InternetDocument', 'save', $this->buildSaveProperties($request, $recipientRef, $contactRef), $context);
 
 		if (($response['success'] ?? false) !== true) {
 			return DeliveryDeclarationResult::failure($this->errorsToString($response), $response);
@@ -141,13 +142,13 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		);
 	}
 
-	public function trackStatus(string $externalNumber, CarrierCredentials $credentials): DeliveryTrackingResult
+	public function trackStatus(string $externalNumber, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryTrackingResult
 	{
 		$apiKey = $credentials->require('apiKey');
 
 		$response = $this->client->call($apiKey, 'TrackingDocument', 'getStatusDocuments', [
 			'Documents' => [['DocumentNumber' => $externalNumber]],
-		]);
+		], $context);
 
 		if (($response['success'] ?? false) !== true) {
 			return DeliveryTrackingResult::failure($this->errorsToString($response), $response);
@@ -170,18 +171,18 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		);
 	}
 
-	public function cancelDeclaration(string $externalId, CarrierCredentials $credentials): DeliveryDeclarationResult
+	public function cancelDeclaration(string $externalId, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryDeclarationResult
 	{
 		$apiKey = $credentials->require('apiKey');
 
-		$response = $this->client->call($apiKey, 'InternetDocument', 'delete', ['DocumentRefs' => $externalId]);
+		$response = $this->client->call($apiKey, 'InternetDocument', 'delete', ['DocumentRefs' => $externalId], $context);
 
 		return ($response['success'] ?? false) === true
 			? DeliveryDeclarationResult::success(externalNumber: $externalId, externalId: $externalId, rawResponse: $response)
 			: DeliveryDeclarationResult::failure($this->errorsToString($response), $response);
 	}
 
-	public function getPrice(DeliveryShipmentRequest $request, CarrierCredentials $credentials): PriceResult
+	public function getPrice(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): PriceResult
 	{
 		$apiKey = $credentials->require('apiKey');
 
@@ -195,7 +196,7 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 			'SeatsAmount' => (string) ($request->option('defaultSeats') ?? max(1, count($request->parcels))),
 		], static fn ($value): bool => $value !== null && $value !== '');
 
-		$response = $this->client->call($apiKey, 'InternetDocument', 'getDocumentPrice', $properties);
+		$response = $this->client->call($apiKey, 'InternetDocument', 'getDocumentPrice', $properties, $context);
 
 		if (($response['success'] ?? false) !== true) {
 			return PriceResult::failure($this->errorsToString($response), $response);
@@ -209,7 +210,7 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		return PriceResult::success(number_format((float) $data['Cost'], 4, '.', ''), 'UAH', rawResponse: $response);
 	}
 
-	public function getDeliveryDate(DeliveryShipmentRequest $request, CarrierCredentials $credentials): ?DateTimeImmutable
+	public function getDeliveryDate(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ?DateTimeImmutable
 	{
 		$apiKey = $credentials->require('apiKey');
 
@@ -220,7 +221,7 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 			'DateTime' => (new DateTimeImmutable())->format('d.m.Y'),
 		], static fn ($value): bool => $value !== null && $value !== '');
 
-		$response = $this->client->call($apiKey, 'InternetDocument', 'getDocumentDeliveryDate', $properties);
+		$response = $this->client->call($apiKey, 'InternetDocument', 'getDocumentDeliveryDate', $properties, $context);
 
 		if (($response['success'] ?? false) !== true) {
 			return null;
@@ -232,7 +233,7 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		return is_string($value) ? $this->parseDate($value) : null;
 	}
 
-	public function createScanSheet(array $externalRefs, CarrierCredentials $credentials): ScanSheetResult
+	public function createScanSheet(array $externalRefs, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ScanSheetResult
 	{
 		$apiKey = $credentials->require('apiKey');
 
@@ -244,7 +245,7 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		$response = $this->client->call($apiKey, 'ScanSheet', 'insertDocuments', [
 			'DocumentRefs' => $refs,
 			'Date' => (new DateTimeImmutable())->format('d.m.Y'),
-		]);
+		], $context);
 
 		if (($response['success'] ?? false) !== true) {
 			return ScanSheetResult::failure($this->errorsToString($response), $response);

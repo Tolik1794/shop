@@ -65,6 +65,7 @@ package "08 Production" as Production {
 
 package "09 Status and audit" as Audit {
     entity StatusHistory
+    entity ExternalApiRequestLog
 }
 
 package "11 Tax" as Tax {
@@ -100,6 +101,7 @@ Store ||--o{ InventoryDocument
 Store ||--o{ ProductionRecipe
 Store ||--o{ ProductionOrder
 Store ||--o{ StatusHistory
+Store |o--o{ ExternalApiRequestLog
 
 Currency ||--o{ Store : base currency
 Currency ||--o{ Order

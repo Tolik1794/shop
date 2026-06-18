@@ -23,8 +23,41 @@ entity StatusHistory {
     * store: Store
 }
 
+entity ExternalApiRequestLog {
+    * id: int
+    --
+    store: Store?
+    * occurredAt: DateTimeImmutable
+    * integration: string(64)
+    * endpoint: string(2048)
+    apiMethod: string(128)?
+    * httpMethod: string(16)
+    httpStatusCode: int?
+    * success: bool
+    durationMs: int?
+    requestHeaders: json?
+    requestQuery: json?
+    requestBody: text?
+    requestBodyFormat: string(64)?
+    requestContentType: string(255)?
+    requestBodyBytes: int?
+    * requestBodyTruncated: bool
+    responseHeaders: json?
+    responseBody: text?
+    responseBodyFormat: string(64)?
+    responseContentType: string(255)?
+    responseBodyBytes: int?
+    * responseBodyTruncated: bool
+    errorMessage: text?
+    exceptionClass: string(255)?
+    metadata: json?
+    relatedEntityType: string(64)?
+    relatedEntityId: int?
+    relatedEntityLabel: string(255)?
+}
 
 Store ||--o{ StatusHistory : has status logs
+Store |o--o{ ExternalApiRequestLog : scopes API logs
 User |o--o{ StatusHistory : changes status
 StatusHistoryEntityType ||--o{ StatusHistory : classifies
 
@@ -44,6 +77,19 @@ note right of StatusHistory
   capture all user/system/integration actions, not only status changes.
   Payment operations use PaymentHistory and are merged into Order/Purchase
   admin histories without overloading this status-only table.
+end note
+
+note right of ExternalApiRequestLog
+  Append-only diagnostic history for outbound integration calls:
+  delivery carriers, payment services, tax/NBU and future APIs.
+
+  Body columns store redacted, size-limited text. HTML is stored and
+  rendered as text, never executed. Nullable store keeps global calls
+  such as NBU exchange-rate sync visible in every store context.
+
+  relatedEntityType + relatedEntityId are intentionally polymorphic
+  so requests can point at orders, customers, TTN, payments or other
+  future integration owners without adding cross-context nullable FKs.
 end note
 
 @enduml

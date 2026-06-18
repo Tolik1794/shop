@@ -1,0 +1,124 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ 'external_api_request.title'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+	{% set api_request_breadcrumb %}
+		{{ include('admin/_components/_resource_breadcrumb.html.twig', {
+			section_label: 'external_api_request.title'|trans,
+			section_url: path('app_admin_external_api_request_index', {store_id: app.request.attributes.get('store_id')}),
+			current_label: first_entity ? 'external_api_request.record'|trans ~ ' #' ~ first_entity.id : ''
+		}) }}
+	{% endset %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: 'external_api_request.title'|trans,
+		subtitle: 'external_api_request.subtitle'|trans,
+		breadcrumb: api_request_breadcrumb
+	}) }}
+{% endblock %}
+
+{% set table_head %}
+	<tr>
+		<th>{{ 'external_api_request.field.occurred_at'|trans }}</th>
+		<th>{{ 'external_api_request.field.integration'|trans }}</th>
+		<th>{{ 'external_api_request.field.endpoint'|trans }}</th>
+		<th>{{ 'external_api_request.field.http_method'|trans }}</th>
+		<th>{{ 'external_api_request.field.status'|trans }}</th>
+		<th>{{ 'external_api_request.field.duration'|trans }}</th>
+		<th>{{ 'external_api_request.field.related_entity'|trans }}</th>
+	</tr>
+{% endset %}
+
+{% set table_body %}
+	{% for entity in pagination %}
+		<tr
+				id="{{ entity.id }}"
+				data-id-column="id"
+				class="{{ first_entity and entity.id == first_entity.id ? 'table-active' : '' }}"
+				data-action="click->reload-card#reloadCard click->reload-card#tableActivate"
+				data-link="{{ path('app_admin_external_api_request_show', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}"
+				data-breadcrumb-label="{{ 'external_api_request.record'|trans ~ ' #' ~ entity.id }}"
+				onclick="document.getElementById('first-tab').click()"
+		>
+			<td class="text-muted text-nowrap">{{ entity.occurredAt|date('Y-m-d H:i:s') }}</td>
+			<td class="text-nowrap">
+				<span class="admin-row-key">{{ ('external_api_request.integration.' ~ entity.integration)|trans }}</span>
+				{% if entity.store is null %}
+					<span class="badge rounded-pill bg-light text-dark border ms-1">{{ 'external_api_request.global'|trans }}</span>
+				{% endif %}
+			</td>
+			<td class="external-api-request-list__endpoint">
+				<div class="fw-semibold">{{ entity.apiMethod ?: entity.endpoint }}</div>
+				<div class="text-muted small">{{ entity.endpoint }}</div>
+				{% if entity.errorMessage %}
+					<div class="text-danger small">{{ entity.errorMessage|slice(0, 140) }}{{ entity.errorMessage|length > 140 ? '...' : '' }}</div>
+				{% elseif entity.responseBody %}
+					<div class="text-muted small">{{ entity.responseBody|replace({"\n": ' ', "\r": ' ', "\t": ' '})|slice(0, 140) }}{{ entity.responseBody|length > 140 ? '...' : '' }}</div>
+				{% endif %}
+			</td>
+			<td class="text-nowrap"><span class="badge bg-light text-dark border">{{ entity.httpMethod }}</span></td>
+			<td class="text-nowrap">
+				{% set status_label = entity.success ? 'external_api_request.status.success'|trans : 'external_api_request.status.error'|trans %}
+				<span class="badge rounded-pill {{ entity.success ? 'bg-success' : 'bg-danger' }}">{{ status_label }}</span>
+				{% if entity.httpStatusCode is not null %}
+					<span class="text-muted small ms-1">{{ entity.httpStatusCode }}</span>
+				{% endif %}
+			</td>
+			<td class="text-muted text-nowrap">{{ entity.durationMs is not null ? entity.durationMs ~ ' ms' : '—' }}</td>
+			<td class="text-muted small">{{ entity.relatedEntityLabel ?: (entity.relatedEntityType ? entity.relatedEntityType ~ ' #' ~ entity.relatedEntityId : '—') }}</td>
+		</tr>
+	{% endfor %}
+{% endset %}
+
+{% set empty_detail %}
+	<div class="card">
+		<div class="card-body">
+			{{ include('admin/_components/_empty_state.html.twig', {
+				icon: 'fa-solid fa-plug-circle-xmark',
+				title: 'external_api_request.empty.title'|trans,
+				text: 'external_api_request.empty.text'|trans
+			}) }}
+		</div>
+	</div>
+{% endset %}
+
+{% set request_detail %}
+	{{ include('admin/_components/card/_tab_card.html.twig', {
+		tab_head: [
+			include('admin/_components/tab_icon/_show.html.twig'),
+		],
+		tab_body: [
+			first_entity ? render(controller(
+				'App\\Controller\\Admin\\ExternalApiRequestLogController::show',
+				{ store_id: app.request.attributes.get('store_id'), id: first_entity.id, 'request': app.request }
+			)) : empty_detail,
+		]
+	}) }}
+{% endset %}
+
+{% set api_request_search %}
+	{{ include('admin/_components/_index_search.html.twig', {
+		filter_form: filter_form,
+		search_field: 'search',
+		placeholder: 'external_api_request.filter.search_placeholder'|trans
+	}) }}
+{% endset %}
+
+{% set request_list %}
+	{{ include('admin/_components/card/_table_card.html.twig', {
+		toolbar_search: api_request_search,
+		table_title: 'external_api_request.title',
+		table_head: table_head,
+		table_body: table_body,
+		filter_form: filter_form,
+		empty_state_title: 'external_api_request.empty.title'|trans,
+		empty_state_text: 'external_api_request.empty.text'|trans
+	}) }}
+{% endset %}
+
+{% block main_content %}
+	{{ include('admin/_components/_index_layout.html.twig', {
+		list: request_list,
+		detail: request_detail
+	}) }}
+{% endblock %}

@@ -17,6 +17,7 @@ use App\Service\Delivery\Provider\DeliveryAddressProviderInterface;
 use App\Service\Delivery\Provider\DeliveryPricingProviderInterface;
 use App\Service\Delivery\Provider\DeliveryProviderInterface;
 use App\Service\Delivery\Provider\DeliveryScanSheetProviderInterface;
+use App\Service\ExternalApi\ExternalApiRequestContext;
 use Closure;
 use DateTimeImmutable;
 
@@ -63,17 +64,17 @@ final class FakeDeliveryProvider implements DeliveryProviderInterface, DeliveryA
 		return [];
 	}
 
-	public function getPrice(DeliveryShipmentRequest $request, CarrierCredentials $credentials): PriceResult
+	public function getPrice(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): PriceResult
 	{
 		return PriceResult::success('42.0000', 'UAH');
 	}
 
-	public function getDeliveryDate(DeliveryShipmentRequest $request, CarrierCredentials $credentials): ?DateTimeImmutable
+	public function getDeliveryDate(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ?DateTimeImmutable
 	{
 		return new DateTimeImmutable('2026-01-20');
 	}
 
-	public function createScanSheet(array $externalRefs, CarrierCredentials $credentials): ScanSheetResult
+	public function createScanSheet(array $externalRefs, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ScanSheetResult
 	{
 		++$this->scanSheetCalls;
 
@@ -93,14 +94,14 @@ final class FakeDeliveryProvider implements DeliveryProviderInterface, DeliveryA
 		];
 	}
 
-	public function testConnection(CarrierCredentials $credentials): ConnectionResult
+	public function testConnection(CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ConnectionResult
 	{
 		return $credentials->has('apiKey')
 			? ConnectionResult::success()
 			: ConnectionResult::failure('Missing API key.');
 	}
 
-	public function createDeclaration(DeliveryShipmentRequest $request, CarrierCredentials $credentials): DeliveryDeclarationResult
+	public function createDeclaration(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryDeclarationResult
 	{
 		++$this->createCalls;
 		$this->lastRequest = $request;
@@ -122,7 +123,7 @@ final class FakeDeliveryProvider implements DeliveryProviderInterface, DeliveryA
 		);
 	}
 
-	public function trackStatus(string $externalNumber, CarrierCredentials $credentials): DeliveryTrackingResult
+	public function trackStatus(string $externalNumber, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryTrackingResult
 	{
 		++$this->trackCalls;
 
@@ -133,7 +134,7 @@ final class FakeDeliveryProvider implements DeliveryProviderInterface, DeliveryA
 		);
 	}
 
-	public function cancelDeclaration(string $externalId, CarrierCredentials $credentials): DeliveryDeclarationResult
+	public function cancelDeclaration(string $externalId, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryDeclarationResult
 	{
 		++$this->cancelCalls;
 

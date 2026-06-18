@@ -4,6 +4,7 @@ namespace App\Service\Delivery\Provider;
 
 use App\Service\Delivery\Dto\CarrierCredentials;
 use App\Service\Delivery\Dto\ScanSheetResult;
+use App\Service\ExternalApi\ExternalApiRequestContext;
 
 /**
  * Optional capability of a {@see DeliveryProviderInterface}: grouping a batch of created
@@ -17,5 +18,5 @@ interface DeliveryScanSheetProviderInterface
 	 *
 	 * @param string[] $externalRefs carrier-side document references to include
 	 */
-	public function createScanSheet(array $externalRefs, CarrierCredentials $credentials): ScanSheetResult;
+	public function createScanSheet(array $externalRefs, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ScanSheetResult;
 }

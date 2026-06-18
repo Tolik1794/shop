@@ -5,10 +5,12 @@ namespace App\Service\Tax;
 use App\Entity\Currency;
 use App\Entity\NbuExchangeRate;
 use App\Repository\NbuExchangeRateRepository;
+use App\Service\ExternalApi\ExternalApiRequestRecorder;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Throwable;
 
 /**
  * Pulls official NBU exchange rates (to UAH) for all non-UAH currencies
@@ -23,6 +25,7 @@ class NbuRateSyncService
 		private readonly HttpClientInterface $httpClient,
 		private readonly EntityManagerInterface $entityManager,
 		private readonly NbuExchangeRateRepository $nbuExchangeRateRepository,
+		private readonly ExternalApiRequestRecorder $requestRecorder,
 	)
 	{
 	}
@@ -74,14 +77,33 @@ class NbuRateSyncService
 	 */
 	private function fetchRates(DateTimeImmutable $date): array
 	{
-		$response = $this->httpClient->request('GET', self::API_URL, [
-			'query' => [
-				'date' => $date->format('Ymd'),
-				'json' => '',
-			],
-		]);
+		$query = [
+			'date' => $date->format('Ymd'),
+			'json' => '',
+		];
+		$startedAt = microtime(true);
+		$statusCode = null;
+		$responseHeaders = [];
+		$responseBody = null;
+		$exception = null;
 
-		$payload = $response->toArray();
+		try {
+			$response = $this->httpClient->request('GET', self::API_URL, ['query' => $query]);
+			$statusCode = $response->getStatusCode();
+			$responseHeaders = $response->getHeaders(false);
+			$responseBody = $response->getContent(false);
+			$payload = json_decode($responseBody, true, 512, JSON_THROW_ON_ERROR);
+		} catch (Throwable $throwable) {
+			$exception = $throwable;
+			throw $throwable;
+		} finally {
+			$this->recordRequest($query, $statusCode, $startedAt, $responseHeaders, $responseBody, $exception, $date);
+		}
+
+		if (!is_array($payload)) {
+			throw new RuntimeException(sprintf('NBU API returned invalid rates payload for %s.', $date->format('Y-m-d')));
+		}
+
 		$rates = [];
 
 		foreach ($payload as $row) {
@@ -97,6 +119,45 @@ class NbuRateSyncService
 		}
 
 		return $rates;
+	}
+
+	/**
+	 * @param array<string, list<string>|string> $headers
+	 */
+	private function contentType(array $headers): ?string
+	{
+		$value = $headers['content-type'] ?? $headers['Content-Type'] ?? null;
+		if (is_array($value)) {
+			return $value[0] ?? null;
+		}
+
+		return is_string($value) ? $value : null;
+	}
+
+	/**
+	 * @param array<string, mixed> $query
+	 * @param array<string, list<string>|string> $responseHeaders
+	 */
+	private function recordRequest(array $query, ?int $statusCode, float $startedAt, array $responseHeaders, ?string $responseBody, ?Throwable $exception, DateTimeImmutable $date): void
+	{
+		try {
+			$this->requestRecorder->record(
+				integration: 'nbu',
+				endpoint: self::API_URL,
+				httpMethod: 'GET',
+				apiMethod: 'exchange',
+				httpStatusCode: $statusCode,
+				durationMs: (int) round((microtime(true) - $startedAt) * 1000),
+				requestQuery: $query,
+				responseHeaders: $responseHeaders,
+				responseBody: $responseBody,
+				responseContentType: $this->contentType($responseHeaders),
+				exception: $exception,
+				metadata: ['date' => $date->format('Y-m-d')],
+			);
+		} catch (Throwable) {
+			// Request history is diagnostic only and must not break exchange-rate sync.
+		}
 	}
 
 	/**

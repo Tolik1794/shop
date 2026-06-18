@@ -85,7 +85,7 @@ class OrderBuilderControllerTest extends WebTestCase
 			self::assertSelectorExists('[data-order-form-target="prototype"]');
 			self::assertSelectorExists('.order-delivery .btn-secondary[data-delivery-address-target~="manualAction"]');
 			self::assertSelectorCount(3, '.order-delivery-types .btn-check');
-			self::assertSelectorExists('.order-delivery-city-search .fa-magnifying-glass');
+			self::assertSelectorExists('.order-delivery-city-search [data-delivery-address-target~="cityInput"]');
 			self::assertSelectorExists('[data-delivery-address-target~="commentField"]');
 			self::assertSelectorExists('[data-delivery-address-target~="previewCarrier"]');
 			self::assertSelectorExists('[data-delivery-address-target~="notice"] .btn-warning');

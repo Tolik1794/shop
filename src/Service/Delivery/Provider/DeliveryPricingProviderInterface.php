@@ -5,6 +5,7 @@ namespace App\Service\Delivery\Provider;
 use App\Service\Delivery\Dto\CarrierCredentials;
 use App\Service\Delivery\Dto\DeliveryShipmentRequest;
 use App\Service\Delivery\Dto\PriceResult;
+use App\Service\ExternalApi\ExternalApiRequestContext;
 use DateTimeImmutable;
 
 /**
@@ -17,7 +18,7 @@ use DateTimeImmutable;
  */
 interface DeliveryPricingProviderInterface
 {
-	public function getPrice(DeliveryShipmentRequest $request, CarrierCredentials $credentials): PriceResult;
+	public function getPrice(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): PriceResult;
 
-	public function getDeliveryDate(DeliveryShipmentRequest $request, CarrierCredentials $credentials): ?DateTimeImmutable;
+	public function getDeliveryDate(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ?DateTimeImmutable;
 }

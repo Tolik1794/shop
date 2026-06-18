@@ -18,6 +18,7 @@ declarations/waybills (ТТН), track statuses and cancel through carrier APIs.
 | Request building | `App\Service\Delivery\DeliveryShipmentRequestFactory` |
 | Orchestration | `App\Service\Delivery\ShippingDeclarationService` |
 | Status polling | `App\Service\Delivery\ShippingStatusUpdater` + `app:delivery:refresh-statuses` |
+| API request history | `App\Service\ExternalApi\ExternalApiRequestRecorder` |
 
 ## Data model
 
@@ -73,6 +74,8 @@ back into the configuration form.
 
 - Periodic status refresh: `php bin/console app:delivery:refresh-statuses [--limit=100]`
   (schedule via cron). Carrier/network errors on one declaration do not abort the batch.
+- Nova Poshta carrier calls are recorded in `ExternalApiRequestLog` and can be reviewed
+  from `System` -> `External API requests`.
 
 ## Order address picker
 

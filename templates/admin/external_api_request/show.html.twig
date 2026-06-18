@@ -1,0 +1,126 @@
+{% set header_badges %}
+	{% set status_label = entity.success ? 'external_api_request.status.success'|trans : 'external_api_request.status.error'|trans %}
+	<span class="badge rounded-pill {{ entity.success ? 'bg-success' : 'bg-danger' }}">{{ status_label }}</span>
+	{% if entity.httpStatusCode is not null %}
+		<span class="badge rounded-pill bg-light text-dark border">HTTP {{ entity.httpStatusCode }}</span>
+	{% endif %}
+{% endset %}
+
+{% macro payload_block(title, value, copy_label, truncated) %}
+	{% if value is not empty %}
+		<div class="external-api-request-payload">
+			<div class="external-api-request-payload__header">
+				<span>{{ title }}</span>
+				<div class="external-api-request-payload__actions">
+					{% if truncated %}
+						<span class="badge rounded-pill bg-warning text-dark">{{ 'external_api_request.truncated'|trans }}</span>
+					{% endif %}
+					{{ include('admin/order/_copy_button.html.twig', {
+						value: value,
+						label: copy_label,
+						title: copy_label,
+						feedback: 'external_api_request.copy.copied'|trans
+					}) }}
+				</div>
+			</div>
+			<pre class="external-api-request-payload__body"><code>{{ value }}</code></pre>
+		</div>
+	{% endif %}
+{% endmacro %}
+
+<div class="card show-card" {{ stimulus_target('reload-card', 'card') }} data-card-id="{{ entity.id }}">
+	{{ include('admin/_components/show_card/_header.html.twig', {
+		title: 'external_api_request.record'|trans ~ ' #' ~ entity.id,
+		subtitle: entity.apiMethod ?: entity.endpoint,
+		badges: header_badges
+	}) }}
+	<div class="card-body">
+		{% set summary_fields %}
+			<dl class="detail-list">
+				<div>
+					<dt>{{ 'external_api_request.field.occurred_at'|trans }}</dt>
+					<dd>{{ entity.occurredAt|date('Y-m-d H:i:s') }}</dd>
+				</div>
+				<div>
+					<dt>{{ 'external_api_request.field.integration'|trans }}</dt>
+					<dd>{{ ('external_api_request.integration.' ~ entity.integration)|trans }}</dd>
+				</div>
+				<div>
+					<dt>{{ 'external_api_request.field.api_method'|trans }}</dt>
+					<dd>{{ entity.apiMethod ?: '—' }}</dd>
+				</div>
+				<div>
+					<dt>{{ 'external_api_request.field.endpoint'|trans }}</dt>
+					<dd class="external-api-request-detail__endpoint">
+						<span>{{ entity.endpoint }}</span>
+						{{ include('admin/order/_copy_button.html.twig', {
+							value: entity.endpoint,
+							label: 'external_api_request.copy.endpoint'|trans,
+							title: 'external_api_request.copy.endpoint'|trans,
+							feedback: 'external_api_request.copy.copied'|trans
+						}) }}
+					</dd>
+				</div>
+				<div>
+					<dt>{{ 'external_api_request.field.http_method'|trans }}</dt>
+					<dd>{{ entity.httpMethod }}</dd>
+				</div>
+				<div>
+					<dt>{{ 'external_api_request.field.duration'|trans }}</dt>
+					<dd>{{ entity.durationMs is not null ? entity.durationMs ~ ' ms' : '—' }}</dd>
+				</div>
+				<div>
+					<dt>{{ 'external_api_request.field.store'|trans }}</dt>
+					<dd>{{ entity.store ? entity.store.name : 'external_api_request.global'|trans }}</dd>
+				</div>
+				<div>
+					<dt>{{ 'external_api_request.field.related_entity'|trans }}</dt>
+					<dd>{{ entity.relatedEntityLabel ?: (entity.relatedEntityType ? entity.relatedEntityType ~ ' #' ~ entity.relatedEntityId : '—') }}</dd>
+				</div>
+			</dl>
+		{% endset %}
+		{{ include('admin/_components/detail/_section.html.twig', {title: 'external_api_request.section.summary'|trans, body: summary_fields}) }}
+
+		{% if entity.errorMessage or entity.exceptionClass %}
+			{% set error_fields %}
+				<dl class="detail-list">
+					<div>
+						<dt>{{ 'external_api_request.field.error'|trans }}</dt>
+						<dd>{{ entity.errorMessage ?: '—' }}</dd>
+					</div>
+					<div>
+						<dt>{{ 'external_api_request.field.exception'|trans }}</dt>
+						<dd class="text-muted">{{ entity.exceptionClass ?: '—' }}</dd>
+					</div>
+				</dl>
+			{% endset %}
+			{{ include('admin/_components/detail/_section.html.twig', {title: 'external_api_request.section.error'|trans, variant: 'reverse', body: error_fields}) }}
+		{% endif %}
+
+		{% set request_body %}
+			{{ _self.payload_block('external_api_request.field.request_headers'|trans, formatted.requestHeaders, 'external_api_request.copy.request_headers'|trans, false) }}
+			{{ _self.payload_block('external_api_request.field.request_query'|trans, formatted.requestQuery, 'external_api_request.copy.request_query'|trans, false) }}
+			{{ _self.payload_block('external_api_request.field.request_body'|trans, formatted.requestBody, 'external_api_request.copy.request_body'|trans, entity.requestBodyTruncated) }}
+			{% if formatted.requestHeaders is empty and formatted.requestQuery is empty and formatted.requestBody is empty %}
+				<p class="text-muted mb-0">{{ 'external_api_request.empty_body'|trans }}</p>
+			{% endif %}
+		{% endset %}
+		{{ include('admin/_components/detail/_section.html.twig', {title: 'external_api_request.section.request'|trans, body: request_body}) }}
+
+		{% set response_body %}
+			{{ _self.payload_block('external_api_request.field.response_headers'|trans, formatted.responseHeaders, 'external_api_request.copy.response_headers'|trans, false) }}
+			{{ _self.payload_block('external_api_request.field.response_body'|trans, formatted.responseBody, 'external_api_request.copy.response_body'|trans, entity.responseBodyTruncated) }}
+			{% if formatted.responseHeaders is empty and formatted.responseBody is empty %}
+				<p class="text-muted mb-0">{{ 'external_api_request.empty_body'|trans }}</p>
+			{% endif %}
+		{% endset %}
+		{{ include('admin/_components/detail/_section.html.twig', {title: 'external_api_request.section.response'|trans, body: response_body}) }}
+
+		{% if formatted.metadata is not empty %}
+			{% set metadata_body %}
+				{{ _self.payload_block('external_api_request.field.metadata'|trans, formatted.metadata, 'external_api_request.copy.metadata'|trans, false) }}
+			{% endset %}
+			{{ include('admin/_components/detail/_section.html.twig', {title: 'external_api_request.section.metadata'|trans, body: metadata_body}) }}
+		{% endif %}
+	</div>
+</div>

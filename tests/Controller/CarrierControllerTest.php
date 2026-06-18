@@ -43,7 +43,7 @@ class CarrierControllerTest extends WebTestCase
 		self::assertSelectorTextContains('thead', 'Integration');
 		// Without an account the store sees the carrier as not configured.
 		self::assertSelectorTextContains('tbody', 'Not configured');
-		self::assertSelectorExists('#menu-warehouse #menu-delivery');
+		self::assertSelectorExists('#menu-warehouse a[href$="/delivery/carrier/"]');
 	}
 
 	private function createSuperAdmin(): User

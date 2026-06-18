@@ -9,6 +9,7 @@ use App\Service\Delivery\Dto\DeliveryShipmentRequest;
 use App\Service\Delivery\Dto\DeliveryTrackingResult;
 use App\Service\Delivery\Provider\CarrierSettingField;
 use App\Service\Delivery\Provider\DeliveryProviderInterface;
+use App\Service\ExternalApi\ExternalApiRequestContext;
 
 /**
  * Skeleton Ukrposhta provider — a universality check, not a live integration.
@@ -40,22 +41,22 @@ class UkrposhtaProvider implements DeliveryProviderInterface
 		];
 	}
 
-	public function testConnection(CarrierCredentials $credentials): ConnectionResult
+	public function testConnection(CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ConnectionResult
 	{
 		return ConnectionResult::failure(self::NOT_IMPLEMENTED);
 	}
 
-	public function createDeclaration(DeliveryShipmentRequest $request, CarrierCredentials $credentials): DeliveryDeclarationResult
+	public function createDeclaration(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryDeclarationResult
 	{
 		return DeliveryDeclarationResult::failure(self::NOT_IMPLEMENTED);
 	}
 
-	public function trackStatus(string $externalNumber, CarrierCredentials $credentials): DeliveryTrackingResult
+	public function trackStatus(string $externalNumber, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryTrackingResult
 	{
 		return DeliveryTrackingResult::failure(self::NOT_IMPLEMENTED);
 	}
 
-	public function cancelDeclaration(string $externalId, CarrierCredentials $credentials): DeliveryDeclarationResult
+	public function cancelDeclaration(string $externalId, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryDeclarationResult
 	{
 		return DeliveryDeclarationResult::failure(self::NOT_IMPLEMENTED);
 	}

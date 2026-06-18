@@ -10,6 +10,10 @@ use App\Service\Delivery\Dto\ShipmentParty;
 use App\Service\Delivery\Dto\WarehouseQuery;
 use App\Service\Delivery\Provider\NovaPoshta\NovaPoshtaApiClient;
 use App\Service\Delivery\Provider\NovaPoshta\NovaPoshtaProvider;
+use App\Service\ExternalApi\ExternalApiPayloadFormatter;
+use App\Service\ExternalApi\ExternalApiPayloadRedactor;
+use App\Service\ExternalApi\ExternalApiRequestRecorder;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -278,7 +282,16 @@ class NovaPoshtaProviderTest extends TestCase
 	 */
 	private function provider(array $responses): NovaPoshtaProvider
 	{
-		return new NovaPoshtaProvider(new NovaPoshtaApiClient(new MockHttpClient($responses)));
+		return new NovaPoshtaProvider(new NovaPoshtaApiClient(new MockHttpClient($responses), $this->requestRecorder()));
+	}
+
+	private function requestRecorder(): ExternalApiRequestRecorder
+	{
+		return new ExternalApiRequestRecorder(
+			$this->createMock(EntityManagerInterface::class),
+			new ExternalApiPayloadRedactor(),
+			new ExternalApiPayloadFormatter(),
+		);
 	}
 
 	private function credentials(): CarrierCredentials

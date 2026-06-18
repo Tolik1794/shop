@@ -26,6 +26,7 @@ use App\Service\Delivery\Exception\ShippingDeclarationException;
 use App\Service\Delivery\Provider\DeliveryPricingProviderInterface;
 use App\Service\Delivery\Provider\DeliveryProviderRegistry;
 use App\Service\Delivery\Provider\DeliveryScanSheetProviderInterface;
+use App\Service\ExternalApi\ExternalApiRequestContext;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Throwable;
@@ -77,7 +78,7 @@ class ShippingDeclarationService
 		$credentials = $this->carrierAccountManager->decryptCredentials($account);
 
 		try {
-			$result = $provider->createDeclaration($request, $credentials);
+			$result = $provider->createDeclaration($request, $credentials, $this->contextForShipment($shipment, $declaration));
 		} catch (Throwable $exception) {
 			$result = DeliveryDeclarationResult::failure($exception->getMessage());
 		}
@@ -163,9 +164,20 @@ class ShippingDeclarationService
 		$account = $this->carrierAccountManager->resolveForStore($store, $carrier)
 			?? throw ShippingDeclarationException::carrierNotEnabled();
 		$credentials = $this->carrierAccountManager->decryptCredentials($account);
+		$firstDeclaration = array_values($declarations)[0] ?? null;
 
 		try {
-			$result = $provider->createScanSheet($refs, $credentials);
+			$result = $provider->createScanSheet($refs, $credentials, new ExternalApiRequestContext(
+				store: $store,
+				relatedEntityType: 'shipping_declaration',
+				relatedEntityId: $firstDeclaration?->getId(),
+				relatedEntityLabel: 'Scan sheet',
+				metadata: [
+					'carrier_id' => $carrier->getId(),
+					'declaration_count' => count($declarations),
+					'external_refs' => $refs,
+				],
+			));
 		} catch (Throwable $exception) {
 			return ScanSheetResult::failure($exception->getMessage());
 		}
@@ -207,10 +219,11 @@ class ShippingDeclarationService
 		$credentials = $this->carrierAccountManager->decryptCredentials($account);
 
 		try {
-			$price = $provider->getPrice($request, $credentials);
+			$apiContext = $this->contextForShipment($shipment, null, 'Delivery price estimate');
+			$price = $provider->getPrice($request, $credentials, $apiContext);
 
 			if ($price->successful && $price->estimatedDeliveryDate === null) {
-				$date = $provider->getDeliveryDate($request, $credentials);
+				$date = $provider->getDeliveryDate($request, $credentials, $apiContext);
 				if ($date !== null) {
 					return PriceResult::success($price->cost ?? '0', $price->currencyCode, $date, $price->rawResponse);
 				}
@@ -240,7 +253,7 @@ class ShippingDeclarationService
 		// Best-effort carrier-side cancel; only attempted when we can authenticate.
 		if ($provider !== null && $account !== null && $declaration->getExternalId() !== null) {
 			$credentials = $this->carrierAccountManager->decryptCredentials($account);
-			$result = $provider->cancelDeclaration($declaration->getExternalId(), $credentials);
+			$result = $provider->cancelDeclaration($declaration->getExternalId(), $credentials, $this->contextForDeclaration($declaration));
 
 			if (!$result->successful) {
 				throw new ShippingDeclarationException($result->errorMessage ?? 'Carrier refused to cancel the declaration.');
@@ -294,6 +307,54 @@ class ShippingDeclarationService
 		}
 
 		return null;
+	}
+
+	private function contextForShipment(InventoryDocument $shipment, ?ShippingDeclaration $declaration = null, ?string $label = null): ExternalApiRequestContext
+	{
+		$order = $shipment->getOrder();
+
+		return new ExternalApiRequestContext(
+			store: $shipment->getStore(),
+			relatedEntityType: $declaration !== null ? 'shipping_declaration' : 'inventory_document',
+			relatedEntityId: $declaration?->getId() ?? $shipment->getId(),
+			relatedEntityLabel: $label ?? $this->declarationLabel($declaration) ?? ('Shipment ' . ($shipment->getNumber() ?? ('#' . $shipment->getId()))),
+			metadata: [
+				'inventory_document_id' => $shipment->getId(),
+				'inventory_document_number' => $shipment->getNumber(),
+				'order_id' => $order?->getId(),
+				'order_number' => $order?->getNumber(),
+			],
+		);
+	}
+
+	private function contextForDeclaration(ShippingDeclaration $declaration): ExternalApiRequestContext
+	{
+		$shipment = $declaration->getInventoryDocument();
+		$order = $shipment?->getOrder();
+
+		return new ExternalApiRequestContext(
+			store: $declaration->getStore(),
+			relatedEntityType: 'shipping_declaration',
+			relatedEntityId: $declaration->getId(),
+			relatedEntityLabel: $this->declarationLabel($declaration),
+			metadata: [
+				'inventory_document_id' => $shipment?->getId(),
+				'inventory_document_number' => $shipment?->getNumber(),
+				'order_id' => $order?->getId(),
+				'order_number' => $order?->getNumber(),
+			],
+		);
+	}
+
+	private function declarationLabel(?ShippingDeclaration $declaration): ?string
+	{
+		if ($declaration === null) {
+			return null;
+		}
+
+		return $declaration->getExternalNumber() !== null
+			? 'TTN ' . $declaration->getExternalNumber()
+			: 'Declaration #' . $declaration->getId();
 	}
 
 	private function resolveAccount(InventoryDocument $shipment, DeliveryCarrier $carrier): CarrierAccount

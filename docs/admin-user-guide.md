@@ -112,7 +112,7 @@
 - `Procurement` - `Purchases`, `Suppliers`.
 - `Warehouse` - `Inventory documents`, `Warehouses`, `Inventory reasons`.
 - `Catalog` - `Products`, `Categories`, `Units`.
-- `System` - `Customer labels`, `Exchange rates`.
+- `System` - `Customer labels`, `Exchange rates`, `External API requests`.
 
 Розділ з активною сторінкою автоматично розкритий, а його заголовок підсвічений. У згорнутому sidebar показуються лише іконки верхньорівневих розділів: наведення курсору на простий пункт показує підказку з назвою, а наведення або фокус на розділі відкриває поруч панель з його підпунктами, де активна сторінка підсвічена. Розділ активної сторінки в згорнутому режимі лишається підсвіченим.
 
@@ -600,6 +600,14 @@
 - Історичні закупівлі мають зберігати snapshot важливих даних, а не залежати тільки від поточної картки постачальника.
 
 ## 5. Довідники (розділи меню `Catalog`, `Warehouse`, `System`)
+
+### External API requests
+
+`System` -> `External API requests` показує історію вихідних запитів до зовнішніх інтеграцій: Nova Poshta, NBU, майбутніх платіжних сервісів та інших API. Сторінка доступна користувачам із дозволом `external_api_request.view`.
+
+У списку показуються дата й час, сервіс, endpoint або метод API, HTTP method, статус відповіді, час виконання, короткий preview відповіді або помилки та повʼязана сутність, якщо вона відома. Доступні фільтри за періодом, сервісом, успішністю/помилкою, HTTP status code, endpoint/API method, текстом запиту/відповіді/помилки і повʼязаною сутністю.
+
+У правій картці деталей request headers, query params, request body, response headers, response body, error/exception і metadata показуються як текст. JSON і XML форматуються з відступами; HTML не виконується як HTML. Великі body обрізаються під час запису і мають власний scroll у деталях. Endpoint, request body і response body можна швидко скопіювати.
 
 ### Categories
 

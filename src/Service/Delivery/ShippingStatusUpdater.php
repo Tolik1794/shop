@@ -6,6 +6,7 @@ use App\Entity\Delivery\ShippingDeclaration;
 use App\Repository\Delivery\ShippingDeclarationRepository;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\Delivery\Provider\DeliveryProviderRegistry;
+use App\Service\ExternalApi\ExternalApiRequestContext;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Throwable;
@@ -50,7 +51,20 @@ class ShippingStatusUpdater
 		$credentials = $this->carrierAccountManager->decryptCredentials($account);
 
 		try {
-			$result = $provider->trackStatus($externalNumber, $credentials);
+			$shipment = $declaration->getInventoryDocument();
+			$order = $shipment?->getOrder();
+			$result = $provider->trackStatus($externalNumber, $credentials, new ExternalApiRequestContext(
+				store: $store,
+				relatedEntityType: 'shipping_declaration',
+				relatedEntityId: $declaration->getId(),
+				relatedEntityLabel: 'TTN ' . $externalNumber,
+				metadata: [
+					'inventory_document_id' => $shipment?->getId(),
+					'inventory_document_number' => $shipment?->getNumber(),
+					'order_id' => $order?->getId(),
+					'order_number' => $order?->getNumber(),
+				],
+			));
 		} catch (Throwable) {
 			// Transient carrier/network errors must not break a polling batch.
 			$this->touchCheckedAt($declaration);

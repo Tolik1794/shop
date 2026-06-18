@@ -7,6 +7,7 @@ use App\Service\Delivery\Dto\ConnectionResult;
 use App\Service\Delivery\Dto\DeliveryDeclarationResult;
 use App\Service\Delivery\Dto\DeliveryShipmentRequest;
 use App\Service\Delivery\Dto\DeliveryTrackingResult;
+use App\Service\ExternalApi\ExternalApiRequestContext;
 use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
 
 /**
@@ -34,14 +35,14 @@ interface DeliveryProviderInterface
 	 * Verifies the supplied credentials against the carrier (no side effects beyond the
 	 * outbound check). Drives the "Test connection" button in the settings UI.
 	 */
-	public function testConnection(CarrierCredentials $credentials): ConnectionResult;
+	public function testConnection(CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ConnectionResult;
 
 	/** Creates a waybill/declaration at the carrier. */
-	public function createDeclaration(DeliveryShipmentRequest $request, CarrierCredentials $credentials): DeliveryDeclarationResult;
+	public function createDeclaration(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryDeclarationResult;
 
 	/** Fetches the current shipment status from the carrier by waybill number. */
-	public function trackStatus(string $externalNumber, CarrierCredentials $credentials): DeliveryTrackingResult;
+	public function trackStatus(string $externalNumber, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryTrackingResult;
 
 	/** Cancels a previously created declaration at the carrier. */
-	public function cancelDeclaration(string $externalId, CarrierCredentials $credentials): DeliveryDeclarationResult;
+	public function cancelDeclaration(string $externalId, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): DeliveryDeclarationResult;
 }

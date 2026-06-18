@@ -5,6 +5,9 @@ namespace App\Tests\Service\Tax;
 use App\Entity\Currency;
 use App\Entity\NbuExchangeRate;
 use App\Repository\NbuExchangeRateRepository;
+use App\Service\ExternalApi\ExternalApiPayloadFormatter;
+use App\Service\ExternalApi\ExternalApiPayloadRedactor;
+use App\Service\ExternalApi\ExternalApiRequestRecorder;
 use App\Service\Tax\NbuRateSyncService;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -70,6 +73,11 @@ class NbuRateSyncServiceTest extends KernelTestCase
 			$httpClient,
 			$this->entityManager,
 			static::getContainer()->get(NbuExchangeRateRepository::class),
+			new ExternalApiRequestRecorder(
+				$this->createMock(EntityManagerInterface::class),
+				new ExternalApiPayloadRedactor(),
+				new ExternalApiPayloadFormatter(),
+			),
 		);
 	}
 
