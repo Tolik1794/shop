@@ -1,0 +1,415 @@
+# План Storefront API та інтеграції клієнтських сайтів
+
+## Статус реалізації
+
+| Етап | Результат | Статус |
+|---:|---|---|
+| 1 | Основна специфікація, ownership-матриця, словник і sequence diagrams | `completed` |
+| 2 | OpenAPI-контракт | `pending` |
+| 3 | StorefrontIntegration, admin CRUD, RBAC і керування токенами | `pending` |
+| 4 | Stateless authentication, problem details і request correlation | `pending` |
+| 5 | SEO та media-модель каталогу, міграція, UML та i18n | `pending` |
+| 6 | Catalog snapshot та incremental changes | `pending` |
+| 7 | Transactional outbox, webhooks і reconcile | `pending` |
+| 8 | Read model на клієнтському backend | `pending` |
+| 9 | Checkout preview | `pending` |
+| 10 | Ідемпотентне створення draft-замовлення | `pending` |
+| 11 | Storefront API доставки | `pending` |
+| 12 | Rate limiting | `pending` |
+| 13 | Логи, метрики й alert-и | `pending` |
+| 14 | Загальна документація, UML та переклади | `pending` |
+| 15 | Пілотний rollout | `pending` |
+
+Поточна точка: **етап 1 завершено; наступний етап — 2, OpenAPI-контракт**.
+
+### Правила виконання етапів
+
+1. За один цикл реалізується лише один етап.
+2. Перед змінами перевіряються актуальний код, залежності та незакомічені зміни.
+3. Зміни не повинні включати функціональність наступного етапу або сторонній рефакторинг.
+4. Після реалізації виконуються релевантні перевірки через Docker, крім локальної генерації PlantUML.
+5. Результат, змінені файли, перевірки та наступний етап записуються в журнал виконання цього файла.
+6. Статус етапу змінюється на `completed` лише після успішних перевірок.
+7. Після завершення етапу робота зупиняється до окремої команди користувача.
+8. Git commit автоматично не створюється.
+
+## Результат
+
+Цей файл є основною специфікацією для Codex/Claude Code під час поетапної реалізації.
+
+Архітектура:
+
+- Symfony-адмінка — system of record для магазинів, каталогу, SEO, медіа, цін, залишків, доставки та замовлень.
+- Клієнтський сайт — окремий backend-застосунок із власною БД.
+- Клієнтська БД зберігає локальну read-модель каталогу, кошики, сесії, оформлення сайту та технічний стан синхронізації.
+- Checkout завжди перевіряє критичні дані через адмінку.
+- При недоступній адмінці замовлення не приймається, але кошик зберігається.
+- API-замовлення створюється у статусі `draft` для перевірки менеджером.
+
+## 1. Межі відповідальності
+
+### Ownership-матриця
+
+| Дані або процес | Канонічне джерело | Дані на клієнтському сайті | Напрям синхронізації | Поведінка при недоступності адмінки |
+|---|---|---|---|---|
+| Store і storefront capabilities | Адмінка | Read-only проєкція | Адмінка → сайт | Використовується остання проєкція для перегляду |
+| Категорії, товари, параметри та зв’язки | Адмінка | Read model для каталогу | Адмінка → сайт | Каталог доступний з останнього успішного snapshot |
+| SEO, описи та медіа каталогу | Адмінка | Read model і кеш похідних ресурсів | Адмінка → сайт | Показується остання синхронізована версія |
+| Ціни, знижки та валюти | Адмінка | Read model для показу | Адмінка → сайт; повторна перевірка під час checkout | Кошик можна переглядати, checkout блокується |
+| Залишки, виробнича доступність і backorder policy | Адмінка | Наближена read model | Адмінка → сайт; повторна перевірка під час checkout | Дані позначаються як непідтверджені, checkout блокується |
+| Доставка і довідники перевізників | Адмінка | Опціональний кеш довідників | Адмінка → сайт або live API | Checkout блокується, якщо неможливо перевірити вибір |
+| Кошики, сесії, обране та UI-стан | Клієнтський сайт | Канонічні локальні дані | Не синхронізуються в адмінку до checkout | Продовжують працювати локально |
+| Сторінки сайту, меню та UI-конфігурація | Клієнтський сайт | Канонічні локальні дані | Локальне керування | Продовжують працювати локально |
+| Checkout preview | Адмінка | Тимчасова відповідь і pricing fingerprint | Сайт → адмінка → сайт | Не підтверджувати checkout |
+| Замовлення | Адмінка | `clientOrderId`, результат створення і локальний статус відправлення | Сайт → адмінка; статуси адмінки можуть проєктуватися назад | Не створювати локально підтверджене замовлення |
+| Складські резерви та виробничий попит | Адмінка | Не зберігаються | Не синхронізуються | Не виконуються до підтвердження draft менеджером |
+| Sync cursor і webhook inbox | Клієнтський сайт | Канонічний технічний стан інтеграції | Локальне оновлення після API/webhook | Повторити reconcile після відновлення |
+| Outbox і webhook delivery attempts | Адмінка | Лише отримані event IDs | Адмінка → сайт | Retry з backoff; сайт відновлюється через changes API |
+
+### Адмінка зберігає
+
+- Store, Category, Product, параметри й зв’язки товарів.
+- SEO slug/title/description, товарні описи та зображення.
+- Актуальні ціни, знижки, валюти.
+- Залишки, доступність виробництва та backorder policy.
+- Перевізників і правила доставки.
+- Канонічні замовлення та їх статуси.
+- Storefront integrations, токени, webhook-конфігурацію.
+- Журнал подій синхронізації.
+
+### Клієнтська БД зберігає
+
+- Копію категорій, товарів, медіа, цін і доступності.
+- Локальний sync cursor та inbox отриманих webhook-подій.
+- Кошики, сесії, обране, UI-конфігурацію, меню та сторінки сайту.
+- Чернетки checkout-запитів і технічні журнали інтеграції.
+- Копію SEO/медіа лише як проєкцію; зміни повертаються з адмінки.
+
+Не дублювати в клієнтській БД бізнес-операції зі складом, резервами, ціноутворенням або статусами замовлення.
+
+## 2. Підключення до конкретного Store
+
+Додати `StorefrontIntegration`:
+
+- `store`;
+- opaque `publicId`;
+- назва інтеграції;
+- `tokenHash`;
+- статус `active/inactive/revoked`;
+- webhook URL;
+- зашифрований webhook secret;
+- дозволені IP/origins як додаткове обмеження, не як автентифікація;
+- timestamps, `lastUsedAt`, `tokenRotatedAt`.
+
+Формат токена: `sfi_<publicId>_<randomSecret>`.
+
+- Secret показується лише один раз.
+- У БД зберігається тільки password hash.
+- `publicId` використовується для пошуку інтеграції.
+- Один Store може мати кілька незалежних storefront-ів.
+- Ротація створює новий token, старий діє лише протягом явно заданого короткого grace period.
+- Адмінка отримує окремі permission-коди для перегляду, створення, ротації та відкликання інтеграцій.
+
+Створити окремий stateless firewall для `^/api/storefront/v1`. Використовувати `Authorization: Bearer ...`; токени не передавати в URL або request body. CORS для API не відкривати, оскільки виклики виконує backend клієнтського сайту.
+
+## 3. Контракт Storefront API v1
+
+Використовувати нативні Symfony-контролери, request/response DTO та Validator. Не серіалізувати Doctrine entities напряму.
+
+Загальні правила:
+
+- prefix `/api/storefront/v1`;
+- JSON, UTF-8;
+- opaque string IDs;
+- money — decimal strings;
+- timestamps — ISO 8601 UTC;
+- cursor pagination;
+- помилки — `application/problem+json` за RFC 9457;
+- `X-Request-Id` у запитах, відповідях і логах;
+- версія API змінюється лише при breaking changes.
+
+### Context і каталог
+
+- `GET /context` — Store, валюта, локаль, доступні можливості.
+- `GET /catalog/snapshot` — повний початковий snapshot із пагінацією.
+- `GET /catalog/changes?after={cursor}` — послідовні зміни після cursor.
+- `GET /categories`.
+- `GET /categories/{publicId}`.
+- `GET /products`.
+- `GET /products/{publicId}`.
+- `POST /products/resolve` — пакетне отримання актуальних товарів для кошика.
+
+Catalog DTO містить тільки публічні поля. Собівартість, склади, постачальники, внутрішні коментарі й службові статуси не експортуються.
+
+### Checkout і доставка
+
+- `POST /checkout/preview` — авторитетний перерахунок цін, знижок і доступності.
+- `GET /delivery/carriers`.
+- `GET /delivery/carriers/{id}/cities`.
+- `GET /delivery/carriers/{id}/warehouses`.
+- `POST /orders` — створення draft-замовлення.
+- `GET /orders/by-client-id/{clientOrderId}` — server-to-server перевірка результату повторного запиту.
+
+`POST /orders` вимагає:
+
+- `Idempotency-Key`;
+- унікальний `clientOrderId`;
+- customer snapshots;
+- product public IDs і кількості;
+- очікуваний pricing fingerprint;
+- вибрані дані доставки.
+
+Адмінка повторно перевіряє Store, активність товарів, ціни, знижки та доступність. Ціни від клієнта ніколи не приймаються як істина.
+
+Замовлення отримує source `storefront` і зв’язок із `StorefrontIntegration`. Повторний idempotency key з тим самим payload повертає збережену відповідь; з іншим payload — `409 Conflict`.
+
+## 4. Каталожна модель
+
+Додати стабільні `publicId` для Category і Product.
+
+Розширити каталог:
+
+- slug;
+- short/long description;
+- SEO title і description;
+- ordered product images;
+- alt text;
+- статус публікації;
+- revision/updatedAt для синхронізації.
+
+Перед schema changes перевірити наявні upload/image patterns. Використати LiipImagine для похідних форматів, не зберігати generated URLs як канонічні дані.
+
+Окрема міграція повинна:
+
+- додати поля й унікальні індекси в межах Store;
+- безпечно заповнити public IDs для наявних записів;
+- не змінювати історичні бізнес-дані;
+- оновити відповідні `src/Uml/database/` PlantUML і SVG.
+
+## 5. Синхронізація
+
+Реалізувати transactional outbox без додавання Messenger у v1:
+
+- `StorefrontOutboxEvent` з послідовним cursor, Store, resource type/publicId, event type, revision і timestamp.
+- Подія створюється в тій самій транзакції, що й бізнес-зміна.
+- Webhook є сигналом про зміну, а не єдиним джерелом даних.
+- Клієнт після webhook забирає зміни через `/catalog/changes`.
+- Періодичний reconcile відновлює пропущені або невпорядковані події.
+- Повний snapshot дозволяє перебудувати локальну read-модель.
+
+Webhook:
+
+- HMAC-SHA256 підпис;
+- event ID, timestamp і delivery attempt у headers;
+- захист від replay;
+- exponential backoff;
+- журнал результатів;
+- console-команда доставки outbox-подій для cron;
+- окрема команда очищення старих доставлених подій після retention period.
+
+Клієнт обробляє webhook і зміни ідемпотентно, зберігаючи унікальний event ID та останній успішний cursor.
+
+## 6. Основні сценарії взаємодії
+
+### Первинний snapshot і перехід до incremental sync
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Site as Client backend
+    participant API as Storefront API
+    participant DB as Client database
+
+    Site->>API: GET /api/storefront/v1/catalog/snapshot
+    API-->>Site: items, nextCursor, snapshotCursor
+    Site->>DB: Upsert page in one transaction
+
+    loop while nextCursor exists
+        Site->>API: GET snapshot?cursor=nextCursor
+        API-->>Site: items, nextCursor, snapshotCursor
+        Site->>DB: Upsert page in one transaction
+    end
+
+    Site->>DB: Mark snapshot complete and save snapshotCursor
+    Site->>API: GET /catalog/changes?after=snapshotCursor
+    API-->>Site: Changes after snapshot
+    Site->>DB: Apply changes and advance cursor atomically
+```
+
+Вимоги:
+
+- усі сторінки одного snapshot повинні використовувати узгоджену межу `snapshotCursor`;
+- read model стає активною лише після повного snapshot;
+- зміни, що виникли під час snapshot, забираються через changes API після його завершення.
+
+### Webhook як сигнал і отримання змін за cursor
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Admin as Admin transaction
+    participant Outbox as Outbox
+    participant Site as Client webhook endpoint
+    participant API as Storefront API
+    participant DB as Client database
+
+    Admin->>Outbox: Commit business change and outbox event
+    Outbox->>Site: Signed webhook with event ID and latest cursor
+    Site->>Site: Verify HMAC, timestamp and replay window
+    Site->>DB: Record event ID idempotently
+    Site-->>Outbox: 2xx accepted
+    Site->>API: GET /catalog/changes?after=currentCursor
+    API-->>Site: Ordered changes and next cursor
+    Site->>DB: Apply batch and advance cursor atomically
+```
+
+Вимоги:
+
+- webhook не містить повну канонічну модель і не замінює changes API;
+- duplicate webhook повертає успішну відповідь без повторного застосування даних;
+- втрата webhook компенсується періодичним reconcile.
+
+### Checkout preview і створення draft-замовлення
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Browser
+    participant Site as Client backend
+    participant API as Storefront API
+    participant Order as Checkout/Order use cases
+
+    Browser->>Site: Submit cart and customer/delivery data
+    Site->>API: POST /checkout/preview
+    API->>Order: Recalculate prices, discounts and availability
+    Order-->>API: Authoritative preview and pricing fingerprint
+    API-->>Site: Preview
+    Site-->>Browser: Show confirmed totals
+
+    Browser->>Site: Confirm order
+    Site->>API: POST /orders with Idempotency-Key and fingerprint
+    API->>Order: Revalidate and create draft through OrderManager
+    Order-->>API: Draft order ID and number
+    API-->>Site: Created response
+    Site-->>Browser: Order accepted for manager review
+```
+
+Вимоги:
+
+- сайт не передає авторитетну ціну;
+- `POST /orders` повторно перевіряє fingerprint і commerce-дані;
+- timeout після відправлення не є підставою створювати новий order з іншим ключем;
+- повторний запит використовує той самий `Idempotency-Key` або перевіряє результат за `clientOrderId`;
+- створення draft не резервує товар і не запускає виробничий попит.
+
+## 7. Реалізація по етапах
+
+1. Підтримувати цей файл як основну специфікацію, додати data ownership table, sequence diagrams і словник термінів.
+2. Зафіксувати OpenAPI-контракт у `docs/storefront-api/openapi.yaml` до написання контролерів.
+3. Додати `StorefrontIntegration`, admin CRUD, RBAC, token generation/rotation/revocation.
+4. Налаштувати stateless authentication, єдиний problem-details renderer і request correlation.
+5. Розширити Category/Product SEO та media-моделлю, виконати migration, UML та i18n.
+6. Реалізувати DTO/repository queries для catalog snapshot і incremental changes без N+1.
+7. Додати transactional outbox, webhook delivery, retry та reconcile flow.
+8. На клієнтському backend створити catalog projection, webhook inbox, sync state і атомарний projection updater.
+9. Реалізувати checkout preview з використанням наявних pricing/discount/availability сервісів.
+10. Реалізувати ідемпотентне створення draft-замовлення через окремий UseCase/Handler, який викликає `OrderManager`, а не дублює його правила.
+11. Додати delivery endpoints поверх наявних carrier services.
+12. Додати rate limiting у Nginx: окремі ліміти за Authorization header для API та жорсткіший ліміт для checkout/order endpoints.
+13. Додати логи, метрики, alert-и для auth failures, webhook backlog, sync lag, checkout errors і duplicate requests.
+14. Оновити `docs/architecture.md`, `docs/business-flows.md`, `docs/admin-user-guide.md`, UML та українські переклади.
+15. Запускати rollout для одного тестового Store, порівняти snapshot і локальну проєкцію, після чого підключати наступні сайти.
+
+## 8. Тести та acceptance criteria
+
+- Валідний token відкриває тільки прив’язаний Store.
+- Revoked/expired token повертає `401`; неактивна інтеграція — `403`.
+- Неможливо отримати товар, категорію або замовлення іншого Store.
+- Snapshot і changes містять лише активні публічні дані.
+- Повторна або невпорядкована webhook-подія не пошкоджує клієнтську БД.
+- Пропущені webhook-и відновлюються reconcile-запитом.
+- Повторний `POST /orders` не створює duplicate order.
+- Змінений payload з тим самим idempotency key повертає `409`.
+- Ціна або доступність, змінена після локального кешування, виявляється під час checkout.
+- При недоступній адмінці замовлення не створюється, а кошик залишається на сайті.
+- API-order створюється як `draft`, має source/integration/clientOrderId і не резервує товар до підтвердження.
+- Логи не містять token, webhook secret або customer PII.
+- Є contract tests, controller tests, security tests, sync tests і concurrency tests.
+- Перевірки виконуються через Docker; schema changes супроводжуються migration dry-run, UML regeneration та translation check.
+
+## 9. Свідомо поза v1
+
+- Особистий кабінет і авторизація покупців.
+- Онлайн-оплати та платіжні webhooks.
+- Автономне приймання замовлень при недоступній адмінці.
+- Прямі browser-to-admin API calls.
+- GraphQL.
+- OAuth2 server/API Platform.
+- Двостороннє редагування каталогу.
+- Автоматичне підтвердження і резервування API-замовлень.
+
+## 10. Словник термінів
+
+| Термін | Значення в межах інтеграції |
+|---|---|
+| Store | Магазин в адмінці та верхня межа ізоляції commerce-даних. |
+| StorefrontIntegration | Окреме server-to-server підключення клієнтського сайту до одного Store зі своїми токеном, webhook secret і статусом. |
+| System of record | Єдине канонічне джерело даних, яке має право остаточно визначати їх значення. Для commerce-даних це адмінка. |
+| Read model | Відновлювана локальна проєкція даних, оптимізована для читання клієнтським сайтом. |
+| Snapshot | Узгоджена повна вибірка публічних даних Store для первинної або аварійної перебудови read model. |
+| Cursor | Opaque монотонна позиція в потоці змін; клієнт не повинен інтерпретувати її структуру. |
+| Transactional outbox | Таблиця подій, записи якої створюються в одній транзакції з бізнес-змінами для гарантованої подальшої доставки. |
+| Webhook | Підписаний сигнал від адмінки про наявність нових змін; не є єдиним джерелом даних. |
+| Reconcile | Періодичне отримання змін після останнього cursor для виявлення і відновлення пропущених webhook-подій. |
+| Idempotency key | Ключ операції запису, який гарантує, що безпечний повтор того самого запиту не створить дубль. |
+| Pricing fingerprint | Opaque відбиток авторитетного checkout preview, який дозволяє виявити зміну ціни, знижки або доступності перед створенням order. |
+| Client order ID | Унікальний ідентифікатор checkout на стороні клієнтського backend для пошуку результату та додаткового захисту від дублів. |
+| Draft order | Канонічне замовлення в адмінці, яке очікує перевірки менеджером і ще не запускає резервування чи виробничий попит. |
+
+## 11. Практики, на яких базується рішення
+
+- Symfony Access Token authentication і Bearer header.
+- OWASP API Security Top 10: object-level authorization, resource limits, inventory API surface.
+- RFC 9457 для уніфікованих API-помилок.
+- RFC 9111 для validators, ETag і контрольованого кешування.
+- Idempotency keys для безпечного повторення order requests.
+- CloudEvents-подібний envelope для event ID/type/source/time без обов’язкового впровадження всього стандарту.
+
+Джерела:
+
+- [Symfony Access Token Authentication](https://symfony.com/doc/7.4/security/access_token.html)
+- [Symfony Rate Limiter](https://symfony.com/doc/7.4/rate_limiter.html)
+- [OWASP API Security Top 10](https://owasp.org/API-Security/editions/2023/en/0x11-t10/)
+- [RFC 9457 Problem Details](https://www.rfc-editor.org/rfc/rfc9457.html)
+- [RFC 9111 HTTP Caching](https://www.rfc-editor.org/rfc/rfc9111.html)
+- [Stripe Idempotent Requests](https://docs.stripe.com/api/idempotent_requests)
+- [CloudEvents](https://cloudevents.io/)
+
+## 12. Припущення
+
+- Клієнтський сайт має server-side backend і окрему БД.
+- З’єднання з адмінкою виконується лише server-to-server.
+- SEO, описи та медіа редагуються в адмінці.
+- Клієнтська БД є відновлюваною проєкцією commerce-даних.
+- Перша версія підтримує гостьовий checkout.
+- API не змінює існуючі admin AJAX contracts.
+- Нові Composer-залежності для v1 не додаються.
+
+## Журнал виконання
+
+### Етап 1 — завершено
+
+- Дата: `2026-06-18`.
+- Результат:
+  - додано таблицю прогресу 15 етапів;
+  - визначено правила поетапної реалізації;
+  - додано ownership-матрицю;
+  - додано словник термінів;
+  - додано sequence diagrams для snapshot, webhook sync і checkout;
+  - зафіксовано ключові failure modes та межі відповідальності.
+- Змінені файли: `STOREFRONT_API_PLAN.md`.
+- Перевірки:
+  - статичний перегляд структури Markdown і Mermaid-блоків;
+  - `git diff --check`.
+- Git commit: не створювався.
+- Наступний етап: **2 — OpenAPI-контракт у `docs/storefront-api/openapi.yaml`**.
