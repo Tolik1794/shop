@@ -97,3 +97,21 @@ The Storefront API is rate limited at the **Nginx edge** (`docker/nginx/default.
 - **Response.** A rejected request returns `429` with `Retry-After` and an `application/problem+json` body (`location @storefront_rate_limited`), keeping the error format consistent with the rest of the API. The OpenAPI contract documents `429`/`TooManyRequests` on the write endpoints.
 
 Structured logs, metrics, and alerts for rate-limit events are stage 13.
+
+## Observability (stage 13)
+
+Operational signals run on a dedicated Monolog channel and an on-demand health command. `symfony/monolog-bundle` is installed; a `storefront` channel (`config/packages/monolog.yaml`) is emitted **directly** to stderr as JSON — not buffered by the prod `fingers_crossed` handler — so warning-level signals are never dropped when a request has no error. Every log context is a whitelist (`event`, `requestId`, `integration` public id, `store` public id, `status`, `code`); it **never** contains a token, webhook secret or customer PII.
+
+Logged events:
+
+- **Auth failures** — `auth.invalid_token` (`StorefrontApiFailureHandler`, bad Bearer token) and `auth.missing_token` (`StorefrontApiEntryPoint`, no credentials), at `warning`. The reason is the framework message key, never the token.
+- **Checkout errors / duplicate requests** — centralized in `StorefrontApiExceptionSubscriber`: `order.duplicate_or_conflict` (409, with the conflict `code`), `checkout.validation_failed` (422, with a violation count), `order.concurrency_conflict`, all `warning`; any `5xx` → `api.server_error` at `error`. Routine 404/403 client errors are not logged.
+- **Webhook delivery failures** — `webhook.delivery_failed` at `warning` in `StorefrontWebhookDeliveryService::fail()` (complements the per-attempt `ExternalApiRequestLog` journal).
+
+Metrics + alerts — `app:storefront:health` (cron, read-only). For every active webhook subscriber it computes, from existing tables:
+
+- **webhook backlog** = `StorefrontOutboxEventRepository::countAfterForStore(store, webhookDeliveredSeq)` (a COUNT, because the outbox id is globally monotonic across stores);
+- **sync lag (s)** = `now − oldestUndeliveredOccurredAtForStore(store, webhookDeliveredSeq)`;
+- **webhook failures** = `webhookFailedAttempts` / `webhookNextAttemptAt`.
+
+It prints a table (or `--json` for scraping). Thresholds are options with defaults: `--max-backlog` (500), `--max-lag-seconds` (900), `--max-webhook-attempts` (5). On any breach the command logs a `critical` `health.threshold_breach` event on the `storefront` channel and exits non-zero, so the host cron/monitoring escalates — alerting needs no extra dependency. Schedule it from the host crontab alongside the webhook deliver/prune commands.

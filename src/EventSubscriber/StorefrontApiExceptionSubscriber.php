@@ -5,8 +5,11 @@ namespace App\EventSubscriber;
 use App\Exception\ConcurrencyConflictException;
 use App\Exception\StorefrontOrderConflictException;
 use App\Exception\StorefrontOrderValidationException;
+use App\Security\Storefront\StorefrontApiUser;
 use App\Service\Storefront\ProblemDetailsFactory;
 use App\Service\Storefront\StorefrontApiRequest;
+use Psr\Log\LoggerInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -30,6 +33,8 @@ final class StorefrontApiExceptionSubscriber implements EventSubscriberInterface
 {
 	public function __construct(
 		private readonly ProblemDetailsFactory $problems,
+		private readonly LoggerInterface $storefrontLogger,
+		private readonly Security $security,
 		#[Autowire('%kernel.debug%')]
 		private readonly bool $debug,
 	) {
@@ -60,7 +65,62 @@ final class StorefrontApiExceptionSubscriber implements EventSubscriberInterface
 			$response->headers->add($throwable->getHeaders());
 		}
 
+		$this->logEvent($throwable, $requestId, $response->getStatusCode());
+
 		$event->setResponse($response);
+	}
+
+	/**
+	 * Emits an operational log for business-relevant failures (duplicate/conflicting orders,
+	 * checkout validation, server errors). Routine 404/403/4xx client errors are not logged to
+	 * keep the stream signal-rich. The context is a whitelist — never the token, secret or PII.
+	 */
+	private function logEvent(Throwable $throwable, string $requestId, int $status): void
+	{
+		$context = ['requestId' => $requestId, 'status' => $status] + $this->principalContext();
+
+		if ($throwable instanceof StorefrontOrderConflictException) {
+			$this->storefrontLogger->warning('Storefront order request conflicts with checkout state', [
+				'event' => 'order.duplicate_or_conflict',
+				'code' => $throwable->getConflictCode(),
+			] + $context);
+
+			return;
+		}
+
+		if ($throwable instanceof StorefrontOrderValidationException) {
+			$this->storefrontLogger->warning('Storefront checkout/order validation failed', [
+				'event' => 'checkout.validation_failed',
+				'violations' => count($throwable->getViolations()),
+			] + $context);
+
+			return;
+		}
+
+		if ($throwable instanceof ConcurrencyConflictException) {
+			$this->storefrontLogger->warning('Storefront request hit a concurrency conflict', [
+				'event' => 'order.concurrency_conflict',
+			] + $context);
+
+			return;
+		}
+
+		if ($status >= Response::HTTP_INTERNAL_SERVER_ERROR) {
+			$this->storefrontLogger->error('Storefront API server error', [
+				'event' => 'api.server_error',
+				'exception' => $throwable::class,
+			] + $context);
+		}
+	}
+
+	/**
+	 * @return array{integration?: string}
+	 */
+	private function principalContext(): array
+	{
+		$user = $this->security->getUser();
+
+		return $user instanceof StorefrontApiUser ? ['integration' => $user->getPublicId()] : [];
 	}
 
 	private function renderProblem(Throwable $throwable, string $requestId): JsonResponse

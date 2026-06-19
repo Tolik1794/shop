@@ -74,6 +74,23 @@ class StorefrontIntegrationRepository extends ServiceEntityRepository
 	}
 
 	/**
+	 * All active webhook subscribers regardless of the backoff gate. Used by the health command
+	 * to measure backlog, sync lag and webhook failure state across every subscriber.
+	 *
+	 * @return StorefrontIntegration[]
+	 */
+	public function findActiveWithWebhook(): array
+	{
+		return $this->createQueryBuilder('integration')
+			->where('integration.status = :active')
+			->andWhere('integration.webhookUrl IS NOT NULL')
+			->setParameter('active', StorefrontIntegrationStatus::ACTIVE)
+			->orderBy('integration.id', 'ASC')
+			->getQuery()
+			->getResult();
+	}
+
+	/**
 	 * Atomically claims an integration for delivery by setting a lease on the next-attempt
 	 * gate. Returns true only if this caller won the claim (guards against concurrent cron
 	 * runs). Partial DQL update — does not bump the optimistic-lock version.

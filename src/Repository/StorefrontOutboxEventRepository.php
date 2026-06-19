@@ -31,6 +31,41 @@ class StorefrontOutboxEventRepository extends ServiceEntityRepository
 	}
 
 	/**
+	 * Number of outbox events for the store not yet delivered to a webhook subscriber, i.e. the
+	 * webhook backlog. The outbox id is globally monotonic across stores, so backlog is a COUNT
+	 * of events past the delivered cursor rather than a sequence subtraction.
+	 */
+	public function countAfterForStore(Store $store, int $afterSeq): int
+	{
+		return (int) $this->createQueryBuilder('event')
+			->select('COUNT(event.id)')
+			->where('event.store = :store')
+			->andWhere('event.id > :afterSeq')
+			->setParameter('store', $store)
+			->setParameter('afterSeq', $afterSeq)
+			->getQuery()
+			->getSingleScalarResult();
+	}
+
+	/**
+	 * Timestamp of the oldest not-yet-delivered outbox event for the store, used to measure sync
+	 * lag (now - occurredAt). Null when the backlog is empty.
+	 */
+	public function oldestUndeliveredOccurredAtForStore(Store $store, int $afterSeq): ?DateTimeImmutable
+	{
+		$value = $this->createQueryBuilder('event')
+			->select('MIN(event.occurredAt)')
+			->where('event.store = :store')
+			->andWhere('event.id > :afterSeq')
+			->setParameter('store', $store)
+			->setParameter('afterSeq', $afterSeq)
+			->getQuery()
+			->getSingleScalarResult();
+
+		return $value !== null ? new DateTimeImmutable((string) $value) : null;
+	}
+
+	/**
 	 * Highest outbox sequence per store among events older than the threshold (the events a
 	 * prune is about to delete). Used to advance each store's prune watermark before deletion.
 	 *

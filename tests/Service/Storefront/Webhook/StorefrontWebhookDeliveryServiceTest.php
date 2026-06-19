@@ -18,6 +18,7 @@ use App\Service\Storefront\StorefrontTokenService;
 use App\Service\Storefront\Webhook\StorefrontWebhookDeliveryService;
 use App\Service\Storefront\Webhook\StorefrontWebhookSigner;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -86,6 +87,7 @@ class StorefrontWebhookDeliveryServiceTest extends KernelTestCase
 			$container->get(CursorCodec::class),
 			new PublicIdGenerator(),
 			$container->get(ExternalApiRequestRecorder::class),
+			new NullLogger(),
 		);
 	}
 

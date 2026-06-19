@@ -12,6 +12,7 @@ use App\Service\Storefront\Catalog\CursorCodec;
 use App\Service\Storefront\Catalog\StorefrontCatalogFormatter;
 use App\Service\Storefront\StorefrontSecretCipher;
 use DateTimeImmutable;
+use Psr\Log\LoggerInterface;
 use Throwable;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -40,6 +41,7 @@ final class StorefrontWebhookDeliveryService
 		private readonly CursorCodec $cursorCodec,
 		private readonly PublicIdGenerator $publicIds,
 		private readonly ExternalApiRequestRecorder $requestRecorder,
+		private readonly LoggerInterface $storefrontLogger,
 	) {
 	}
 
@@ -123,7 +125,19 @@ final class StorefrontWebhookDeliveryService
 	private function fail(StorefrontIntegration $integration, int $attempt, DateTimeImmutable $now, string $error): void
 	{
 		$delay = min(60 * (2 ** ($attempt - 1)), self::MAX_BACKOFF_SECONDS);
-		$this->integrations->markWebhookFailed((int) $integration->getId(), $attempt, $now->modify("+{$delay} seconds"), $error);
+		$nextAttemptAt = $now->modify("+{$delay} seconds");
+		$this->integrations->markWebhookFailed((int) $integration->getId(), $attempt, $nextAttemptAt, $error);
+
+		// Operational signal for the storefront log stream; the full attempt is also journaled
+		// to ExternalApiRequestLog. No secret/PII: only the integration public id and outcome.
+		$this->storefrontLogger->warning('Storefront webhook delivery failed', [
+			'event' => 'webhook.delivery_failed',
+			'integration' => $integration->getPublicId(),
+			'store' => $integration->getStore()?->getPublicId(),
+			'attempt' => $attempt,
+			'nextAttemptAt' => StorefrontCatalogFormatter::utc($nextAttemptAt),
+			'error' => $error,
+		]);
 	}
 
 	/**

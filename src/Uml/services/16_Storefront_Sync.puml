@@ -19,6 +19,8 @@ class StorefrontOutboxEventRepository <<repository>> {
   + maxSequenceForStore(store)
   + minSequenceForStore(store)
   + findAfterForStore(store, afterSeq, limit)
+  + countAfterForStore(store, afterSeq): backlog
+  + oldestUndeliveredOccurredAtForStore(store, afterSeq): lag
   + pruneOlderThan(threshold)
 }
 
@@ -56,8 +58,15 @@ class StorefrontWebhookSigner <<service>> {
 
 class StorefrontIntegrationRepository <<repository>> {
   + findActiveWithWebhookDue(now)
+  + findActiveWithWebhook()
   + claimWebhook(id, lease, now)
   + markWebhookDelivered / markWebhookFailed
+}
+
+class StorefrontHealthCommand <<command>> {
+  app:storefront:health (read-only)
+  backlog, sync lag, webhook failures
+  breach -> critical log + non-zero exit
 }
 
 class ExternalApiRequestRecorder <<service>>
@@ -73,6 +82,8 @@ CatalogSnapshotController --> StorefrontOutboxEventRepository
 DeliverStorefrontWebhooksCommand --> StorefrontIntegrationRepository
 DeliverStorefrontWebhooksCommand --> StorefrontWebhookDeliveryService
 PruneStorefrontOutboxCommand --> StorefrontOutboxEventRepository
+StorefrontHealthCommand --> StorefrontIntegrationRepository
+StorefrontHealthCommand --> StorefrontOutboxEventRepository
 StorefrontWebhookDeliveryService --> StorefrontOutboxEventRepository
 StorefrontWebhookDeliveryService --> StorefrontIntegrationRepository
 StorefrontWebhookDeliveryService --> StorefrontWebhookSigner
@@ -91,6 +102,14 @@ note bottom of StorefrontWebhookDeliveryService
   not entity data. The client pulls /catalog/changes.
   Each attempt is journaled via ExternalApiRequestRecorder
   (integration = storefront_webhook).
+end note
+
+note bottom of StorefrontHealthCommand
+  Observability (stage 13): operational events (auth failures,
+  checkout/order issues, webhook failures) log on the Monolog
+  'storefront' channel with a whitelisted context (no token,
+  secret or PII). The command computes gauges on demand and
+  alerts via critical log + non-zero exit (cron escalates).
 end note
 
 @enduml

@@ -16,11 +16,11 @@
 | 10 | Ідемпотентне створення draft-замовлення | `completed` |
 | 11 | Storefront API доставки | `completed` |
 | 12 | Rate limiting | `completed` |
-| 13 | Логи, метрики й alert-и | `pending` |
+| 13 | Логи, метрики й alert-и | `completed` |
 | 14 | Загальна документація, UML та переклади | `pending` |
 | 15 | Пілотний rollout | `pending` |
 
-Поточна точка: **етап 12 завершено; наступний етап — 13, логи, метрики й alert-и**.
+Поточна точка: **етап 13 завершено; наступний етап — 14, загальна документація, UML та переклади**.
 
 ### Правила виконання етапів
 
@@ -393,7 +393,8 @@ sequenceDiagram
 - Клієнтська БД є відновлюваною проєкцією commerce-даних.
 - Перша версія підтримує гостьовий checkout.
 - API не змінює існуючі admin AJAX contracts.
-- Нові Composer-залежності для v1 не додаються.
+- Нові Composer-залежності для v1 не додаються для API-функціональності. Виняток (свідома ревізія на
+  етапі 13): для спостережуваності додано стандартний `symfony/monolog-bundle` як ops-інструмент.
 
 ## Журнал виконання
 
@@ -783,3 +784,48 @@ sequenceDiagram
 - Без міграцій, без правок Entity/DB/UML, без i18n (429-тіло — машинний problem+json рядок); `docker-compose.yml` не змінювався.
 - Git commit: не створювався.
 - Наступний етап: **13 — логи, метрики й alert-и для auth failures, webhook backlog, sync lag, checkout errors і duplicate requests**.
+
+### Етап 13 — завершено
+
+- Дата: `2026-06-19`.
+- Результат:
+  - встановлено `symfony/monolog-bundle` (свідома ревізія припущення v1 «без нових залежностей» для
+    ops-інструменту); додано виділений Monolog-канал `storefront`, що пишеться **напряму** у stderr
+    (JSON), не буферизуючись prod-`fingers_crossed`, тож `warning`-сигнали не губляться без помилки запиту;
+  - структуроване логування зі whitelist-контекстом (`event`, `requestId`, `integration`, `store`,
+    `status`, `code`) — **без** token/secret/PII: auth failures (`auth.invalid_token`,
+    `auth.missing_token`), checkout/duplicate/conflict/5xx централізовано в `StorefrontApiExceptionSubscriber`
+    (`order.duplicate_or_conflict`, `checkout.validation_failed`, `order.concurrency_conflict`, `api.server_error`),
+    webhook (`webhook.delivery_failed`);
+  - нова read-only cron-команда `app:storefront:health`: gauges з наявних таблиць (backlog =
+    `countAfterForStore`, sync lag = `oldestUndeliveredOccurredAtForStore`, webhook failures);
+    table/`--json`; пороги `--max-backlog`/`--max-lag-seconds`/`--max-webhook-attempts` (500/900/5);
+    при перевищенні → `critical`-лог `health.threshold_breach` + **non-zero exit** (cron ескалює);
+  - backlog рахується як COUNT недоставлених подій магазину (outbox id глобально-монотонний),
+    не різниця cursor-ів.
+- Основні змінені/додані файли:
+  - `config/packages/monolog.yaml` (канал `storefront` + handler), `config/bundles.php`, `composer.json/lock`;
+  - `src/Security/Storefront/{StorefrontApiFailureHandler,StorefrontApiEntryPoint}.php`,
+    `src/EventSubscriber/StorefrontApiExceptionSubscriber.php`,
+    `src/Service/Storefront/Webhook/StorefrontWebhookDeliveryService.php`;
+  - `src/Command/StorefrontHealthCommand.php` (новий);
+  - `src/Repository/StorefrontOutboxEventRepository.php` (+2 read-методи),
+    `src/Repository/StorefrontIntegrationRepository.php` (+`findActiveWithWebhook`);
+  - `docs/services/storefront-integrations.md`, `src/Uml/services/16_Storefront_Sync.*`;
+  - `tests/Command/StorefrontHealthCommandTest.php`,
+    `tests/Security/Storefront/StorefrontApiFailureHandlerLoggingTest.php`,
+    `tests/Service/Storefront/Webhook/StorefrontWebhookDeliveryServiceTest.php` (ctor +logger).
+- Перевірки:
+  - `composer require symfony/monolog-bundle` (через Docker `php`); recipe застосовано;
+  - `lint:container`, `lint:yaml config/packages/monolog.yaml`, `lint:twig templates` — OK;
+  - `debug:autowiring logger` — `Psr\Log\LoggerInterface $storefrontLogger → monolog.logger.storefront`;
+  - `app:storefront:health` і `--json` — звіт gauges; перевірено non-zero exit + critical-лог при `--max-backlog=0`;
+  - `doctrine:migrations:status --env=test`: 42/42, нової migration немає; схема без змін;
+  - `debug:translation uk --only-missing`: нових ключів немає;
+  - PHPUnit: 3 нові тести (39 assertions) + 78 storefront-регресійних (264 assertions) — успішно;
+    тест webhook-сервісу оновлено під новий ctor-arg;
+  - PlantUML SVG перегенеровано локально; `git diff --check`.
+- Без міграцій (схема не змінювалась), без OpenAPI-змін (API-поверхня не змінилась), без i18n (CLI/лог —
+  машинні рядки).
+- Git commit: не створювався.
+- Наступний етап: **14 — оновлення `docs/architecture.md`, `docs/business-flows.md`, `docs/admin-user-guide.md`, UML та українських перекладів**.
