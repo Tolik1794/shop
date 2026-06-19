@@ -6,6 +6,7 @@ use App\Entity\Customer;
 use App\Entity\Order;
 use App\Entity\OrderStatus;
 use App\Entity\Store;
+use App\Entity\StorefrontIntegration;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
@@ -79,6 +80,8 @@ class OrderRepository extends ServiceEntityRepository
 			->addSelect('customer')
 			->innerJoin('orders.currency', 'currency')
 			->addSelect('currency')
+			->leftJoin('orders.storefrontIntegration', 'storefrontIntegration')
+			->addSelect('storefrontIntegration')
 			->leftJoin('orders.orderEntries', 'orderEntry')
 			->addSelect('orderEntry')
 			->andWhere('orders.store = :store')
@@ -114,6 +117,26 @@ class OrderRepository extends ServiceEntityRepository
 			->getSingleScalarResult();
 
 		return sprintf('SO-%d-%06d', $store->getId(), $count + 1);
+	}
+
+	public function findOneByIntegrationAndClientOrderId(
+		StorefrontIntegration $integration,
+		string $clientOrderId,
+	): ?Order {
+		return $this->findOneBy([
+			'storefrontIntegration' => $integration,
+			'clientOrderId' => $clientOrderId,
+		]);
+	}
+
+	public function findOneByIntegrationAndIdempotencyHash(
+		StorefrontIntegration $integration,
+		string $idempotencyKeyHash,
+	): ?Order {
+		return $this->findOneBy([
+			'storefrontIntegration' => $integration,
+			'idempotencyKeyHash' => $idempotencyKeyHash,
+		]);
 	}
 
 	/**

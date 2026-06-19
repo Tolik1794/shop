@@ -13,14 +13,14 @@
 | 7 | Transactional outbox, webhooks і reconcile | `completed` |
 | 8 | Read model на клієнтському backend | `completed` |
 | 9 | Checkout preview | `completed` |
-| 10 | Ідемпотентне створення draft-замовлення | `pending` |
-| 11 | Storefront API доставки | `pending` |
-| 12 | Rate limiting | `pending` |
+| 10 | Ідемпотентне створення draft-замовлення | `completed` |
+| 11 | Storefront API доставки | `completed` |
+| 12 | Rate limiting | `completed` |
 | 13 | Логи, метрики й alert-и | `pending` |
 | 14 | Загальна документація, UML та переклади | `pending` |
 | 15 | Пілотний rollout | `pending` |
 
-Поточна точка: **етап 9 завершено; наступний етап — 10, ідемпотентне створення draft-замовлення**.
+Поточна точка: **етап 12 завершено; наступний етап — 13, логи, метрики й alert-и**.
 
 ### Правила виконання етапів
 
@@ -683,3 +683,103 @@ sequenceDiagram
   - `git diff --check`.
 - Git commit: не створювався.
 - Наступний етап: **10 — ідемпотентне створення draft-замовлення через окремий UseCase/Handler, який викликає `OrderManager`**.
+
+### Етап 10 — завершено
+
+- Дата: `2026-06-19`.
+- Результат:
+  - реалізовано `POST /api/storefront/v1/orders` та `GET /api/storefront/v1/orders/by-client-id/{clientOrderId}` з ізоляцією за автентифікованою `StorefrontIntegration`;
+  - додано окремий `StorefrontOrderCreateHandler`: транзакція та row lock інтеграції серіалізують конкурентні POST, а `OrderManager` лишається єдиним шляхом створення і перерахунку order;
+  - точний повтор `Idempotency-Key` + canonical payload повертає попередню `201`-відповідь з `Idempotency-Replayed: true`; інший payload, повторний `clientOrderId` або застарілий checkout fingerprint повертають `409`;
+  - `Order` отримав stable `publicId`, `source`, зв’язок із storefront integration, `clientOrderId`, SHA-256 hashes idempotency key/canonical payload і customer comment snapshot;
+  - storefront draft повторно проходить `CheckoutPricingCalculator`, не приймає клієнтські ціни/знижки, зберігає product/customer/delivery snapshots і записує history із source `integration`;
+  - draft не створює stock reservations, production demand або inventory mutations;
+  - delivery payload структурно перевіряється і зберігається як snapshot; live-перевірка carrier city/warehouse та delivery pricing залишені етапу 11;
+  - admin order list/show показують storefront badge, integration, client order ID і customer comment;
+  - додано migration, OpenAPI уточнення 64-hex fingerprint, English/Ukrainian i18n, admin/service docs, database/service UML та SVG.
+- Основні змінені/додані файли:
+  - `src/Entity/Order.php`, `src/Enum/OrderSource.php`, `src/EventListener/OrderIdentityListener.php`;
+  - `src/Service/Storefront/Order/*`, `src/Controller/Api/Storefront/OrderController.php`, `src/Dto/Storefront/OrderDto.php`;
+  - `src/Manager/OrderManager.php`, `src/Service/Discount/OrderEntryDiscountService.php`, `src/Workflow/History/OrderHistoryRecorder.php`;
+  - `migrations/Version20260619100000.php`;
+  - `templates/admin/order/{_index_row,show}.html.twig`;
+  - `docs/storefront-api/openapi.yaml`, `docs/services/storefront-integrations.md`, `docs/admin-user-guide.md`;
+  - `src/Uml/database/{05_Sales_Orders,13_Storefront_Integration,Database}.*`, `src/Uml/services/17_Storefront_Order_Creation.*`;
+  - `tests/Controller/StorefrontOrderApiTest.php`, `tests/Service/Storefront/Order/StorefrontOrderPayloadHasherTest.php`.
+- Перевірки:
+  - migration `Version20260619100000` застосовано до **тестової** БД з дозволу; dev/prod БД не змінювалися;
+  - `doctrine:migrations:status --env=test`: 42/42 migrations, latest version;
+  - `doctrine:schema:validate --env=test`: mapping коректний, test schema синхронна;
+  - 13 targeted storefront-order/checkout тестів: успішно, 48 assertions;
+  - 119 storefront/order regression тестів: успішно, 715 assertions;
+  - `lint:container`, `lint:twig templates`, `lint:yaml` для OpenAPI/i18n;
+  - `debug:translation uk --domain=messages --only-missing`: missing-ключів немає;
+  - order routes зареєстровані для базового та `/uk/` prefix;
+  - PlantUML SVG перегенеровано локально;
+  - `git diff --check`.
+- Git commit: не створювався.
+- Наступний етап: **11 — Storefront API доставки поверх наявних carrier services**.
+
+### Етап 11 — завершено
+
+- Дата: `2026-06-19`.
+- Результат:
+  - реалізовано read-only Storefront delivery API: `GET /delivery/carriers`, `GET /delivery/carriers/{carrierCode}/cities`, `GET /delivery/carriers/{carrierCode}/warehouses`;
+  - carriers ізольовані за автентифікованим Store і повертаються лише за наявності active carrier + enabled account/store link;
+  - `supportedTypes` визначаються через provider capability: structured address provider віддає warehouse/postomat/courier/manual, provider без address capability — manual;
+  - city/warehouse lookup читає лише локальний `CarrierReference*` cache через `CarrierAddressLookup`; live carrier HTTP та автоматичний sync зі storefront request не запускаються;
+  - warehouse endpoint мапить internal branch → public warehouse, підтримує type/query/weight/volume filters і повертає capacity flag `fits`;
+  - невідомий або недоступний Store carrier повертає `404`, validation errors — `422`, несинхронізований directory — `503`, коректний пошук без збігів — порожній `200`;
+  - додано спільний `StorefrontDeliveryValidator`: checkout preview повертає `delivery_invalid`, а order handler повторно перевіряє carrier, city, point type, city ownership і capacity;
+  - cart weight/volume обчислюються з наявних product measurements без довіри до клієнтських значень;
+  - створене замовлення зберігає нормалізовані city/warehouse name snapshots;
+  - delivery tariff не включено у total/fingerprint, оскільки v1 contract не містить delivery quote;
+  - admin AJAX response shape, schema та existing delivery UI не змінювалися.
+- Основні змінені/додані файли:
+  - `src/Controller/Api/Storefront/DeliveryController.php`;
+  - `src/Service/Storefront/Delivery/*`, `src/Dto/Storefront/Delivery*Dto.php`;
+  - `src/Controller/Api/Storefront/CheckoutPreviewController.php`;
+  - `src/Service/Storefront/Order/StorefrontOrderCreateHandler.php`;
+  - `src/Service/Delivery/CarrierAddressLookup.php`;
+  - `docs/storefront-api/openapi.yaml`, `docs/services/storefront-integrations.md`, `src/Service/Delivery/README.md`;
+  - `src/Uml/services/18_Storefront_Delivery.*`;
+  - `tests/Controller/StorefrontDeliveryApiTest.php`, storefront checkout/order controller tests.
+- Перевірки:
+  - 17 targeted delivery/checkout/order тестів: успішно, 72 assertions;
+  - 197 storefront/order/delivery regression тестів: успішно, 1042 assertions;
+  - `lint:container`, `lint:twig templates`, `lint:yaml` для OpenAPI/i18n;
+  - `debug:translation uk --domain=messages --only-missing`: missing-ключів немає;
+  - `doctrine:schema:validate --env=test`: mapping коректний, test schema синхронна;
+  - `doctrine:migrations:status --env=test`: 42/42 migrations, нової migration немає;
+  - delivery routes зареєстровані для базового та `/uk/` prefix;
+  - PlantUML SVG згенеровано локально;
+  - `git diff --check`.
+- Git commit: не створювався.
+- Наступний етап: **12 — rate limiting для Storefront API та жорсткіші ліміти checkout/order endpoint-ів**.
+
+### Етап 12 — завершено
+
+- Дата: `2026-06-19`.
+- Результат:
+  - реалізовано edge rate limiting Storefront API на рівні **Nginx** (`docker/nginx/default.conf`), до PHP-FPM, тож флуд (включно з неавтентифікованим/auth-failure) поглинається без доступу до застосунку; нових Composer-залежностей не додано (Symfony Rate Limiter не використовується);
+  - ключ ліміту через `map`: `Authorization` header для автентифікованих (один бакет на integration-токен) із fallback на `$binary_remote_addr` при порожньому header (порожній `limit_req`-ключ вимкнув би лімітування і лишив анонімні флуди без захисту);
+  - дві зони: загальна `storefront_api` (`rate=10r/s`, `burst=20`, `nodelay`) на весь `^/(?:uk/)?api/storefront/v1`; жорсткіша `storefront_write` (`rate=1r/s`, `burst=5`, `nodelay`) додатково на write-endpoint-и `POST /checkout/preview` і `POST /orders`;
+  - жорсткий location `$`-anchored на шляху, тож `GET /orders/by-client-id/{id}` лишається лише на загальному ліміті;
+  - відмова → `429` з `Retry-After` і `application/problem+json` тілом через named `@storefront_rate_limited`, узгоджено з рештою API; OpenAPI документує `429`/`TooManyRequests`;
+  - значення — консервативні tunable defaults; логи/метрики/alert-и rate-limit подій свідомо лишено етапу 13.
+- Основні змінені/додані файли:
+  - `docker/nginx/default.conf` (`map` + 2× `limit_req_zone` у http-context; 3 location-блоки);
+  - `docs/storefront-api/openapi.yaml` (`429` на `checkout/preview`, нота в `info.description`);
+  - `docs/services/storefront-integrations.md` (розділ «Rate limiting (stage 12)», правка stage-4 нотатки).
+- Перевірки:
+  - `docker compose exec nginx nginx -t`: syntax ok, test successful (після `restart nginx` для пере-під'єднання single-file bind-mount на macOS);
+  - поодинокий запит не лімітується (`/ping` → 401, не 429);
+  - паралельний burst x60 на `/ping`: 22 пройшло, 38 → `429` (загальна зона);
+  - write burst на `/checkout/preview`: ~6 пройшло, далі `429` (жорстка зона); тіло `429` — `application/problem+json` з `Retry-After: 1`;
+  - `GET /orders/by-client-id/{id}` x15 послідовно: без раннього `429` (лише загальна зона);
+  - `php bin/console lint:yaml docs/storefront-api/openapi.yaml`: valid;
+  - PHPUnit не зачіпається (BrowserKit б'є по kernel, не через Nginx; PHP-коду не змінювали);
+  - `git diff --check`.
+- Без міграцій, без правок Entity/DB/UML, без i18n (429-тіло — машинний problem+json рядок); `docker-compose.yml` не змінювався.
+- Git commit: не створювався.
+- Наступний етап: **13 — логи, метрики й alert-и для auth failures, webhook backlog, sync lag, checkout errors і duplicate requests**.

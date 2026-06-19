@@ -5,6 +5,10 @@ info:
   description: |
     Server-to-server API for a client storefront bound to one Store.
     The administration application remains the system of record for commerce data.
+
+    Requests are rate limited at the edge per integration token (by Authorization
+    header), with a stricter limit on the checkout preview and order creation
+    endpoints. Exceeding a limit returns `429` with a `Retry-After` header.
 servers:
   - url: /api/storefront/v1
 security:
@@ -264,6 +268,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
@@ -272,6 +278,7 @@ paths:
       tags: [Delivery]
       operationId: listDeliveryCarriers
       summary: List carriers enabled for the authenticated Store
+      description: Returns only active carriers linked to an enabled account of the authenticated Store.
       responses:
         '200':
           description: Enabled carriers
@@ -295,6 +302,7 @@ paths:
       tags: [Delivery]
       operationId: searchDeliveryCities
       summary: Search carrier cities
+      description: Reads the locally synchronized carrier directory; it does not call the carrier API live.
       parameters:
         - $ref: '#/components/parameters/CarrierCode'
         - name: query
@@ -333,6 +341,7 @@ paths:
       tags: [Delivery]
       operationId: listDeliveryWarehouses
       summary: List branches or postomats for a carrier city
+      description: Reads the local carrier directory and reports whether each point fits the supplied weight and volume.
       parameters:
         - $ref: '#/components/parameters/CarrierCode'
         - name: cityRef
@@ -1022,8 +1031,9 @@ components:
             $ref: '#/components/schemas/CheckoutIssue'
         pricingFingerprint:
           type: string
-          minLength: 16
-          maxLength: 512
+          minLength: 64
+          maxLength: 64
+          pattern: '^[a-f0-9]{64}$'
         expiresAt:
           $ref: '#/components/schemas/DateTime'
     DeliveryCarrier:
@@ -1153,8 +1163,9 @@ components:
           $ref: '#/components/schemas/ClientOrderId'
         pricingFingerprint:
           type: string
-          minLength: 16
-          maxLength: 512
+          minLength: 64
+          maxLength: 64
+          pattern: '^[a-f0-9]{64}$'
         customer:
           $ref: '#/components/schemas/Customer'
         items:

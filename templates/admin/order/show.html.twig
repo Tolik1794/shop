@@ -140,6 +140,15 @@
                     {{ include('admin/_components/status/_badge.html.twig', {context: 'payment', value: entity.paymentStatus.value}) }}
                 </strong>
             </div>
+            {% if entity.source.value == 'storefront' %}
+                <div class="order-show-summary__item order-show-summary__item--wide">
+                    <span class="order-show-summary__label">{{ 'admin.order.fields.order_source'|trans }}</span>
+                    <strong>
+                        {{ 'admin.order.origin.storefront'|trans }}
+                        {% if entity.storefrontIntegration %} · {{ entity.storefrontIntegration.name }}{% endif %}
+                    </strong>
+                </div>
+            {% endif %}
         </div>
 
         <div class="order-show-grid">
@@ -154,6 +163,18 @@
                         <div>
                             <dt>{{ 'admin.customer.fields.labels'|trans }}</dt>
                             <dd>{{ include('admin/_components/customer/_labels.html.twig', {labels: entity.customer.labels}) }}</dd>
+                        </div>
+                    {% endif %}
+                    {% if entity.clientOrderId %}
+                        <div>
+                            <dt>{{ 'admin.order.fields.client_order_id'|trans }}</dt>
+                            <dd>{{ entity.clientOrderId }}</dd>
+                        </div>
+                    {% endif %}
+                    {% if entity.customerCommentSnapshot %}
+                        <div>
+                            <dt>{{ 'admin.order.fields.customer_comment'|trans }}</dt>
+                            <dd>{{ entity.customerCommentSnapshot|nl2br }}</dd>
                         </div>
                     {% endif %}
                 </dl>

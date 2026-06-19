@@ -2,6 +2,40 @@
 
 `StorefrontIntegration` binds one client website backend to one `Store`. It owns the server-to-server access token configuration, webhook signing secret, optional allowlists, lifecycle status and audit timestamps.
 
+## Storefront order creation
+
+`POST /api/storefront/v1/orders` creates an admin-visible draft only after authoritative
+checkout recalculation. The request includes `Idempotency-Key`, `clientOrderId`, customer
+snapshots, cart items and the fingerprint returned by `/checkout/preview`.
+
+- Idempotency is scoped to one integration; only SHA-256 hashes of the key and canonical
+  payload are stored.
+- An exact retry returns the original order with `Idempotency-Replayed: true`.
+- A reused key with another payload, reused `clientOrderId`, or stale checkout fingerprint
+  returns `409`.
+- Draft creation does not reserve stock or create production demand.
+- Delivery values are snapshots; carrier directory validation is shared with checkout while
+  delivery tariff pricing remains outside Storefront API v1.
+- `GET /api/storefront/v1/orders/by-client-id/{clientOrderId}` only resolves orders belonging
+  to the authenticated integration.
+
+## Storefront delivery directory
+
+The delivery API exposes only carriers enabled for the authenticated Store:
+
+- `GET /api/storefront/v1/delivery/carriers`;
+- `GET /api/storefront/v1/delivery/carriers/{carrierCode}/cities`;
+- `GET /api/storefront/v1/delivery/carriers/{carrierCode}/warehouses`.
+
+City and warehouse searches use `CarrierAddressLookup` and the locally synchronized carrier
+reference tables. Storefront requests never trigger live carrier HTTP calls. An unsynchronized
+directory returns `503`; a valid search without matches returns an empty array.
+
+Checkout preview and order creation share `StorefrontDeliveryValidator`. Structured delivery
+must reference a cached city and point of the correct type, enabled for the Store and within
+the cart’s known weight/volume limits. Order creation stores the resolved city and point names
+as historical snapshots. Delivery tariff calculation is not part of Storefront API v1 yet.
+
 ## Secret handling
 
 - Access tokens use `sfi_<publicId>_<secret>`.
@@ -35,7 +69,7 @@ The stateless firewall `storefront_api` protects `^/(?:uk/)?api/storefront/v1` a
 - `StorefrontRequestIdSubscriber` accepts a bounded, sanitized `X-Request-Id` from the client or generates one, stores it for the request, and echoes it on every response (success and error).
 - `GET /api/storefront/v1/ping` is a connectivity/token probe returning `{status, integration, requestId}`.
 
-Origin/IP allowlist enforcement and rate limiting are out of stage 4 (allowlists remain advisory configuration here; rate limiting is stage 12).
+Origin/IP allowlist enforcement is out of stage 4 (allowlists remain advisory configuration here). Edge rate limiting is implemented at the Nginx layer — see "Rate limiting (stage 12)".
 
 ## Sync: outbox, /catalog/changes, webhooks, retention (stage 7)
 
@@ -53,3 +87,13 @@ A webhook is a **coalesced "changes available" signal**, never the data source. 
 - `app:storefront:outbox:prune --days=30` removes outbox events past the retention period; clients that fall behind it receive `410` and resnapshot.
 
 Schedule both commands from the host crontab (e.g. deliver every minute, prune daily); no scheduler is bundled.
+
+## Rate limiting (stage 12)
+
+The Storefront API is rate limited at the **Nginx edge** (`docker/nginx/default.conf`), before PHP-FPM, so floods — including unauthenticated and auth-failure traffic — are absorbed without reaching the application. No Symfony rate limiter or new dependency is used.
+
+- **Key.** A `map` resolves the limit key to the `Authorization` header when present (one bucket per integration token), falling back to the client IP (`$binary_remote_addr`) when the header is empty. The fallback is required because an empty `limit_req` key would disable limiting and leave anonymous floods unthrottled.
+- **Zones.** `storefront_api` (`rate=10r/s`, `burst=20`, `nodelay`) applies to the whole `^/(?:uk/)?api/storefront/v1` surface; `storefront_write` (`rate=1r/s`, `burst=5`, `nodelay`) applies additionally to the write endpoints `POST /checkout/preview` and `POST /orders`. The write location is `$`-anchored on the path, so `GET /orders/by-client-id/{id}` stays on the general limit. Values are conservative defaults and are tunable.
+- **Response.** A rejected request returns `429` with `Retry-After` and an `application/problem+json` body (`location @storefront_rate_limited`), keeping the error format consistent with the rest of the API. The OpenAPI contract documents `429`/`TooManyRequests` on the write endpoints.
+
+Structured logs, metrics, and alerts for rate-limit events are stage 13.

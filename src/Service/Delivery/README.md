@@ -63,6 +63,8 @@
 - `CarrierReferenceSyncService` — синк довідників у кеш + bookkeeping; команда
   `app:delivery:sync-references`.
 - `CarrierAddressLookup` — пошук міст/відділень із кешу для пікера адреси.
+- Storefront delivery endpoints також використовують `CarrierAddressLookup`; storefront
+  request ніколи не запускає live API lookup або reference sync.
 - `Dto/ConnectionResult`, `PriceResult`, `ScanSheetResult`, `ReferenceSyncResult`,
   `ReferenceWarehouseRow` — результати нових capability.
 - `Provider/CarrierSettingField` — опис поля конфігурації; драйвить динамічну форму

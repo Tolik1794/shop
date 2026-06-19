@@ -27,6 +27,28 @@ class OrderEntryDiscountService
 
 	public function apply(OrderEntry $orderEntry, Order $order): void
 	{
+		$this->applyResolvedDiscount($orderEntry, $order, true);
+	}
+
+	/**
+	 * Applies only the current default storefront rule. The storefront cannot submit a manual
+	 * discount, and the authoritative checkout preview already uses this same default rule.
+	 */
+	public function applyStorefront(OrderEntry $orderEntry, Order $order): void
+	{
+		$orderEntry
+			->setDiscountMode(null)
+			->setDiscountRule(null)
+			->setDiscountRuleNameSnapshot(null)
+			->setDiscountPercent(null)
+			->setDiscountAmount(null)
+			->setDiscountAmountBase(null);
+
+		$this->applyResolvedDiscount($orderEntry, $order, false);
+	}
+
+	private function applyResolvedDiscount(OrderEntry $orderEntry, Order $order, bool $enforceBelowCost): void
+	{
 		$product = $orderEntry->getProduct();
 		$store = $order->getStore();
 
@@ -90,7 +112,9 @@ class OrderEntryDiscountService
 			->setDiscountPercent($this->formatPercent($percent))
 			->setDiscountAmount($discount > 0.00005 ? $this->formatMoney($discount) : null);
 
-		$this->assertNotBelowCost($orderEntry, $order, $discount);
+		if ($enforceBelowCost) {
+			$this->assertNotBelowCost($orderEntry, $order, $discount);
+		}
 	}
 
 	private function assertNotBelowCost(OrderEntry $orderEntry, Order $order, float $discount): void

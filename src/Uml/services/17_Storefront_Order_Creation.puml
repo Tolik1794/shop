@@ -1,0 +1,42 @@
+@startuml
+
+title Storefront order creation
+
+actor "Client backend" as Client
+participant "OrderController" as Controller
+participant "StorefrontOrderCreateHandler" as Handler
+participant "CheckoutPricingCalculator" as Checkout
+participant "OrderManager" as Manager
+database "PostgreSQL" as DB
+
+Client -> Controller : POST /api/storefront/v1/orders\nIdempotency-Key + fingerprint
+Controller -> Handler : validated payload + integration/store
+Handler -> DB : lock StorefrontIntegration
+Handler -> DB : find by key/clientOrderId
+
+alt exact replay
+    DB --> Handler : existing Order
+    Handler --> Controller : replayed=true
+else new request
+    Handler -> Checkout : authoritative preview
+    Checkout --> Handler : current fingerprint/issues
+    Handler -> Manager : createDraft + saveStorefrontOrder
+    Manager -> DB : Order + entries + integration history
+    Handler --> Controller : replayed=false
+end
+
+Controller --> Client : 201 Order\nIdempotency-Replayed
+
+note right of Handler
+  Same key + different payload: 409
+  Existing clientOrderId: 409
+  Stale checkout fingerprint: 409
+end note
+
+note right of Manager
+  Draft only:
+  no reservations
+  no production demand
+end note
+
+@enduml

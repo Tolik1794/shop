@@ -55,6 +55,7 @@ entity StorefrontOutboxEvent {
 StorefrontIntegrationStatus ||--o{ StorefrontIntegration : status
 Store ||--o{ StorefrontIntegration : exposes API to
 Store ||--o{ StorefrontOutboxEvent : change stream
+StorefrontIntegration |o--o{ Order : creates draft orders
 User |o--o{ StorefrontIntegration : creates/updates
 
 note right of StorefrontIntegration

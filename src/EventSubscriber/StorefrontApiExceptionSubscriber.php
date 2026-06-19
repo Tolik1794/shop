@@ -3,6 +3,8 @@
 namespace App\EventSubscriber;
 
 use App\Exception\ConcurrencyConflictException;
+use App\Exception\StorefrontOrderConflictException;
+use App\Exception\StorefrontOrderValidationException;
 use App\Service\Storefront\ProblemDetailsFactory;
 use App\Service\Storefront\StorefrontApiRequest;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -90,6 +92,19 @@ final class StorefrontApiExceptionSubscriber implements EventSubscriberInterface
 			);
 		}
 
+		if ($throwable instanceof StorefrontOrderConflictException) {
+			return $this->problems->create(
+				Response::HTTP_CONFLICT,
+				$throwable->getConflictCode(),
+				'The order request conflicts with the current checkout state.',
+				$requestId,
+			);
+		}
+
+		if ($throwable instanceof StorefrontOrderValidationException) {
+			return $this->problems->validation($requestId, $throwable->getViolations());
+		}
+
 		if ($throwable instanceof HttpExceptionInterface) {
 			$status = $throwable->getStatusCode();
 
@@ -117,5 +132,6 @@ final class StorefrontApiExceptionSubscriber implements EventSubscriberInterface
 		Response::HTTP_NOT_ACCEPTABLE => 'not_acceptable',
 		Response::HTTP_UNSUPPORTED_MEDIA_TYPE => 'unsupported_media_type',
 		Response::HTTP_TOO_MANY_REQUESTS => 'rate_limited',
+		Response::HTTP_SERVICE_UNAVAILABLE => 'service_unavailable',
 	];
 }

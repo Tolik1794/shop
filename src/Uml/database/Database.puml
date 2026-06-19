@@ -108,6 +108,7 @@ Store ||--o{ ProductionOrder
 Store ||--o{ StatusHistory
 Store |o--o{ ExternalApiRequestLog
 Store ||--o{ StorefrontIntegration
+StorefrontIntegration |o--o{ Order
 
 Currency ||--o{ Store : base currency
 Currency ||--o{ Order

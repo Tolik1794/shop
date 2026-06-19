@@ -6,6 +6,7 @@ use App\Entity\Order;
 use App\Entity\OrderEntry;
 use App\Entity\OrderEntryFulfillmentSource;
 use App\Entity\OrderHistory;
+use App\Entity\OrderHistorySource;
 use App\Entity\OrderStatus;
 use App\Entity\Product;
 use App\Entity\StockReservation;
@@ -18,6 +19,7 @@ use App\Repository\OrderHistoryRepository;
 use App\Repository\OrderRepository;
 use App\Repository\WarehouseStockRepository;
 use App\Service\BusinessDocumentStatusSynchronizer;
+use App\Service\Catalog\PublicIdGenerator;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\Discount\OrderEntryDiscountService;
 use App\Service\ExchangeRateResolver;
@@ -55,6 +57,7 @@ class OrderManager extends AbstractManager
 		private readonly ProductionDemandService $productionDemandService,
 		private readonly BusinessDocumentStatusSynchronizer $businessDocumentStatusSynchronizer,
 		private readonly ConcurrencyGuard $concurrencyGuard,
+		private readonly PublicIdGenerator $publicIdGenerator,
 	)
 	{
 	}
@@ -62,6 +65,7 @@ class OrderManager extends AbstractManager
 	public function createDraft(Store $store): Order
 	{
 		return new Order()
+			->setPublicId($this->publicIdGenerator->generate())
 			->setStore($store)
 			->setCurrency($store->getBaseCurrency())
 			->setExchangeRateToBase('1.00000000')
@@ -69,6 +73,16 @@ class OrderManager extends AbstractManager
 	}
 
 	public function saveOrder(Order $order, iterable $removedEntries = []): void
+	{
+		$this->saveOrderInternal($order, $removedEntries, false);
+	}
+
+	public function saveStorefrontOrder(Order $order): void
+	{
+		$this->saveOrderInternal($order, [], true);
+	}
+
+	private function saveOrderInternal(Order $order, iterable $removedEntries, bool $storefront): void
 	{
 		$isNew = $order->getId() === null;
 		$actor = $this->currentActor();
@@ -81,13 +95,18 @@ class OrderManager extends AbstractManager
 		}
 		foreach ($order->getOrderEntries() as $orderEntry) {
 			$orderEntry->setOrder($order);
-			$this->prepareEntry($orderEntry);
+			$this->prepareEntry($orderEntry, $storefront);
 			$this->entityManager->persist($orderEntry);
 		}
-		$this->recalculate($order);
+		$this->recalculate($order, $storefront);
 
 		if ($isNew) {
-			$this->orderHistoryRecorder->recordCreated($order, $actor);
+			$this->orderHistoryRecorder->recordCreated(
+				$order,
+				$actor,
+				$storefront ? ['integrationPublicId' => $order->getStorefrontIntegration()?->getPublicId()] : [],
+				$storefront ? OrderHistorySource::INTEGRATION : null,
+			);
 		} else {
 			$orderChanges = $this->orderHistoryChangeSetBuilder->buildOrderChanges($order);
 			$this->orderHistoryRecorder->recordUpdated($order, $orderChanges, $actor);
@@ -104,7 +123,8 @@ class OrderManager extends AbstractManager
 				$this->orderHistoryRecorder->recordEntryAdded(
 					$order,
 					$this->orderHistoryChangeSetBuilder->buildEntryPayload($orderEntry),
-					$actor
+					$actor,
+					source: $storefront ? OrderHistorySource::INTEGRATION : null,
 				);
 
 				continue;
@@ -352,10 +372,10 @@ class OrderManager extends AbstractManager
 		});
 	}
 
-	public function recalculate(Order $order): void
+	public function recalculate(Order $order, bool $storefront = false): void
 	{
 		foreach ($order->getOrderEntries() as $orderEntry) {
-			$this->prepareEntry($orderEntry);
+			$this->prepareEntry($orderEntry, $storefront);
 		}
 
 		$this->orderCalculator->apply($order);
@@ -384,7 +404,7 @@ class OrderManager extends AbstractManager
 		$order->setExchangeRateToBase($this->exchangeRateResolver->resolve($currency, $baseCurrency, $store));
 	}
 
-	private function prepareEntry(OrderEntry $orderEntry): void
+	private function prepareEntry(OrderEntry $orderEntry, bool $storefront = false): void
 	{
 		$product = $orderEntry->getProduct();
 		$order = $orderEntry->getOrder();
@@ -399,7 +419,11 @@ class OrderManager extends AbstractManager
 		}
 		$this->orderBatchPricingService->applyBatchPrice($orderEntry);
 		$this->orderEntryPricingService->initializeUnitPrice($orderEntry, $order);
-		$this->orderEntryDiscountService->apply($orderEntry, $order);
+		if ($storefront) {
+			$this->orderEntryDiscountService->applyStorefront($orderEntry, $order);
+		} else {
+			$this->orderEntryDiscountService->apply($orderEntry, $order);
+		}
 	}
 
 	private function currentActor(): ?User

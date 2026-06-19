@@ -7,6 +7,7 @@ use App\Entity\User\User;
 use App\Enum\DeliveryAddressType;
 use App\Enum\DeliveryPayerType;
 use App\Enum\PaymentStatusEnum;
+use App\Enum\OrderSource;
 use App\Workflow\WorkflowSubjectInterface;
 use DateTimeImmutable;
 use App\Repository\OrderRepository;
@@ -17,6 +18,9 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: OrderRepository::class)]
 #[ORM\Table(name: 'orders')]
+#[ORM\UniqueConstraint(name: 'uniq_order_public_id', columns: ['public_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_order_integration_client_id', columns: ['storefront_integration_id', 'client_order_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_order_integration_idempotency', columns: ['storefront_integration_id', 'idempotency_key_hash'])]
 class Order implements WorkflowSubjectInterface
 {
 	#[ORM\Id]
@@ -28,8 +32,14 @@ class Order implements WorkflowSubjectInterface
 	#[ORM\Column(type: Types::INTEGER)]
 	private int $version = 1;
 
+	#[ORM\Column(length: 32)]
+	private ?string $publicId = null;
+
 	#[ORM\Column(length: 255)]
 	private ?string $number = null;
+
+	#[ORM\Column(length: 32, enumType: OrderSource::class)]
+	private OrderSource $source;
 
 	#[ORM\Column(length: 128, enumType: OrderStatus::class)]
 	private OrderStatus $status;
@@ -49,6 +59,9 @@ class Order implements WorkflowSubjectInterface
 
 	#[ORM\Column(length: 255, nullable: true)]
 	private ?string $customerEmailSnapshot = null;
+
+	#[ORM\Column(type: Types::TEXT, nullable: true)]
+	private ?string $customerCommentSnapshot = null;
 
 	#[ORM\Column(type: Types::TEXT, nullable: true)]
 	private ?string $deliveryAddress = null;
@@ -117,6 +130,18 @@ class Order implements WorkflowSubjectInterface
 	#[ORM\JoinColumn(nullable: false)]
 	private Store $store;
 
+	#[ORM\ManyToOne]
+	private ?StorefrontIntegration $storefrontIntegration = null;
+
+	#[ORM\Column(length: 128, nullable: true)]
+	private ?string $clientOrderId = null;
+
+	#[ORM\Column(length: 64, nullable: true)]
+	private ?string $idempotencyKeyHash = null;
+
+	#[ORM\Column(length: 64, nullable: true)]
+	private ?string $storefrontPayloadHash = null;
+
 	#[ORM\ManyToOne(inversedBy: 'orders')]
 	private ?Customer $customer = null;
 
@@ -147,6 +172,7 @@ class Order implements WorkflowSubjectInterface
 	public function __construct()
 	{
 		$this->status = OrderStatus::DRAFT;
+		$this->source = OrderSource::ADMIN;
 		$this->exchangeRateToBase = '1.00000000';
 		$this->totalAmount = '0.0000';
 		$this->totalAmountBase = '0.0000';
@@ -171,6 +197,9 @@ class Order implements WorkflowSubjectInterface
 		return $this->version;
 	}
 
+	public function getPublicId(): ?string { return $this->publicId; }
+	public function setPublicId(string $publicId): self { $this->publicId = $publicId; return $this; }
+
 	public function getStatus(): ?OrderStatus
 	{
 		return $this->status;
@@ -187,6 +216,9 @@ class Order implements WorkflowSubjectInterface
 
 		return $this;
 	}
+
+	public function getSource(): OrderSource { return $this->source; }
+	public function setSource(OrderSource $source): self { $this->source = $source; return $this; }
 
 	public function setStatus(OrderStatus $status): self
 	{
@@ -240,6 +272,8 @@ class Order implements WorkflowSubjectInterface
 	public function setCustomerPhoneSnapshot(?string $customerPhoneSnapshot): self { $this->customerPhoneSnapshot = $customerPhoneSnapshot; return $this; }
 	public function getCustomerEmailSnapshot(): ?string { return $this->customerEmailSnapshot; }
 	public function setCustomerEmailSnapshot(?string $customerEmailSnapshot): self { $this->customerEmailSnapshot = $customerEmailSnapshot; return $this; }
+	public function getCustomerCommentSnapshot(): ?string { return $this->customerCommentSnapshot; }
+	public function setCustomerCommentSnapshot(?string $customerCommentSnapshot): self { $this->customerCommentSnapshot = self::trimOrNull($customerCommentSnapshot); return $this; }
 	public function getDeliveryAddress(): ?string { return $this->deliveryAddress; }
 	public function setDeliveryAddress(?string $deliveryAddress): self { $this->deliveryAddress = $deliveryAddress; return $this; }
 	public function getDeliveryCarrier(): ?DeliveryCarrier { return $this->deliveryCarrier; }
@@ -290,6 +324,15 @@ class Order implements WorkflowSubjectInterface
 
 		return $this;
 	}
+
+	public function getStorefrontIntegration(): ?StorefrontIntegration { return $this->storefrontIntegration; }
+	public function setStorefrontIntegration(?StorefrontIntegration $integration): self { $this->storefrontIntegration = $integration; return $this; }
+	public function getClientOrderId(): ?string { return $this->clientOrderId; }
+	public function setClientOrderId(?string $clientOrderId): self { $this->clientOrderId = self::trimOrNull($clientOrderId); return $this; }
+	public function getIdempotencyKeyHash(): ?string { return $this->idempotencyKeyHash; }
+	public function setIdempotencyKeyHash(?string $hash): self { $this->idempotencyKeyHash = $hash; return $this; }
+	public function getStorefrontPayloadHash(): ?string { return $this->storefrontPayloadHash; }
+	public function setStorefrontPayloadHash(?string $hash): self { $this->storefrontPayloadHash = $hash; return $this; }
 
 	public function getCustomer(): ?Customer
 	{
@@ -399,5 +442,12 @@ class Order implements WorkflowSubjectInterface
 	public function getHistoryEntries(): Collection
 	{
 		return $this->historyEntries;
+	}
+
+	private static function trimOrNull(?string $value): ?string
+	{
+		$value = trim((string) $value);
+
+		return $value === '' ? null : $value;
 	}
 }

@@ -608,6 +608,9 @@ admin:
       delivery_address_placeholder: 'Місто, відділення Нової Пошти або вулиця, будинок, квартира'
       availability: 'Наявність'
       source: 'Джерело'
+      order_source: 'Джерело замовлення'
+      client_order_id: 'ID замовлення на сайті'
+      customer_comment: 'Коментар покупця'
     actions:
       confirm: 'Підтвердити'
       copy_number: 'Копіювати номер замовлення'
@@ -678,6 +681,9 @@ admin:
       material: 'Матеріал'
       unavailable: 'Без складського залишку'
       undefined: 'Не визначено'
+    origin:
+      admin: 'Адмінка'
+      storefront: 'Клієнтський сайт'
     product:
       search: 'Пошук товару'
       placeholder: 'Назва або артикул товару'

@@ -91,6 +91,27 @@ class StorefrontCheckoutPreviewApiTest extends WebTestCase
 		self::assertTrue($payload['canCreateOrder']);
 	}
 
+	public function testInvalidStructuredDeliveryAddsCheckoutIssue(): void
+	{
+		[$store, $token] = $this->createStoreWithToken();
+		$product = $this->persistProduct($store);
+		$this->entityManager->flush();
+
+		$payload = $this->post($token, [
+			'items' => [['productPublicId' => $product->getPublicId(), 'quantity' => '1']],
+			'delivery' => [
+				'carrierCode' => 'missing_carrier',
+				'type' => 'warehouse',
+				'cityRef' => 'city',
+				'warehouseRef' => 'warehouse',
+			],
+		]);
+
+		self::assertResponseIsSuccessful();
+		self::assertFalse($payload['canCreateOrder']);
+		self::assertSame('delivery_invalid', $payload['issues'][0]['code']);
+	}
+
 	/**
 	 * @param array<string, mixed> $body
 	 *

@@ -54,9 +54,14 @@ class OrderHistoryRecorder implements HistoryRecorderInterface
 	/**
 	 * @param array<string, mixed> $payload
 	 */
-	public function recordCreated(Order $order, ?User $actor, array $payload = []): void
+	public function recordCreated(
+		Order $order,
+		?User $actor,
+		array $payload = [],
+		?OrderHistorySource $source = null,
+	): void
 	{
-		$this->create($order, 'order.created', $this->sourceForActor($actor), 'Order created', payload: $payload, actor: $actor);
+		$this->create($order, 'order.created', $source ?? $this->sourceForActor($actor), 'Order created', payload: $payload, actor: $actor);
 	}
 
 	/**
@@ -103,9 +108,15 @@ class OrderHistoryRecorder implements HistoryRecorderInterface
 	/**
 	 * @param array<string, mixed> $payload
 	 */
-	public function recordEntryAdded(Order $order, array $payload, ?User $actor, ?int $entryId = null): void
+	public function recordEntryAdded(
+		Order $order,
+		array $payload,
+		?User $actor,
+		?int $entryId = null,
+		?OrderHistorySource $source = null,
+	): void
 	{
-		$this->create($order, 'order.entry_added', $this->sourceForActor($actor), 'Order entry added', payload: $payload, relatedEntityType: 'OrderEntry', relatedEntityId: $entryId, actor: $actor);
+		$this->create($order, 'order.entry_added', $source ?? $this->sourceForActor($actor), 'Order entry added', payload: $payload, relatedEntityType: 'OrderEntry', relatedEntityId: $entryId, actor: $actor);
 	}
 
 	/**

@@ -1,0 +1,43 @@
+@startuml
+
+title Storefront delivery directory and validation
+
+actor "Client backend" as Client
+participant "DeliveryController" as API
+participant "StorefrontDeliveryResolver" as Resolver
+participant "CarrierAddressLookup" as Lookup
+database "Carrier reference cache" as Cache
+participant "CheckoutPreviewController" as Checkout
+participant "StorefrontDeliveryValidator" as Validator
+participant "StorefrontOrderCreateHandler" as Orders
+
+Client -> API : GET carriers/cities/warehouses
+API -> Resolver : resolve enabled carrier for Store
+Resolver --> API : carrier + supported types
+API -> Lookup : cached city/point search
+Lookup -> Cache : read synchronized references
+Cache --> Lookup : normalized rows
+Lookup --> API : CityOption/WarehouseOption
+API --> Client : public delivery DTOs
+
+Client -> Checkout : POST checkout/preview + delivery
+Checkout -> Validator : selection + cart measurements
+Validator -> Resolver : assert Store carrier/type
+Validator -> Cache : resolve city/point + capacity
+Validator --> Checkout : normalized selection or delivery_invalid
+
+Client -> Orders : POST orders + delivery
+Orders -> Validator : repeat authoritative validation
+Validator --> Orders : snapshots or conflict
+
+note right of Lookup
+  No live carrier HTTP calls.
+  Unsynchronized cache returns 503.
+end note
+
+note right of Orders
+  Stores city and point names as snapshots.
+  Delivery tariff is outside stage 11.
+end note
+
+@enduml

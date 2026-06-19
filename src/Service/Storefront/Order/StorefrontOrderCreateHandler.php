@@ -1,0 +1,173 @@
+<?php
+
+namespace App\Service\Storefront\Order;
+
+use App\Entity\Order;
+use App\Entity\OrderEntry;
+use App\Entity\Product;
+use App\Entity\Store;
+use App\Entity\StorefrontIntegration;
+use App\Enum\OrderSource;
+use App\Exception\StorefrontOrderConflictException;
+use App\Manager\OrderManager;
+use App\Repository\OrderRepository;
+use App\Repository\ProductRepository;
+use App\Repository\StorefrontIntegrationRepository;
+use App\Service\Concurrency\ConcurrencyGuard;
+use App\Service\Storefront\Checkout\CheckoutPricingCalculator;
+use App\Service\Storefront\Delivery\StorefrontCartMeasurementCalculator;
+use App\Service\Storefront\Delivery\StorefrontDeliverySelection;
+use App\Service\Storefront\Delivery\StorefrontDeliveryValidator;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+final class StorefrontOrderCreateHandler
+{
+	public function __construct(
+		private readonly EntityManagerInterface $entityManager,
+		private readonly StorefrontIntegrationRepository $integrations,
+		private readonly OrderRepository $orders,
+		private readonly ProductRepository $products,
+		private readonly CheckoutPricingCalculator $checkout,
+		private readonly StorefrontDeliveryValidator $deliveryValidator,
+		private readonly StorefrontCartMeasurementCalculator $measurementCalculator,
+		private readonly StorefrontOrderPayloadHasher $payloadHasher,
+		private readonly OrderManager $orderManager,
+		private readonly ConcurrencyGuard $concurrencyGuard,
+	) {
+	}
+
+	/**
+	 * @param array<string, mixed> $payload
+	 */
+	public function create(int $integrationId, Store $store, string $idempotencyKey, array $payload): StorefrontOrderResult
+	{
+		return $this->entityManager->wrapInTransaction(function () use ($integrationId, $store, $idempotencyKey, $payload): StorefrontOrderResult {
+			$integration = $this->integrations->find($integrationId);
+			if (!$integration instanceof StorefrontIntegration || $integration->getStore()?->getId() !== $store->getId()) {
+				throw new NotFoundHttpException('Storefront integration not found.');
+			}
+
+			$this->concurrencyGuard->lock($integration);
+
+			$idempotencyHash = hash('sha256', $idempotencyKey);
+			$payloadHash = $this->payloadHasher->hash($payload);
+			$existingByKey = $this->orders->findOneByIntegrationAndIdempotencyHash($integration, $idempotencyHash);
+			if ($existingByKey instanceof Order) {
+				if (!hash_equals((string) $existingByKey->getStorefrontPayloadHash(), $payloadHash)) {
+					throw new StorefrontOrderConflictException('idempotency_conflict', 'The idempotency key was already used with another payload.');
+				}
+
+				return new StorefrontOrderResult($existingByKey, true);
+			}
+
+			$clientOrderId = trim((string) $payload['clientOrderId']);
+			$existingByClientId = $this->orders->findOneByIntegrationAndClientOrderId($integration, $clientOrderId);
+			if ($existingByClientId instanceof Order) {
+				throw new StorefrontOrderConflictException('client_order_id_conflict', 'The client order ID already exists.');
+			}
+
+			$items = array_map(static fn (array $item): array => [
+				'publicId' => trim((string) $item['productPublicId']),
+				'quantity' => (string) $item['quantity'],
+			], $payload['items']);
+			$checkout = $this->checkout->preview($store, $items);
+			if (!$checkout->canCreateOrder || !hash_equals($checkout->pricingFingerprint, strtolower(trim((string) $payload['pricingFingerprint'])))) {
+				throw new StorefrontOrderConflictException('checkout_changed', 'Checkout pricing or availability changed.');
+			}
+			$measurement = $this->measurementCalculator->calculate($store, $items);
+			$deliveryValidation = $this->deliveryValidator->validate(
+				$store,
+				$payload['delivery'] ?? null,
+				$measurement['weightKg'],
+				$measurement['volumeLiters'],
+			);
+			if ($deliveryValidation->violations !== []) {
+				throw new StorefrontOrderConflictException('checkout_changed', 'Delivery selection changed or is unavailable.');
+			}
+
+			$products = $this->productsByPublicId($store, $items);
+			$order = $this->orderManager->createDraft($store)
+				->setSource(OrderSource::STOREFRONT)
+				->setStorefrontIntegration($integration)
+				->setClientOrderId($clientOrderId)
+				->setIdempotencyKeyHash($idempotencyHash)
+				->setStorefrontPayloadHash($payloadHash)
+				->setCustomerNameSnapshot(trim($payload['customer']['firstName'] . ' ' . $payload['customer']['lastName']))
+				->setCustomerPhoneSnapshot(trim((string) $payload['customer']['phone']))
+				->setCustomerEmailSnapshot($this->trimOrNull($payload['customer']['email'] ?? null))
+				->setCustomerCommentSnapshot($payload['customerComment'] ?? null);
+
+			$this->applyDelivery($order, $deliveryValidation->selection);
+
+			foreach ($items as $item) {
+				$order->addOrderEntry(
+					(new OrderEntry())
+						->setProduct($products[$item['publicId']])
+						->setQuantity(number_format((float) $item['quantity'], 4, '.', '')),
+				);
+			}
+
+			$this->orderManager->saveStorefrontOrder($order);
+
+			return new StorefrontOrderResult($order, false);
+		});
+	}
+
+	public function findByClientOrderId(int $integrationId, string $clientOrderId): Order
+	{
+		$integration = $this->integrations->find($integrationId);
+		$order = $integration instanceof StorefrontIntegration
+			? $this->orders->findOneByIntegrationAndClientOrderId($integration, $clientOrderId)
+			: null;
+
+		if (!$order instanceof Order) {
+			throw new NotFoundHttpException('Order not found.');
+		}
+
+		return $order;
+	}
+
+	/**
+	 * @param list<array{publicId: string, quantity: string}> $items
+	 *
+	 * @return array<string, Product>
+	 */
+	private function productsByPublicId(Store $store, array $items): array
+	{
+		$ids = array_column($items, 'publicId');
+		$result = [];
+		foreach ($this->products->findStorefrontByPublicIds($store, $ids) as $product) {
+			$result[(string) $product->getPublicId()] = $product;
+		}
+
+		if (count($result) !== count($ids)) {
+			throw new StorefrontOrderConflictException('checkout_changed', 'Checkout products changed.');
+		}
+
+		return $result;
+	}
+
+	private function applyDelivery(Order $order, ?StorefrontDeliverySelection $delivery): void
+	{
+		if (!$delivery instanceof StorefrontDeliverySelection) {
+			return;
+		}
+
+		$order
+			->setDeliveryType($delivery->type)
+			->setDeliveryCarrier($delivery->carrier)
+			->setDeliveryCityRef($delivery->cityRef)
+			->setDeliveryCityName($delivery->cityName)
+			->setDeliveryWarehouseRef($delivery->warehouseRef)
+			->setDeliveryWarehouseName($delivery->warehouseName)
+			->setDeliveryAddress($delivery->address);
+	}
+
+	private function trimOrNull(mixed $value): ?string
+	{
+		$value = trim((string) $value);
+
+		return $value === '' ? null : $value;
+	}
+}

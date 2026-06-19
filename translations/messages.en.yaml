@@ -580,6 +580,9 @@ admin:
       delivery_address_placeholder: 'City, post office or street, building, apartment'
       availability: 'Availability'
       source: 'Source'
+      order_source: 'Order source'
+      client_order_id: 'Client order ID'
+      customer_comment: 'Customer comment'
     actions:
       confirm: 'Confirm'
       copy_number: 'Copy order number'
@@ -650,6 +653,9 @@ admin:
       material: 'Material'
       unavailable: 'No warehouse stock'
       undefined: 'Not defined'
+    origin:
+      admin: 'Admin'
+      storefront: 'Storefront'
     product:
       search: 'Product search'
       placeholder: 'Product name or code'

@@ -47,6 +47,11 @@ final readonly class CarrierAddressLookup
 		return $this->cityRepository->countForCarrier($carrier) > 0;
 	}
 
+	public function hasWarehouseDirectory(DeliveryCarrier $carrier): bool
+	{
+		return $this->warehouseRepository->countForCarrier($carrier) > 0;
+	}
+
 	/**
 	 * @return WarehouseOption[]
 	 */

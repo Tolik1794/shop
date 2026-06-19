@@ -18,6 +18,11 @@ enum OrderHistorySource {
     integration
 }
 
+enum OrderSource {
+    admin
+    storefront
+}
+
 enum OrderStatus {
     draft
     confirmed
@@ -59,13 +64,16 @@ entity Order {
     * id: int
     * version: int
     --
+    * publicId: string(32) <<unique>>
     * number: string(255)
+    * source: OrderSource
     * status: OrderStatus
     * currency: Currency
     * exchangeRateToBase: decimal(18, 8)
     customerNameSnapshot: string(255)?
     customerPhoneSnapshot: string(255)?
     customerEmailSnapshot: string(255)?
+    customerCommentSnapshot: text?
     deliveryAddress: text?
     deliveryCarrier: DeliveryCarrier?
     deliveryType: DeliveryAddressType?
@@ -86,6 +94,10 @@ entity Order {
     * createdAt: DateTimeImmutable
     * updatedAt: DateTimeImmutable
     * store: Store
+    storefrontIntegration: StorefrontIntegration?
+    clientOrderId: string(128)?
+    idempotencyKeyHash: string(64)?
+    storefrontPayloadHash: string(64)?
     createdBy: User?
     updatedBy: User?
     canceledBy: User?
@@ -165,6 +177,7 @@ Store ||--o{ Order : receives
 Currency ||--o{ Order : order currency
 Customer |o--o{ Order : places
 OrderStatus ||--o{ Order : controls
+OrderSource ||--o{ Order : originates from
 PaymentStatusEnum ||--o{ Order : payment state
 CommentTypeEnum ||--o{ OrderComment : classifies
 Order ||--o{ OrderEntry : has
@@ -192,9 +205,14 @@ note right of Order
   createdBy/updatedBy/canceledBy are audit fields for admin accountability.
   canceledAt should be filled when status becomes canceled.
   customerNameSnapshot/customerPhoneSnapshot/customerEmailSnapshot store contact data at order time.
-  Free-form communication is stored in OrderComment rows, not on Order itself.
+  Admin discussion is stored in OrderComment rows.
+  customerCommentSnapshot preserves the external storefront submission without an admin author.
   Operational order timeline is stored in OrderHistory rows.
   The visible admin history also merges linked PaymentHistory events.
+
+  Storefront orders carry source=storefront, StorefrontIntegration,
+  clientOrderId and hashes of the idempotency key and canonical payload.
+  clientOrderId and idempotencyKeyHash are unique per integration.
 
   currency stores the original sale currency.
   exchangeRateToBase is a snapshot: 1 order currency = X Store.baseCurrency.

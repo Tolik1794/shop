@@ -3,10 +3,13 @@
 namespace App\Controller\Api\Storefront;
 
 use App\Dto\Storefront\CheckoutPreviewDto;
+use App\Dto\Storefront\CheckoutIssueDto;
 use App\Security\Storefront\StorefrontApiUser;
 use App\Service\Storefront\Catalog\StorefrontCatalogFormatter;
 use App\Service\Storefront\Catalog\StorefrontStoreResolver;
 use App\Service\Storefront\Checkout\CheckoutPricingCalculator;
+use App\Service\Storefront\Delivery\StorefrontCartMeasurementCalculator;
+use App\Service\Storefront\Delivery\StorefrontDeliveryValidator;
 use App\Service\Storefront\ProblemDetailsFactory;
 use App\Service\Storefront\StorefrontApiRequest;
 use DateTimeImmutable;
@@ -28,6 +31,8 @@ final class CheckoutPreviewController extends AbstractController
 	public function __construct(
 		private readonly StorefrontStoreResolver $storeResolver,
 		private readonly CheckoutPricingCalculator $calculator,
+		private readonly StorefrontDeliveryValidator $deliveryValidator,
+		private readonly StorefrontCartMeasurementCalculator $measurementCalculator,
 		private readonly ProblemDetailsFactory $problems,
 	) {
 	}
@@ -53,17 +58,31 @@ final class CheckoutPreviewController extends AbstractController
 			$items[] = ['publicId' => (string) $item['productPublicId'], 'quantity' => (string) $item['quantity']];
 		}
 
-		// `delivery` is accepted but not validated in this stage (delivery endpoints are stage 11).
-
 		$result = $this->calculator->preview($store, $items);
+		$issues = $result->issues;
+		$canCreateOrder = $result->canCreateOrder;
+		$delivery = $payload['delivery'] ?? null;
+		if ($delivery !== null) {
+			$measurement = $this->measurementCalculator->calculate($store, $items);
+			$deliveryValidation = $this->deliveryValidator->validate(
+				$store,
+				$delivery,
+				$measurement['weightKg'],
+				$measurement['volumeLiters'],
+			);
+			if ($deliveryValidation->violations !== []) {
+				$issues[] = new CheckoutIssueDto('delivery_invalid', null, $deliveryValidation->violations[0]['message']);
+				$canCreateOrder = false;
+			}
+		}
 
 		return $this->json(new CheckoutPreviewDto(
-			$result->canCreateOrder,
+			$canCreateOrder,
 			$result->lines,
 			$result->subtotal,
 			$result->discountTotal,
 			$result->total,
-			$result->issues,
+			$issues,
 			$result->pricingFingerprint,
 			StorefrontCatalogFormatter::utc(new DateTimeImmutable('+' . self::TTL_SECONDS . ' seconds')),
 		));

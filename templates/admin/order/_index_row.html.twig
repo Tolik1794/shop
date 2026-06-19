@@ -22,6 +22,11 @@
 			{% endif %}
 			{{ include('admin/_components/status/_badge.html.twig', {context: 'order', value: entity.status.value}) }}
 			{{ include('admin/_components/status/_badge.html.twig', {context: 'payment', value: entity.paymentStatus.value}) }}
+			{% if entity.source.value == 'storefront' %}
+				<span class="badge bg-info text-dark">
+					<i class="fa-solid fa-store me-1"></i>{{ 'admin.order.origin.storefront'|trans }}
+				</span>
+			{% endif %}
 		{% endset %}
 		{% set items %}
 			{% for entry in entity.orderEntries %}
