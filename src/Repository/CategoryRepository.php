@@ -55,6 +55,24 @@ class CategoryRepository extends ServiceEntityRepository
 			->getOneOrNullResult();
 	}
 
+	/**
+	 * @param string[] $publicIds
+	 *
+	 * @return Category[]
+	 */
+	public function findStorefrontByPublicIds(Store $store, array $publicIds): array
+	{
+		if ($publicIds === []) {
+			return [];
+		}
+
+		return $this->createStorefrontListQB($store)
+			->andWhere('category.publicId IN (:publicIds)')
+			->setParameter('publicIds', array_values($publicIds))
+			->getQuery()
+			->getResult();
+	}
+
 	public function add(Category $entity, bool $flush = false): void
 	{
 		$this->getEntityManager()->persist($entity);

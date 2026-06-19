@@ -33,6 +33,7 @@ entity Store {
     * id: int
     --
     * publicId: string(32) <<unique>>
+    * storefrontPrunedSeq: int
     * name: string(255)
     * slug: string(255) <<unique>>
     * phone: string(255)

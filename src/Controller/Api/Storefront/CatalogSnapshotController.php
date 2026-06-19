@@ -8,6 +8,7 @@ use App\Dto\Storefront\ProductDto;
 use App\Entity\Store;
 use App\Repository\CategoryRepository;
 use App\Repository\ProductRepository;
+use App\Repository\StorefrontOutboxEventRepository;
 use App\Security\Storefront\StorefrontApiUser;
 use App\Service\Storefront\Catalog\CursorCodec;
 use App\Service\Storefront\Catalog\StorefrontProductAssembler;
@@ -35,6 +36,7 @@ final class CatalogSnapshotController extends AbstractController
 		private readonly CategoryRepository $categories,
 		private readonly ProductRepository $products,
 		private readonly StorefrontProductAssembler $assembler,
+		private readonly StorefrontOutboxEventRepository $outboxEvents,
 		private readonly CursorCodec $cursorCodec,
 		private readonly ProblemDetailsFactory $problems,
 	) {
@@ -94,7 +96,7 @@ final class CatalogSnapshotController extends AbstractController
 
 		return $this->json(new CatalogSnapshotPageDto(
 			$items,
-			$this->cursorCodec->encode(['seq' => 0]),
+			$this->cursorCodec->encode(['seq' => $this->outboxEvents->maxSequenceForStore($store) ?? 0]),
 			$nextCursor,
 		));
 	}

@@ -10,8 +10,8 @@
 | 4 | Stateless authentication, problem details і request correlation | `completed` |
 | 5 | SEO та media-модель каталогу, міграція, UML та i18n | `completed` |
 | 6 | Catalog snapshot та incremental changes | `completed` |
-| 7 | Transactional outbox, webhooks і reconcile | `pending` |
-| 8 | Read model на клієнтському backend | `pending` |
+| 7 | Transactional outbox, webhooks і reconcile | `completed` |
+| 8 | Read model на клієнтському backend | `completed` |
 | 9 | Checkout preview | `pending` |
 | 10 | Ідемпотентне створення draft-замовлення | `pending` |
 | 11 | Storefront API доставки | `pending` |
@@ -20,7 +20,7 @@
 | 14 | Загальна документація, UML та переклади | `pending` |
 | 15 | Пілотний rollout | `pending` |
 
-Поточна точка: **етап 6 завершено; наступний етап — 7, transactional outbox, webhooks і reconcile (включно з `/catalog/changes`)**.
+Поточна точка: **етап 8 завершено; наступний етап — 9, checkout preview в адмін-проєкті**.
 
 ### Правила виконання етапів
 
@@ -596,3 +596,64 @@ sequenceDiagram
   - `git diff --check`.
 - Git commit: не створювався.
 - Наступний етап: **7 — transactional outbox, webhooks і reconcile (з `/catalog/changes`)**.
+
+### Етап 7 — завершено
+
+- Дата: `2026-06-19`.
+- Результат:
+  - додано transactional outbox `StorefrontOutboxEvent` (id = монотонний cursor, eventPublicId, store, resourceType, resourcePublicId, operation upsert|delete, revision, occurredAt);
+  - `CatalogOutboxListener` (Doctrine `onFlush`) записує подію в **тій самій транзакції**, що й зміна Category/Product (insert/update/delete); `CatalogChangeEventFactory` визначає upsert/delete за public-станом до/після (public = ACTIVE + не видалено, для товару ще canBeSold);
+  - **важливо**: pre-зміни значення беруться з `UnitOfWork::getEntityChangeSet()` (не з `getOriginalEntityData`, який після `computeChangeSet` уже містить новий стан), із нормалізацією enum/bool із backing-формату;
+  - реалізовано `GET /catalog/changes?after={cursor}`: впорядковані `CatalogChange` (upsert → поточний DTO через stage-6 assemblers, delete → null), `nextCursor`, `hasMore`; `after` обов'язковий → 422; курсор нижче retention → **410 `sync_cursor_expired`** через per-store prune-watermark `Store.storefrontPrunedSeq`;
+  - `snapshotCursor` тепер = max outbox sequence (раніше hardcoded 0), тож свіжий клієнт стартує з актуального watermark;
+  - вебхук — **coalesced сигнал**: `StorefrontWebhookDeliveryService` шле один підписаний JSON-ping `{id, type, store, latestCursor, occurredAt}` коли `maxSeq > deliveredSeq`; HMAC-SHA256 (`StorefrontWebhookSigner`) у заголовку `X-Storefront-Signature` + event-id/timestamp/attempt; 2xx → просування cursor, інакше capped-exponential backoff; стан доставки — version-safe partial-DQL поля на `StorefrontIntegration`;
+  - кожна спроба журналюється через наявний `ExternalApiRequestRecorder` (integration `storefront_webhook`) — видно в адмін-UI External API requests із маскуванням секретів;
+  - console-команди `app:storefront:webhook:deliver` (claim-lease проти подвійної доставки) і `app:storefront:outbox:prune --days` (просуває watermark, потім видаляє).
+- Основні змінені/додані файли:
+  - `src/Entity/StorefrontOutboxEvent.php`, `src/Repository/StorefrontOutboxEventRepository.php`;
+  - `src/EventListener/CatalogOutboxListener.php`, `src/Service/Storefront/Catalog/CatalogChangeEventFactory.php`;
+  - `src/Service/Storefront/Catalog/CatalogChangeAssembler.php`, `src/Controller/Api/Storefront/CatalogChangesController.php`, `src/Dto/Storefront/CatalogChange*.php`;
+  - `src/Service/Storefront/Webhook/{StorefrontWebhookSigner,StorefrontWebhookDeliveryService}.php`;
+  - `src/Command/{DeliverStorefrontWebhooks,PruneStorefrontOutbox}Command.php`;
+  - `src/Entity/StorefrontIntegration.php` (+5 delivery полів), `src/Entity/Store.php` (+`storefrontPrunedSeq`), `src/Repository/{StorefrontIntegration,Store,Category}Repository.php`;
+  - `src/Controller/Api/Storefront/CatalogSnapshotController.php` (snapshotCursor);
+  - `migrations/Version20260618210000.php`;
+  - `src/Uml/database/{13_Storefront_Integration,10_Database_Invariants_And_Indexes,01_Core_Store_Users}.*`, `src/Uml/services/16_Storefront_Sync.*`;
+  - `docs/services/storefront-integrations.md`;
+  - `tests/Service/Storefront/Catalog/CatalogChangeEventFactoryTest.php`, `tests/Service/Storefront/Webhook/StorefrontWebhookSignerTest.php`, `tests/Service/Storefront/Webhook/StorefrontWebhookDeliveryServiceTest.php`, `tests/Controller/StorefrontCatalogChangesApiTest.php`.
+- Перевірки:
+  - `php bin/console lint:container`; `debug:router` — `/catalog/changes` (+`/uk/`); команди `app:storefront:*` зареєстровані й виконуються;
+  - `doctrine:migrations:migrate --dry-run`: 1 нова migration, 16 SQL;
+  - стейдж-7 міграцію застосовано до **тестової** БД (з дозволу); dev/prod не змінювалися;
+  - `doctrine:schema:validate` (test): mapping коректний і БД синхронна;
+  - `debug:translation uk --only-missing`: нових ключів немає;
+  - PHPUnit: 44 storefront-тести (auth/catalog/changes/outbox/webhook) + 68 регресійних — успішно;
+  - PlantUML SVG перегенеровано локально; `git diff --check`.
+- Git commit: не створювався.
+- Наступний етап: **8 — read model на клієнтському backend (catalog projection, webhook inbox, sync state, атомарний projection updater)**.
+
+### Етап 8 — завершено
+
+- Дата: `2026-06-19`.
+- Результат:
+  - додано PostgreSQL + Drizzle schema/migration для category/product projection, sync state і webhook inbox;
+  - snapshot завантажується в окреме generation та активується атомарно лише після завершення всіх сторінок;
+  - incremental changes і opaque cursor застосовуються в одній транзакції; `410 sync_cursor_expired` запускає безпечну перебудову snapshot;
+  - lease у sync state не допускає паралельних projection updater-ів;
+  - додано server-only Storefront API client, signed webhook endpoint, idempotent inbox, Nitro task і reconcile кожні 5 хвилин;
+  - додано локальні read-only endpoint-и `/api/catalog/categories`, `/api/catalog/products`, `/api/catalog/products/{slug}`;
+  - browser API переведено на локальний `/api`; Storefront token і webhook secret залишаються private runtime config;
+  - зафіксовано фактичний webhook wire-format адмінки: `sha256=` і `type: catalog.changed`; OpenAPI етапу 2 ще містить застарілі `v1=` / `catalog.changes_available` і має бути синхронізований у відповідному admin/doc етапі.
+- Основні змінені/додані файли:
+  - `server/database/schema.ts`, `server/database/migrations/*`, `drizzle.config.ts`, `compose.yaml`;
+  - `server/services/catalog-projection.ts`, `server/utils/storefront-{upstream,webhook}.ts`;
+  - `server/api/webhooks/storefront/catalog.post.ts`, `server/api/catalog/*`, `server/tasks/catalog/sync.ts`;
+  - `shared/types/storefront.ts`, `tests/*`, `README.md`, `AGENTS.md`, `ROADMAP.md`.
+- Перевірки:
+  - Drizzle migration застосована до чистого PostgreSQL 17 у Docker;
+  - Vitest: 7 тестів успішно (HMAC/replay + PostgreSQL snapshot/incremental/rollback/rebuild/duplicate webhook);
+  - `npm run typecheck`;
+  - `npm run build`;
+  - `git diff --check`.
+- Git commit: не створювався.
+- Наступний етап: **9 — checkout preview в адмін-проєкті**.

@@ -27,6 +27,10 @@ class Store implements AvatarEntityInterface
 	#[ORM\Column(length: 32)]
 	private ?string $publicId = null;
 
+	/** Highest storefront outbox sequence already pruned; cursors at or below it get a 410. */
+	#[ORM\Column]
+	private int $storefrontPrunedSeq = 0;
+
 	#[ORM\Column(length: 255)]
 	private ?string $name = null;
 
@@ -164,6 +168,11 @@ class Store implements AvatarEntityInterface
 		$this->publicId = $publicId;
 
 		return $this;
+	}
+
+	public function getStorefrontPrunedSeq(): int
+	{
+		return $this->storefrontPrunedSeq;
 	}
 
 	public function getName(): ?string

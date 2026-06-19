@@ -1,0 +1,96 @@
+@startuml
+
+title 16. Storefront sync (outbox, changes, webhooks)
+
+class CatalogOutboxListener <<doctrine listener>> {
+  onFlush(): write StorefrontOutboxEvent
+  for inserted/updated/deleted Category|Product
+}
+
+class CatalogChangeEventFactory <<service>> {
+  + isPublic(entity)
+  + wasPublic(entity, original)
+  + createEvent(entity, operation)
+}
+
+class StorefrontOutboxEvent <<entity>>
+
+class StorefrontOutboxEventRepository <<repository>> {
+  + maxSequenceForStore(store)
+  + minSequenceForStore(store)
+  + findAfterForStore(store, afterSeq, limit)
+  + pruneOlderThan(threshold)
+}
+
+class CatalogChangesController <<controller>> {
+  GET /catalog/changes?after
+  422 invalid, 410 sync_cursor_expired
+}
+
+class CatalogChangeAssembler <<service>> {
+  + assemble(events, store): CatalogChangeDto[]
+  upsert -> current DTO, delete -> null
+}
+
+class CatalogSnapshotController <<controller>> {
+  snapshotCursor = max outbox seq
+}
+
+class DeliverStorefrontWebhooksCommand <<command>> {
+  app:storefront:webhook:deliver
+  claim + deliver due integrations
+}
+
+class PruneStorefrontOutboxCommand <<command>> {
+  app:storefront:outbox:prune
+}
+
+class StorefrontWebhookDeliveryService <<service>> {
+  + deliver(integration): delivered|failed|nothing
+  coalesced signed signal, backoff
+}
+
+class StorefrontWebhookSigner <<service>> {
+  + sign(payload, timestamp, secret): HMAC-SHA256
+}
+
+class StorefrontIntegrationRepository <<repository>> {
+  + findActiveWithWebhookDue(now)
+  + claimWebhook(id, lease, now)
+  + markWebhookDelivered / markWebhookFailed
+}
+
+class ExternalApiRequestRecorder <<service>>
+class StorefrontSecretCipher <<service>>
+class CursorCodec <<service>>
+
+CatalogOutboxListener --> CatalogChangeEventFactory
+CatalogChangeEventFactory --> StorefrontOutboxEvent
+CatalogChangesController --> StorefrontOutboxEventRepository
+CatalogChangesController --> CatalogChangeAssembler
+CatalogChangesController --> CursorCodec
+CatalogSnapshotController --> StorefrontOutboxEventRepository
+DeliverStorefrontWebhooksCommand --> StorefrontIntegrationRepository
+DeliverStorefrontWebhooksCommand --> StorefrontWebhookDeliveryService
+PruneStorefrontOutboxCommand --> StorefrontOutboxEventRepository
+StorefrontWebhookDeliveryService --> StorefrontOutboxEventRepository
+StorefrontWebhookDeliveryService --> StorefrontIntegrationRepository
+StorefrontWebhookDeliveryService --> StorefrontWebhookSigner
+StorefrontWebhookDeliveryService --> StorefrontSecretCipher
+StorefrontWebhookDeliveryService --> ExternalApiRequestRecorder
+StorefrontWebhookDeliveryService --> CursorCodec
+
+note bottom of CatalogOutboxListener
+  Event is committed in the same flush as the business
+  change (true transactional outbox). publicId is already
+  set by CatalogIdentityListener::prePersist.
+end note
+
+note bottom of StorefrontWebhookDeliveryService
+  Webhook is only a signal: it carries the latest cursor,
+  not entity data. The client pulls /catalog/changes.
+  Each attempt is journaled via ExternalApiRequestRecorder
+  (integration = storefront_webhook).
+end note
+
+@enduml

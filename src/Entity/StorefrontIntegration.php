@@ -74,6 +74,24 @@ class StorefrontIntegration
 	#[ORM\Column(nullable: true)]
 	private ?DateTimeImmutable $revokedAt = null;
 
+	/** Highest outbox sequence already signalled to the webhook endpoint. */
+	#[ORM\Column]
+	private int $webhookDeliveredSeq = 0;
+
+	/** Consecutive failed delivery attempts; drives exponential backoff. */
+	#[ORM\Column]
+	private int $webhookFailedAttempts = 0;
+
+	/** When the next delivery attempt may run (backoff gate / claim lease). */
+	#[ORM\Column(nullable: true)]
+	private ?DateTimeImmutable $webhookNextAttemptAt = null;
+
+	#[ORM\Column(type: Types::TEXT, nullable: true)]
+	private ?string $webhookLastError = null;
+
+	#[ORM\Column(nullable: true)]
+	private ?DateTimeImmutable $webhookLastDeliveredAt = null;
+
 	#[ORM\Column]
 	private DateTimeImmutable $createdAt;
 
@@ -131,6 +149,11 @@ class StorefrontIntegration
 	public function setWebhookSecretRotatedAt(?DateTimeImmutable $value): self { $this->webhookSecretRotatedAt = $value; return $this; }
 	public function getRevokedAt(): ?DateTimeImmutable { return $this->revokedAt; }
 	public function setRevokedAt(?DateTimeImmutable $revokedAt): self { $this->revokedAt = $revokedAt; return $this; }
+	public function getWebhookDeliveredSeq(): int { return $this->webhookDeliveredSeq; }
+	public function getWebhookFailedAttempts(): int { return $this->webhookFailedAttempts; }
+	public function getWebhookNextAttemptAt(): ?DateTimeImmutable { return $this->webhookNextAttemptAt; }
+	public function getWebhookLastError(): ?string { return $this->webhookLastError; }
+	public function getWebhookLastDeliveredAt(): ?DateTimeImmutable { return $this->webhookLastDeliveredAt; }
 	public function getCreatedAt(): DateTimeImmutable { return $this->createdAt; }
 	public function getUpdatedAt(): DateTimeImmutable { return $this->updatedAt; }
 	public function touch(): self { $this->updatedAt = new DateTimeImmutable(); return $this; }

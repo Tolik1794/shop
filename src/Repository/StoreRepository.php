@@ -43,6 +43,22 @@ class StoreRepository extends ServiceEntityRepository
         }
     }
 
+	/**
+	 * Raises the store's storefront prune watermark (never lowers it). Partial DQL update.
+	 */
+	public function bumpStorefrontPrunedSeq(int $storeId, int $seq): void
+	{
+		$this->createQueryBuilder('store')
+			->update()
+			->set('store.storefrontPrunedSeq', ':seq')
+			->where('store.id = :id')
+			->andWhere('store.storefrontPrunedSeq < :seq')
+			->setParameter('seq', $seq)
+			->setParameter('id', $storeId)
+			->getQuery()
+			->execute();
+	}
+
 	public function findAvailableStoresQB(User|UserInterface $user): QueryBuilder
 	{
 		$qb = $this->createQueryBuilder('store')

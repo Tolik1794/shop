@@ -278,6 +278,8 @@ note bottom
   StorefrontIntegration(public_id)
   StorefrontIntegration(store_id, name)
   StorefrontIntegration(store_id, status)
+  StorefrontOutboxEvent(event_public_id)
+  StorefrontOutboxEvent(store_id, id)
   PaymentHistory(actor_id)
   ProductionOrder(store_id, status)
   ProductionOrder(created_by_id)

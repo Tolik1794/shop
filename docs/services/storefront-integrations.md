@@ -36,3 +36,20 @@ The stateless firewall `storefront_api` protects `^/(?:uk/)?api/storefront/v1` a
 - `GET /api/storefront/v1/ping` is a connectivity/token probe returning `{status, integration, requestId}`.
 
 Origin/IP allowlist enforcement and rate limiting are out of stage 4 (allowlists remain advisory configuration here; rate limiting is stage 12).
+
+## Sync: outbox, /catalog/changes, webhooks, retention (stage 7)
+
+The catalog change stream is a **transactional outbox**. A Doctrine `onFlush` listener (`CatalogOutboxListener`) writes a `StorefrontOutboxEvent` in the **same transaction** as every Category/Product insert/update/delete. The operation is derived from public-state before/after (`CatalogChangeEventFactory`): a change into/within the public set is an `upsert`, a change out of it (or a removal) is a `delete`. "Public" = `status = ACTIVE`, `deletedAt IS NULL`, and for products `canBeSold = true`. The event's auto-increment `id` is the monotonic cursor.
+
+- `GET /api/storefront/v1/catalog/changes?after={cursor}` returns ordered `CatalogChange` items after the cursor (`upsert` carries the current entity DTO via the stage-6 assemblers; `delete` carries `null`), with `nextCursor` and `hasMore`. A missing/invalid `after` → `422`; a cursor older than the retained window → `410 sync_cursor_expired` (the client rebuilds from `/catalog/snapshot`, whose `snapshotCursor` is the current max sequence).
+
+### Webhooks (signal only)
+
+A webhook is a **coalesced "changes available" signal**, never the data source. `app:storefront:webhook:deliver` (cron) finds active integrations with a webhook URL whose backoff gate has elapsed, atomically claims each (`claimWebhook`), and — when the outbox has advanced past `webhookDeliveredSeq` — POSTs one signed JSON ping `{id, type: 'catalog.changed', store, latestCursor, occurredAt}` to `webhookUrl`. The client then pulls `/catalog/changes`.
+
+- Signature: `X-Storefront-Signature: sha256=` + `HMAC-SHA256(timestamp + '.' + body, <decrypted webhook secret>)`; plus `X-Storefront-Event-Id`, `X-Storefront-Timestamp`, `X-Storefront-Delivery-Attempt`. The timestamp lets the client reject replays.
+- On 2xx the delivery cursor advances and backoff resets; otherwise `webhookFailedAttempts`/`webhookNextAttemptAt` apply capped exponential backoff. Delivery-state updates are version-safe partial DQL writes (no optimistic-lock collision with rotation).
+- Each attempt is journaled through the existing `ExternalApiRequestRecorder` (`integration = storefront_webhook`), so deliveries appear in the External API requests admin UI with secrets masked.
+- `app:storefront:outbox:prune --days=30` removes outbox events past the retention period; clients that fall behind it receive `410` and resnapshot.
+
+Schedule both commands from the host crontab (e.g. deliver every minute, prune daily); no scheduler is bundled.
