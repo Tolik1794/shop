@@ -1314,7 +1314,7 @@ storefront:
       allowed_origins: 'Allowed origins'
       last_used_at: 'Last used'
     help:
-      webhook_url: 'Optional HTTPS endpoint that receives signed change notifications.'
+      webhook_url: 'Optional HTTPS endpoint for signed notifications. Dev additionally permits http://host.docker.internal:3000.'
       allowed_ips: 'Optional additional restriction. Enter one IPv4, IPv6 or CIDR per line.'
       allowed_origins: 'Optional additional restriction. Enter one exact scheme://host[:port] origin per line.'
     status:

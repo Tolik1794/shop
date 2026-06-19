@@ -43,6 +43,9 @@ as historical snapshots. Delivery tariff calculation is not part of Storefront A
 - Token rotation retains the previous hash for 24 hours.
 - Webhook secrets are independent from access tokens and encrypted with libsodium using a storefront-specific key derived from `APP_SECRET`.
 - Revocation is terminal and invalidates current and previous access tokens.
+- Webhook URLs are HTTPS-only in production. The `dev` environment additionally
+  permits `http://host.docker.internal:3000` so the Dockerized admin can deliver
+  signed events to a locally running storefront.
 
 The admin controller stores newly issued plaintext credentials in the authenticated session only until the one-time credentials page is opened. The response is marked `Cache-Control: no-store`.
 

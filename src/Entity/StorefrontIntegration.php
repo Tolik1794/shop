@@ -5,6 +5,7 @@ namespace App\Entity;
 use App\Entity\User\User;
 use App\Enum\StorefrontIntegrationStatus;
 use App\Repository\StorefrontIntegrationRepository;
+use App\Validator\Constraints\StorefrontWebhookUrl;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -51,7 +52,7 @@ class StorefrontIntegration
 	private ?string $webhookSecret = null;
 
 	#[ORM\Column(length: 2048, nullable: true)]
-	#[Assert\Url(protocols: ['https'], requireTld: true)]
+	#[StorefrontWebhookUrl]
 	private ?string $webhookUrl = null;
 
 	/** @var string[] */

@@ -1702,7 +1702,7 @@ storefront:
       allowed_origins: 'Дозволені origins'
       last_used_at: 'Останнє використання'
     help:
-      webhook_url: 'Необовʼязковий HTTPS endpoint для підписаних повідомлень про зміни.'
+      webhook_url: 'Необовʼязковий HTTPS endpoint для підписаних повідомлень. У dev також дозволено http://host.docker.internal:3000.'
       allowed_ips: 'Необовʼязкове додаткове обмеження. Один IPv4, IPv6 або CIDR на рядок.'
       allowed_origins: 'Необовʼязкове додаткове обмеження. Один точний scheme://host[:port] origin на рядок.'
     status:
