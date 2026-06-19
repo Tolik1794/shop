@@ -542,7 +542,7 @@ components:
       required: true
       schema:
         type: string
-        pattern: '^v1=[a-f0-9]{64}$'
+        pattern: '^sha256=[a-f0-9]{64}$'
     WebhookDeliveryAttempt:
       name: X-Storefront-Delivery-Attempt
       in: header
@@ -1199,10 +1199,14 @@ components:
           $ref: '#/components/schemas/DateTime'
     CatalogWebhook:
       type: object
-      required: [type, latestCursor, occurredAt]
+      required: [id, type, store, latestCursor, occurredAt]
       properties:
+        id:
+          $ref: '#/components/schemas/PublicId'
         type:
-          const: catalog.changes_available
+          const: catalog.changed
+        store:
+          $ref: '#/components/schemas/PublicId'
         latestCursor:
           $ref: '#/components/schemas/Cursor'
         occurredAt:

@@ -1,0 +1,120 @@
+@startuml
+
+title 19. Storefront API v1 overview (subsystems)
+
+class ClientBackend <<external>> {
+  server-to-server only
+  keeps rebuildable read model
+}
+
+class NginxEdge <<infrastructure>> {
+  per-token rate limiting
+  stricter on write endpoints
+  429 problem+json
+}
+
+class StorefrontApiFirewall <<firewall>> {
+  ^/(?:uk/)?api/storefront/v1
+  stateless Bearer, problem+json
+  X-Request-Id correlation
+}
+
+class CatalogControllers <<controller>> {
+  context, categories, products
+  catalog/snapshot, catalog/changes
+  products/resolve
+}
+
+class CheckoutOrderControllers <<controller>> {
+  POST checkout/preview
+  POST orders, GET orders/by-client-id
+}
+
+class DeliveryControllers <<controller>> {
+  carriers, cities, warehouses
+}
+
+class CatalogServices <<service>> {
+  assemblers, CursorCodec
+  outbox change stream
+}
+
+class CheckoutPricingCalculator <<service>> {
+  authoritative recalculation
+  pricing fingerprint
+}
+
+class StorefrontOrderCreateHandler <<usecase>> {
+  idempotent draft creation
+  revalidate fingerprint
+}
+
+class DeliveryServices <<service>> {
+  CarrierAddressLookup
+  local CarrierReference cache
+}
+
+class OutboxAndWebhook <<sync>> {
+  StorefrontOutboxEvent (transactional)
+  signed webhook = signal only
+  deliver / prune commands
+}
+
+class OrderManager <<manager>> {
+  single order creation path
+  draft: no reserve, no production
+}
+
+class AdminData <<system of record>> {
+  Store, catalog, prices, stock
+  carriers, orders, integrations
+}
+
+class Observability <<ops>> {
+  Monolog 'storefront' channel
+  app:storefront:health (backlog,
+  sync lag, webhook failures)
+}
+
+ClientBackend --> NginxEdge
+NginxEdge --> StorefrontApiFirewall
+StorefrontApiFirewall --> CatalogControllers
+StorefrontApiFirewall --> CheckoutOrderControllers
+StorefrontApiFirewall --> DeliveryControllers
+
+CatalogControllers --> CatalogServices
+CheckoutOrderControllers --> CheckoutPricingCalculator
+CheckoutOrderControllers --> StorefrontOrderCreateHandler
+DeliveryControllers --> DeliveryServices
+
+CatalogServices --> AdminData
+CheckoutPricingCalculator --> AdminData
+StorefrontOrderCreateHandler --> OrderManager
+DeliveryServices --> AdminData
+OrderManager --> AdminData
+
+AdminData --> OutboxAndWebhook
+OutboxAndWebhook --> ClientBackend : signal -> pull /catalog/changes
+
+StorefrontApiFirewall ..> Observability
+OutboxAndWebhook ..> Observability
+
+note bottom of AdminData
+  The admin app is the system of record. The Store is the
+  isolation boundary: a token only sees its own Store's data.
+  DTOs are returned; Doctrine entities are never serialized.
+end note
+
+note bottom of Observability
+  Operational events log with a whitelisted context
+  (no token, secret or PII). Threshold breach -> critical
+  log + non-zero exit so host cron/monitoring escalates.
+end note
+
+note top of NginxEdge
+  Detailed subsystem diagrams: 14 integration management,
+  15 API security edge, 16 sync (outbox/webhook),
+  17 order creation, 18 delivery.
+end note
+
+@enduml

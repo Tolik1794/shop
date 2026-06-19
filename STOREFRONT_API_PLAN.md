@@ -17,10 +17,10 @@
 | 11 | Storefront API доставки | `completed` |
 | 12 | Rate limiting | `completed` |
 | 13 | Логи, метрики й alert-и | `completed` |
-| 14 | Загальна документація, UML та переклади | `pending` |
+| 14 | Загальна документація, UML та переклади | `completed` |
 | 15 | Пілотний rollout | `pending` |
 
-Поточна точка: **етап 13 завершено; наступний етап — 14, загальна документація, UML та переклади**.
+Поточна точка: **етап 14 завершено; наступний етап — 15, пілотний rollout**.
 
 ### Правила виконання етапів
 
@@ -829,3 +829,35 @@ sequenceDiagram
   машинні рядки).
 - Git commit: не створювався.
 - Наступний етап: **14 — оновлення `docs/architecture.md`, `docs/business-flows.md`, `docs/admin-user-guide.md`, UML та українських перекладів**.
+
+### Етап 14 — завершено
+
+- Дата: `2026-06-19`.
+- Результат:
+  - `docs/architecture.md`: розділ «Storefront integration boundary» розширено цілісним v1-оглядом
+    (system of record vs read model, API-поверхня, stateless Bearer + problem+json + X-Request-Id,
+    outbox/webhook sync, checkout preview + fingerprint, ідемпотентні draft-замовлення, delivery,
+    edge rate limiting, observability) з посиланнями на сервісний док і UML 14–19;
+  - `docs/business-flows.md`: додано три storefront-потоки у наявному терсному стилі (catalog sync,
+    webhook signal, checkout → draft order);
+  - `docs/admin-user-guide.md`: розділ «Storefront integrations» перекладено **українською** (узгоджено
+    з рештою повністю українського документа) і виправлено рівень заголовка `#` → `##`;
+  - `docs/storefront-api/openapi.yaml`: синхронізовано webhook wire-format із фактичною реалізацією
+    (відкладено у журналі stage 8): `WebhookSignature.pattern` `^v1=` → `^sha256=`;
+    `CatalogWebhook.type` `catalog.changes_available` → `catalog.changed`, додано поля `id`/`store`,
+    `required: [id, type, store, latestCursor, occurredAt]`;
+  - додано оглядову UML `src/Uml/services/19_Storefront_Overview.*` (компонентний огляд підсистем v1).
+- Основні змінені/додані файли:
+  - `docs/architecture.md`, `docs/business-flows.md`, `docs/admin-user-guide.md`,
+    `docs/storefront-api/openapi.yaml`;
+  - `src/Uml/services/19_Storefront_Overview.puml` + `.svg` (нові).
+- Перевірки:
+  - `lint:yaml` для OpenAPI + en/uk перекладів — valid;
+  - OpenAPI розбір через Symfony YAML: 15 `operationId`, webhook type=`catalog.changed`,
+    sig pattern=`^sha256=[a-f0-9]{64}$`, required містить `id`/`store`;
+  - `debug:translation uk --domain=messages --only-missing` — без пропусків (нових ключів не додано);
+  - PlantUML SVG згенеровано локально; `git diff --check` чисто.
+- Без міграцій, без правок коду/схеми/API-поведінки, без нових залежностей і message-ключів
+  (лише документація відображає наявну поведінку).
+- Git commit: не створювався.
+- Наступний етап: **15 — пілотний rollout для одного тестового Store з порівнянням snapshot і локальної проєкції**.

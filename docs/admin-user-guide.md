@@ -954,14 +954,15 @@
 7. Створити оплату і реверс оплати.
 8. Переглянути історію замовлення і закупівлі.
 9. Якщо магазин використовує виробництво, створити рецепт і провести виробниче замовлення.
-# Storefront integrations
 
-Storefront integrations connect a client website backend to one specific store. Open **System → Storefront integrations** inside the required store.
+## Інтеграції з клієнтськими сайтами (Storefront integrations)
 
-1. Create an integration and enter its name, optional HTTPS webhook URL, and optional IP/origin allowlists.
-2. Copy the generated access token and webhook signing secret immediately. They are shown only once and must be stored in the client backend secret storage.
-3. Use **Rotate token** to issue a replacement token. The previous token remains valid for 24 hours to allow a controlled deployment.
-4. Use **Rotate webhook secret** independently when changing webhook credentials.
-5. Use **Revoke** only when the integration must be permanently disabled. Revocation cannot be undone and invalidates all access tokens.
+Storefront-інтеграції підключають backend клієнтського сайту до одного конкретного магазину. Відкрийте **System → Storefront integrations** у потрібному магазині.
 
-Storefront access tokens and webhook secrets are never displayed in the integration list. An inactive integration can be enabled again; a revoked integration cannot be edited or reactivated.
+1. Створіть інтеграцію та введіть її назву, необовʼязковий HTTPS webhook URL і необовʼязкові списки дозволених IP/origin.
+2. Одразу скопіюйте згенерований токен доступу і секрет підпису вебхуків. Вони показуються лише один раз і мають зберігатися у сховищі секретів клієнтського backend.
+3. Кнопка **Rotate token** видає новий токен на заміну. Попередній токен лишається дійсним ще 24 години для контрольованого розгортання.
+4. Кнопка **Rotate webhook secret** окремо змінює лише вебхук-секрет.
+5. Кнопка **Revoke** використовується тільки коли інтеграцію треба остаточно вимкнути. Відкликання незворотне й анулює всі токени доступу.
+
+Токени доступу і вебхук-секрети ніколи не показуються у списку інтеграцій. Неактивну інтеграцію можна знову увімкнути; відкликану — не можна редагувати або реактивувати.
