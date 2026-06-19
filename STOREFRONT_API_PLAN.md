@@ -12,7 +12,7 @@
 | 6 | Catalog snapshot та incremental changes | `completed` |
 | 7 | Transactional outbox, webhooks і reconcile | `completed` |
 | 8 | Read model на клієнтському backend | `completed` |
-| 9 | Checkout preview | `pending` |
+| 9 | Checkout preview | `completed` |
 | 10 | Ідемпотентне створення draft-замовлення | `pending` |
 | 11 | Storefront API доставки | `pending` |
 | 12 | Rate limiting | `pending` |
@@ -20,7 +20,7 @@
 | 14 | Загальна документація, UML та переклади | `pending` |
 | 15 | Пілотний rollout | `pending` |
 
-Поточна точка: **етап 8 завершено; наступний етап — 9, checkout preview в адмін-проєкті**.
+Поточна точка: **етап 9 завершено; наступний етап — 10, ідемпотентне створення draft-замовлення**.
 
 ### Правила виконання етапів
 
@@ -657,3 +657,29 @@ sequenceDiagram
   - `git diff --check`.
 - Git commit: не створювався.
 - Наступний етап: **9 — checkout preview в адмін-проєкті**.
+
+### Етап 9 — завершено
+
+- Дата: `2026-06-19`.
+- Результат:
+  - реалізовано авторитетний `POST /api/storefront/v1/checkout/preview` (read-only, без записів/локів/міграції);
+  - перерахунок дзеркалить admin order builder: ціна через `CatalogPriceResolver::tryResolve` (catalog → baseSalePrice), знижка через `ProductDiscountResolver::defaultRule()->getPercent()`, лінійна математика 4-dp як в `OrderCalculator`/`OrderEntryDiscountService` (без below-cost guard, бо немає користувача);
+  - доступність — batch `WarehouseStockRepository::findAvailableQuantitiesByStore` + `Store::isAllowBackorders()` + `Product::isCanBeManufactured()`; статус винесено у спільний `CatalogAvailability`, який тепер використовує і stage-6 assembler (без розбіжностей);
+  - issues за контрактом: product_not_found / invalid_quantity / price_unavailable / product_unavailable / quantity_unavailable; `canCreateOrder = немає issues`;
+  - детермінований `CheckoutFingerprint` (sha256 над сортованими лініями + total, 64-hex) — `CheckoutPricingCalculator`/`CheckoutResult` зроблені для повторного використання в етапі 10 (re-validation → 409);
+  - поле `delivery` приймається, але не валідовується (валідація і вартість доставки — етап 11);
+  - structural-помилки тіла → 422 problem+json; гроші форматуються під `Currency.decimalPlaces`.
+- Основні змінені/додані файли:
+  - `src/Controller/Api/Storefront/CheckoutPreviewController.php`;
+  - `src/Service/Storefront/Checkout/{CheckoutPricingCalculator,CheckoutResult,CheckoutFingerprint}.php`;
+  - `src/Service/Storefront/Catalog/CatalogAvailability.php` (+ рефактор `StorefrontProductAssembler`);
+  - `src/Dto/Storefront/{CheckoutIssueDto,CheckoutLineDto,CheckoutPreviewDto}.php`;
+  - `tests/Service/Storefront/Checkout/*`, `tests/Controller/StorefrontCheckoutPreviewApiTest.php`.
+- Перевірки:
+  - `php bin/console lint:container`; `debug:router` — `/checkout/preview` (+`/uk/`);
+  - `doctrine:schema:validate` (test): mapping коректний і БД синхронна (схема не змінювалась);
+  - `debug:translation uk --only-missing`: нових ключів немає;
+  - PHPUnit: 10 checkout-тестів + 77 регресійних (storefront catalog/changes/auth + order) — успішно;
+  - `git diff --check`.
+- Git commit: не створювався.
+- Наступний етап: **10 — ідемпотентне створення draft-замовлення через окремий UseCase/Handler, який викликає `OrderManager`**.

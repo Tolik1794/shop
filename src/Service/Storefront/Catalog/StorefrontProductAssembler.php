@@ -2,7 +2,6 @@
 
 namespace App\Service\Storefront\Catalog;
 
-use App\Dto\Storefront\AvailabilityDto;
 use App\Dto\Storefront\MoneyDto;
 use App\Dto\Storefront\ProductDto;
 use App\Dto\Storefront\ProductMediaDto;
@@ -88,12 +87,7 @@ final class StorefrontProductAssembler
 				$this->parameterDtos($parameters[$id] ?? []),
 				$this->relationDtos($relations[$id] ?? []),
 				new MoneyDto(StorefrontCatalogFormatter::decimal($rawPrice, $priceDecimals), $currencyCode),
-				new AvailabilityDto(
-					$this->availabilityStatus((float) $rawAvailable, $allowBackorders, (bool) $product->isCanBeManufactured()),
-					StorefrontCatalogFormatter::decimal($rawAvailable, self::QUANTITY_DECIMALS),
-					$allowBackorders,
-					(bool) $product->isCanBeManufactured(),
-				),
+				CatalogAvailability::dto($rawAvailable, $allowBackorders, (bool) $product->isCanBeManufactured()),
 				$product->getWeight(),
 				$this->volumeLiters($product),
 				$product->getRevision(),
@@ -102,23 +96,6 @@ final class StorefrontProductAssembler
 		}
 
 		return $dtos;
-	}
-
-	private function availabilityStatus(float $available, bool $allowBackorders, bool $canManufacture): string
-	{
-		if ($available > 0) {
-			return 'in_stock';
-		}
-
-		if ($allowBackorders) {
-			return 'backorder';
-		}
-
-		if ($canManufacture) {
-			return 'production';
-		}
-
-		return 'unavailable';
 	}
 
 	private function volumeLiters(Product $product): ?string
