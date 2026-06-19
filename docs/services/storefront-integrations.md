@@ -98,6 +98,10 @@ The Storefront API is rate limited at the **Nginx edge** (`docker/nginx/default.
 
 Structured logs, metrics, and alerts for rate-limit events are stage 13.
 
+## Pilot rollout
+
+The step-by-step onboarding runbook for a test store (initial snapshot, manual snapshot↔projection parity check, incremental sync, webhooks/cron, checkout smoke, monitoring, rollback and go-live criteria) lives in `docs/storefront-api/rollout.md`.
+
 ## Observability (stage 13)
 
 Operational signals run on a dedicated Monolog channel and an on-demand health command. `symfony/monolog-bundle` is installed; a `storefront` channel (`config/packages/monolog.yaml`) is emitted **directly** to stderr as JSON — not buffered by the prod `fingers_crossed` handler — so warning-level signals are never dropped when a request has no error. Every log context is a whitelist (`event`, `requestId`, `integration` public id, `store` public id, `status`, `code`); it **never** contains a token, webhook secret or customer PII.

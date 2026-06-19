@@ -18,9 +18,9 @@
 | 12 | Rate limiting | `completed` |
 | 13 | Логи, метрики й alert-и | `completed` |
 | 14 | Загальна документація, UML та переклади | `completed` |
-| 15 | Пілотний rollout | `pending` |
+| 15 | Пілотний rollout | `completed` |
 
-Поточна точка: **етап 14 завершено; наступний етап — 15, пілотний rollout**.
+Поточна точка: **усі 15 етапів завершені**.
 
 ### Правила виконання етапів
 
@@ -861,3 +861,29 @@ sequenceDiagram
   (лише документація відображає наявну поведінку).
 - Git commit: не створювався.
 - Наступний етап: **15 — пілотний rollout для одного тестового Store з порівнянням snapshot і локальної проєкції**.
+
+### Етап 15 — завершено
+
+- Дата: `2026-06-19`.
+- Результат:
+  - додано операційний rollout-runbook `docs/storefront-api/rollout.md` для пілота одного тестового
+    Store і подальшого онбордингу: передумови (інтеграція/токен/секрет, `ping`), первинний snapshot,
+    **ручна перевірка парності** snapshot↔проєкція (count публічних категорій/товарів + per-item
+    `publicId`/`revision` на спільному `snapshotCursor`), incremental sync і `410` resnapshot,
+    webhooks + cron (`webhook:deliver`/`outbox:prune --days=30`/`health`), checkout/order smoke,
+    go/no-go-критерії, rollback (`Rotate`/`Revoke`), онбординг наступних магазинів і acceptance-чеклист;
+  - рішення користувача — **runbook-only**: жодного нового коду/команд/тестів; parity-digest свідомо
+    не додавали (порівняння через наявний `/catalog/snapshot`);
+  - клієнтський backend — окремий проєкт, поза цим репозиторієм (тут лише адмінка/system of record);
+  - додано рядок-посилання на runbook у `docs/services/storefront-integrations.md`.
+- Основні змінені/додані файли:
+  - `docs/storefront-api/rollout.md` (новий);
+  - `docs/services/storefront-integrations.md` (розділ «Pilot rollout»).
+- Перевірки:
+  - звірено точність runbook із кодом: `php bin/console list app:storefront` (3 команди),
+    `debug:router | grep storefront` (15 endpoint-ів), webhook `sha256=`/`catalog.changed`,
+    опція `--days` (default 30);
+  - Markdown sanity; `git diff --check`.
+- Без коду, міграцій, UML, залежностей, i18n.
+- Git commit: не створювався.
+- Наступний етап: **немає — усі 15 етапів плану завершені**.
