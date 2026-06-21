@@ -30,6 +30,9 @@ final class StorefrontOrderPayloadHasher
 			],
 			'items' => $items,
 			'delivery' => is_array($delivery) ? $this->canonicalDelivery($delivery) : null,
+			'payment' => [
+				'method' => trim((string) ($payload['payment']['method'] ?? '')),
+			],
 			'customerComment' => $this->trimOrNull($payload['customerComment'] ?? null),
 		];
 

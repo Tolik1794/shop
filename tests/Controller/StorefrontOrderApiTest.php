@@ -4,6 +4,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Category;
 use App\Entity\Currency;
+use App\Entity\Customer;
 use App\Entity\Delivery\CarrierAccount;
 use App\Entity\Delivery\CarrierReferenceCity;
 use App\Entity\Delivery\CarrierReferenceWarehouse;
@@ -67,6 +68,9 @@ final class StorefrontOrderApiTest extends WebTestCase
 		self::assertSame(OrderSource::STOREFRONT, $order->getSource());
 		self::assertSame($integrationId, $order->getStorefrontIntegration()?->getId());
 		self::assertSame('Call before delivery', $order->getCustomerCommentSnapshot());
+		self::assertTrue($order->isCodEnabled());
+		self::assertInstanceOf(Customer::class, $order->getCustomer());
+		self::assertSame('+380501234567', $order->getCustomer()?->getPhone());
 		self::assertCount(1, $order->getOrderEntries());
 		self::assertCount(0, $order->getOrderEntries()->first()->getStockReservations());
 		self::assertCount(0, $order->getOrderEntries()->first()->getProductionOrders());
@@ -112,6 +116,51 @@ final class StorefrontOrderApiTest extends WebTestCase
 		self::assertResponseStatusCodeSame(409);
 		self::assertSame('idempotency_conflict', $problem['code']);
 		self::assertSame(1, $this->entityManager->getRepository(Order::class)->count(['clientOrderId' => $clientOrderId]));
+	}
+
+	public function testExistingCustomerIsLinkedWithoutOverwritingMasterData(): void
+	{
+		[$store, $token] = $this->createStoreWithToken();
+		$product = $this->persistProduct($store);
+		$customer = (new Customer())
+			->setStore($store)
+			->setName('Stored')
+			->setLastName('Customer')
+			->setPhone('+380501234567')
+			->setEmail('stored@example.com');
+		$this->entityManager->persist($customer);
+		$this->entityManager->flush();
+		$customerId = $customer->getId();
+		$request = $this->validRequest($token, $product, 'client-order-customer-' . uniqid());
+		$request['customer']['firstName'] = 'Checkout';
+		$request['customer']['lastName'] = 'Name';
+		$request['customer']['email'] = 'checkout@example.com';
+
+		$this->postOrder($token, $request);
+
+		self::assertResponseStatusCodeSame(201);
+		$this->entityManager->clear();
+		$order = $this->entityManager->getRepository(Order::class)->findOneBy(['clientOrderId' => $request['clientOrderId']]);
+		$stored = $this->entityManager->getRepository(Customer::class)->find($customerId);
+		self::assertSame($customerId, $order?->getCustomer()?->getId());
+		self::assertSame('Stored', $stored?->getName());
+		self::assertSame('stored@example.com', $stored?->getEmail());
+		self::assertSame('Checkout Name', $order?->getCustomerNameSnapshot());
+		self::assertSame('checkout@example.com', $order?->getCustomerEmailSnapshot());
+	}
+
+	public function testMissingPaymentReturnsValidationProblem(): void
+	{
+		[$store, $token] = $this->createStoreWithToken();
+		$product = $this->persistProduct($store);
+		$this->entityManager->flush();
+		$request = $this->validRequest($token, $product, 'client-order-payment-' . uniqid());
+		unset($request['payment']);
+
+		$problem = $this->postOrder($token, $request);
+
+		self::assertResponseStatusCodeSame(422);
+		self::assertSame('payment', $problem['violations'][0]['path']);
 	}
 
 	public function testStaleFingerprintReturnsConflict(): void
@@ -223,6 +272,7 @@ final class StorefrontOrderApiTest extends WebTestCase
 			],
 			'items' => $items,
 			'delivery' => ['type' => 'manual', 'address' => 'Kyiv, Main street 1'],
+			'payment' => ['method' => 'cash_on_delivery'],
 			'customerComment' => 'Call before delivery',
 		];
 	}

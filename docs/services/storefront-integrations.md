@@ -14,10 +14,22 @@ snapshots, cart items and the fingerprint returned by `/checkout/preview`.
 - A reused key with another payload, reused `clientOrderId`, or stale checkout fingerprint
   returns `409`.
 - Draft creation does not reserve stock or create production demand.
+- `payment.method = cash_on_delivery` is required in v1 and sets `Order.codEnabled`.
+- Order creation resolves the Store customer by normalized phone, creates one when absent,
+  links it to the draft, and keeps the submitted values as immutable order snapshots.
+  Existing customer master data is not overwritten by the public checkout.
 - Delivery values are snapshots; carrier directory validation is shared with checkout while
   delivery tariff pricing remains outside Storefront API v1.
 - `GET /api/storefront/v1/orders/by-client-id/{clientOrderId}` only resolves orders belonging
   to the authenticated integration.
+
+## Storefront customer lookup
+
+`POST /api/storefront/v1/customers/lookup` performs an exact Store-scoped lookup only after
+the complete `+380XXXXXXXXX` phone is supplied. It returns autofill fields
+(`firstName`, `lastName`, `email`) without an internal customer ID. Responses are
+`Cache-Control: no-store`; the endpoint has a dedicated edge rate limit and logs never contain
+the phone or returned customer data.
 
 ## Storefront delivery directory
 
@@ -96,7 +108,7 @@ Schedule both commands from the host crontab (e.g. deliver every minute, prune d
 The Storefront API is rate limited at the **Nginx edge** (`docker/nginx/default.conf`), before PHP-FPM, so floods — including unauthenticated and auth-failure traffic — are absorbed without reaching the application. No Symfony rate limiter or new dependency is used.
 
 - **Key.** A `map` resolves the limit key to the `Authorization` header when present (one bucket per integration token), falling back to the client IP (`$binary_remote_addr`) when the header is empty. The fallback is required because an empty `limit_req` key would disable limiting and leave anonymous floods unthrottled.
-- **Zones.** `storefront_api` (`rate=10r/s`, `burst=20`, `nodelay`) applies to the whole `^/(?:uk/)?api/storefront/v1` surface; `storefront_write` (`rate=1r/s`, `burst=5`, `nodelay`) applies additionally to the write endpoints `POST /checkout/preview` and `POST /orders`. The write location is `$`-anchored on the path, so `GET /orders/by-client-id/{id}` stays on the general limit. Values are conservative defaults and are tunable.
+- **Zones.** `storefront_api` (`rate=10r/s`, `burst=20`, `nodelay`) applies to the whole `^/(?:uk/)?api/storefront/v1` surface; `storefront_write` (`rate=1r/s`, `burst=5`, `nodelay`) applies additionally to `POST /checkout/preview` and `POST /orders`; `storefront_customer_lookup` (`rate=1r/s`, `burst=5`, `nodelay`) protects exact phone lookup separately. The order lookup route stays on the general limit. Values are conservative defaults and are tunable.
 - **Response.** A rejected request returns `429` with `Retry-After` and an `application/problem+json` body (`location @storefront_rate_limited`), keeping the error format consistent with the rest of the API. The OpenAPI contract documents `429`/`TooManyRequests` on the write endpoints.
 
 Structured logs, metrics, and alerts for rate-limit events are stage 13.

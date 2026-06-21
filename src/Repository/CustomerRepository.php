@@ -43,6 +43,16 @@ class CustomerRepository extends ServiceEntityRepository
 			->getOneOrNullResult();
 	}
 
+	public function findOneAvailableByStoreAndEmail(Store $store, string $email): ?Customer
+	{
+		return $this->findAvailableByStoreQB($store)
+			->andWhere('LOWER(customer.email) = :email')
+			->setParameter('email', mb_strtolower(trim($email)))
+			->setMaxResults(1)
+			->getQuery()
+			->getOneOrNullResult();
+	}
+
 	/**
 	 * @return Customer[]
 	 */

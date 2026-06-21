@@ -273,6 +273,44 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
+  /customers/lookup:
+    post:
+      tags: [Customers]
+      operationId: lookupCustomerByPhone
+      summary: Find an existing Store customer by an exact normalized phone
+      description: Returns only autofill fields, never an internal customer identifier. Responses must not be cached.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone:
+                  type: string
+                  pattern: '^\+380[0-9]{9}$'
+      responses:
+        '200':
+          description: Exact lookup result
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: Always includes no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerLookupResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /delivery/carriers:
     get:
       tags: [Delivery]
@@ -1155,9 +1193,38 @@ components:
           type: [string, 'null']
           format: email
           maxLength: 255
+    CustomerLookupResult:
+      oneOf:
+        - type: object
+          required: [found]
+          properties:
+            found:
+              const: false
+        - type: object
+          required: [found, customer]
+          properties:
+            found:
+              const: true
+            customer:
+              type: object
+              required: [firstName, lastName, email]
+              properties:
+                firstName:
+                  type: string
+                lastName:
+                  type: [string, 'null']
+                email:
+                  type: [string, 'null']
+                  format: email
+    PaymentSelection:
+      type: object
+      required: [method]
+      properties:
+        method:
+          const: cash_on_delivery
     CreateOrderRequest:
       type: object
-      required: [clientOrderId, pricingFingerprint, customer, items]
+      required: [clientOrderId, pricingFingerprint, customer, items, payment]
       properties:
         clientOrderId:
           $ref: '#/components/schemas/ClientOrderId'
@@ -1178,6 +1245,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/DeliverySelection'
             - type: 'null'
+        payment:
+          $ref: '#/components/schemas/PaymentSelection'
         customerComment:
           type: [string, 'null']
           maxLength: 2000

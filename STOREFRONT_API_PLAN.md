@@ -862,6 +862,25 @@ sequenceDiagram
 - Git commit: не створювався.
 - Наступний етап: **15 — пілотний rollout для одного тестового Store з порівнянням snapshot і локальної проєкції**.
 
+### Post-plan enhancement — customer lookup і COD checkout (`completed`)
+
+- Дата: `2026-06-21`.
+- Результат:
+  - додано exact Store-scoped `POST /customers/lookup` без internal ID, з
+    `Cache-Control: no-store` і окремим edge rate limit;
+  - `POST /orders` вимагає `payment.method = cash_on_delivery`, включає payment
+    у canonical idempotency hash і встановлює `Order.codEnabled`;
+  - order handler повторно знаходить Customer за нормалізованим телефоном або
+    створює нового, прив’язує його до draft і не перезаписує existing master
+    data; підтверджені checkout values зберігаються у snapshots;
+  - OpenAPI, service/architecture/business docs, UML і regression tests
+    синхронізовано.
+- Міграція не потрібна: використано наявні `Order.customer` і `codEnabled`.
+- Перевірки: 77 storefront regression tests; focused 14 tests; `lint:container`;
+  `lint:twig`; OpenAPI/i18n YAML; `doctrine:schema:validate --env=test`;
+  localized routes; `debug:translation uk --only-missing`; `nginx -t`;
+  PlantUML SVG; live storefront proxy lookup; `git diff --check`.
+
 ### Етап 15 — завершено
 
 - Дата: `2026-06-19`.

@@ -2,6 +2,7 @@
 
 namespace App\Service\Storefront\Order;
 
+use App\Entity\Customer;
 use App\Entity\Order;
 use App\Entity\OrderEntry;
 use App\Entity\Product;
@@ -11,6 +12,7 @@ use App\Enum\OrderSource;
 use App\Exception\StorefrontOrderConflictException;
 use App\Manager\OrderManager;
 use App\Repository\OrderRepository;
+use App\Repository\CustomerRepository;
 use App\Repository\ProductRepository;
 use App\Repository\StorefrontIntegrationRepository;
 use App\Service\Concurrency\ConcurrencyGuard;
@@ -27,6 +29,7 @@ final class StorefrontOrderCreateHandler
 		private readonly EntityManagerInterface $entityManager,
 		private readonly StorefrontIntegrationRepository $integrations,
 		private readonly OrderRepository $orders,
+		private readonly CustomerRepository $customers,
 		private readonly ProductRepository $products,
 		private readonly CheckoutPricingCalculator $checkout,
 		private readonly StorefrontDeliveryValidator $deliveryValidator,
@@ -49,6 +52,7 @@ final class StorefrontOrderCreateHandler
 			}
 
 			$this->concurrencyGuard->lock($integration);
+			$this->concurrencyGuard->lock($store);
 
 			$idempotencyHash = hash('sha256', $idempotencyKey);
 			$payloadHash = $this->payloadHasher->hash($payload);
@@ -87,16 +91,19 @@ final class StorefrontOrderCreateHandler
 			}
 
 			$products = $this->productsByPublicId($store, $items);
+			$customer = $this->resolveCustomer($store, $payload['customer']);
 			$order = $this->orderManager->createDraft($store)
 				->setSource(OrderSource::STOREFRONT)
 				->setStorefrontIntegration($integration)
 				->setClientOrderId($clientOrderId)
 				->setIdempotencyKeyHash($idempotencyHash)
 				->setStorefrontPayloadHash($payloadHash)
+				->setCustomer($customer)
 				->setCustomerNameSnapshot(trim($payload['customer']['firstName'] . ' ' . $payload['customer']['lastName']))
 				->setCustomerPhoneSnapshot(trim((string) $payload['customer']['phone']))
 				->setCustomerEmailSnapshot($this->trimOrNull($payload['customer']['email'] ?? null))
-				->setCustomerCommentSnapshot($payload['customerComment'] ?? null);
+				->setCustomerCommentSnapshot($payload['customerComment'] ?? null)
+				->setCodEnabled(true);
 
 			$this->applyDelivery($order, $deliveryValidation->selection);
 
@@ -112,6 +119,31 @@ final class StorefrontOrderCreateHandler
 
 			return new StorefrontOrderResult($order, false);
 		});
+	}
+
+	/**
+	 * @param array<string, mixed> $payload
+	 */
+	private function resolveCustomer(Store $store, array $payload): Customer
+	{
+		$phone = Customer::normalizePhone((string) $payload['phone']) ?? trim((string) $payload['phone']);
+		$customer = $this->customers->findOneAvailableByStoreAndPhone($store, $phone);
+		if ($customer instanceof Customer) {
+			return $customer;
+		}
+
+		$customer = (new Customer())
+			->setStore($store)
+			->setPhone($phone)
+			->setName(trim((string) $payload['firstName']))
+			->setLastName(trim((string) $payload['lastName']));
+		$email = $this->trimOrNull($payload['email'] ?? null);
+		if ($email !== null && !($this->customers->findOneAvailableByStoreAndEmail($store, $email) instanceof Customer)) {
+			$customer->setEmail($email);
+		}
+		$this->entityManager->persist($customer);
+
+		return $customer;
 	}
 
 	public function findByClientOrderId(int $integrationId, string $clientOrderId): Order

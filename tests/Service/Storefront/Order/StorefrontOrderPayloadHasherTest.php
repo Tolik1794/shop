@@ -24,6 +24,7 @@ final class StorefrontOrderPayloadHasherTest extends TestCase
 				['productPublicId' => 'aaaaaaaaaaaaaaaa', 'quantity' => '1.0000'],
 			],
 			'delivery' => ['type' => 'manual', 'address' => ' Main street 1 '],
+			'payment' => ['method' => 'cash_on_delivery'],
 			'customerComment' => ' Call first ',
 		];
 		$reordered = $payload;
@@ -46,10 +47,15 @@ final class StorefrontOrderPayloadHasherTest extends TestCase
 				'phone' => '+380501234567',
 			],
 			'items' => [['productPublicId' => 'aaaaaaaaaaaaaaaa', 'quantity' => '1']],
+			'payment' => ['method' => 'cash_on_delivery'],
 		];
 		$changed = $payload;
 		$changed['items'][0]['quantity'] = '2';
 
+		self::assertNotSame($hasher->hash($payload), $hasher->hash($changed));
+
+		$changed = $payload;
+		$changed['payment']['method'] = 'other';
 		self::assertNotSame($hasher->hash($payload), $hasher->hash($changed));
 	}
 }

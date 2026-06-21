@@ -6,10 +6,11 @@ actor "Client backend" as Client
 participant "OrderController" as Controller
 participant "StorefrontOrderCreateHandler" as Handler
 participant "CheckoutPricingCalculator" as Checkout
+participant "CustomerRepository" as Customers
 participant "OrderManager" as Manager
 database "PostgreSQL" as DB
 
-Client -> Controller : POST /api/storefront/v1/orders\nIdempotency-Key + fingerprint
+Client -> Controller : POST /api/storefront/v1/orders\nIdempotency-Key + fingerprint + COD
 Controller -> Handler : validated payload + integration/store
 Handler -> DB : lock StorefrontIntegration
 Handler -> DB : find by key/clientOrderId
@@ -20,8 +21,10 @@ alt exact replay
 else new request
     Handler -> Checkout : authoritative preview
     Checkout --> Handler : current fingerprint/issues
+    Handler -> Customers : exact phone lookup\nor create Store customer
+    Customers --> Handler : linked Customer
     Handler -> Manager : createDraft + saveStorefrontOrder
-    Manager -> DB : Order + entries + integration history
+    Manager -> DB : Order + Customer link + COD\nentries + integration history
     Handler --> Controller : replayed=false
 end
 

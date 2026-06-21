@@ -22,4 +22,4 @@ Business change + StorefrontOutboxEvent (one transaction) → DeliverStorefrontW
 
 ## Storefront checkout to draft order
 
-POST /checkout/preview → CheckoutPricingCalculator → fingerprint → POST /orders (Idempotency-Key) → StorefrontOrderCreateHandler → OrderManager → draft order
+POST /customers/lookup (exact phone, optional autofill) → POST /checkout/preview → CheckoutPricingCalculator → fingerprint → POST /orders (Idempotency-Key + cash on delivery) → find/create Customer → StorefrontOrderCreateHandler → OrderManager → linked draft order

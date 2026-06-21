@@ -96,6 +96,7 @@ final class OrderController extends AbstractController
 		$violations = [...$violations, ...$this->validateCustomer($payload['customer'] ?? null)];
 		$violations = [...$violations, ...$this->validateItems($payload['items'] ?? null)];
 		$violations = [...$violations, ...$this->validateDelivery($payload['delivery'] ?? null)];
+		$violations = [...$violations, ...$this->validatePayment($payload['payment'] ?? null)];
 
 		$comment = $payload['customerComment'] ?? null;
 		if ($comment !== null && (!is_string($comment) || mb_strlen($comment) > 2000)) {
@@ -103,6 +104,21 @@ final class OrderController extends AbstractController
 		}
 
 		return $violations;
+	}
+
+	/**
+	 * @return list<array{path: string, message: string, code: string}>
+	 */
+	private function validatePayment(mixed $payment): array
+	{
+		if (!is_array($payment)) {
+			return [$this->violation('payment', 'payment is required.', 'required')];
+		}
+		if (($payment['method'] ?? null) !== 'cash_on_delivery') {
+			return [$this->violation('payment.method', 'payment.method must be cash_on_delivery.', 'invalid')];
+		}
+
+		return [];
 	}
 
 	/**
