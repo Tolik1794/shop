@@ -244,6 +244,7 @@ note bottom
   InventoryDocumentLine(inventory_document_id)
   InventoryDocumentLine(product_id, warehouse_id)
   Unit(store_id, code)
+  Customer(public_id)
   Customer(store_id, phone)
   Customer(store_id, email)
   Supplier(store_id, name)

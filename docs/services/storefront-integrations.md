@@ -31,6 +31,19 @@ the complete `+380XXXXXXXXX` phone is supplied. It returns autofill fields
 `Cache-Control: no-store`; the endpoint has a dedicated edge rate limit and logs never contain
 the phone or returned customer data.
 
+`POST /api/storefront/v1/customers/resolve` performs the same exact Store-scoped phone lookup but
+additionally returns the stable customer `publicId` used to link the storefront customer account
+(plus the same `firstName`, `lastName`, `email` autofill fields). Like lookup it **never creates a
+customer** (customers are still created only on first order), responds `Cache-Control: no-store,
+private`, shares the same conservative edge rate limit, and keeps the phone and returned data out of
+logs. The `publicId` is a non-PII opaque identifier.
+
+**Trust boundary.** This endpoint (and the customer order endpoints built on `publicId`) returns
+order PII keyed by customer. The integration token authorizes the **storefront backend**
+(machine-to-machine); the responsibility for verifying that the end user actually **owns the phone
+number** (OTP) lies with the storefront. The admin project never sends or verifies OTP and trusts the
+storefront's assertion that the phone was verified before these endpoints are called.
+
 ## Storefront delivery directory
 
 The delivery API exposes only carriers enabled for the authenticated Store:

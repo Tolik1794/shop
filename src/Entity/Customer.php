@@ -12,6 +12,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: CustomerRepository::class)]
+#[ORM\UniqueConstraint(name: 'uniq_customer_public_id', columns: ['public_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_customer_store_email', columns: ['store_id', 'email'], options: ['where' => '((email IS NOT NULL) AND (deleted_at IS NULL))'])]
 #[ORM\UniqueConstraint(name: 'uniq_customer_store_phone', columns: ['store_id', 'phone'], options: ['where' => '((phone IS NOT NULL) AND (deleted_at IS NULL))'])]
 class Customer
@@ -20,6 +21,9 @@ class Customer
 	#[ORM\GeneratedValue]
 	#[ORM\Column]
 	private ?int $id = null;
+
+	#[ORM\Column(length: 32)]
+	private ?string $publicId = null;
 
 	#[ORM\Column(length: 255)]
 	private ?string $name = null;
@@ -88,6 +92,18 @@ class Customer
 	public function getId(): ?int
 	{
 		return $this->id;
+	}
+
+	public function getPublicId(): ?string
+	{
+		return $this->publicId;
+	}
+
+	public function setPublicId(string $publicId): self
+	{
+		$this->publicId = $publicId;
+
+		return $this;
 	}
 
 	public function getName(): ?string

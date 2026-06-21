@@ -311,6 +311,48 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  /customers/resolve:
+    post:
+      tags: [Customers]
+      operationId: resolveCustomerByPhone
+      summary: Resolve an existing Store customer by an exact normalized phone, returning a stable public id
+      description: >-
+        Like /customers/lookup but additionally returns the customer publicId used to link the
+        storefront customer account. Never creates a customer. Returns non-PII publicId plus autofill
+        fields. Responses must not be cached. The integration token authorizes the storefront backend;
+        verifying that the end user owns the phone (OTP) is the storefront's responsibility.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone:
+                  type: string
+                  pattern: '^\+380[0-9]{9}$'
+      responses:
+        '200':
+          description: Exact resolve result
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: Always includes no-store.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerResolveResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /delivery/carriers:
     get:
       tags: [Delivery]
@@ -1209,6 +1251,31 @@ components:
               type: object
               required: [firstName, lastName, email]
               properties:
+                firstName:
+                  type: string
+                lastName:
+                  type: [string, 'null']
+                email:
+                  type: [string, 'null']
+                  format: email
+    CustomerResolveResult:
+      oneOf:
+        - type: object
+          required: [found]
+          properties:
+            found:
+              const: false
+        - type: object
+          required: [found, customer]
+          properties:
+            found:
+              const: true
+            customer:
+              type: object
+              required: [publicId, firstName, lastName, email]
+              properties:
+                publicId:
+                  $ref: '#/components/schemas/PublicId'
                 firstName:
                   type: string
                 lastName:

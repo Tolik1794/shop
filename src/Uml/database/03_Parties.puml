@@ -13,6 +13,7 @@ enum ActiveStatusEnum {
 entity Customer {
     * id: int
     --
+    * publicId: string(32) <<unique>>
     * name: string(255)
     lastName: string(255)?
     phone: string(255)?

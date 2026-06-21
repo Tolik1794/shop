@@ -59,6 +59,44 @@ final class CustomerController extends AbstractController
 		return $this->noStore($this->json($response));
 	}
 
+	#[Route('/api/storefront/v1/customers/resolve', name: 'storefront_api_customer_resolve', methods: ['POST'])]
+	public function resolve(Request $request): JsonResponse
+	{
+		/** @var StorefrontApiUser $user */
+		$user = $this->getUser();
+		$requestId = StorefrontApiRequest::requestId($request);
+		$payload = json_decode($request->getContent(), true);
+		$phone = is_array($payload) && is_string($payload['phone'] ?? null)
+			? Customer::normalizePhone($payload['phone'])
+			: null;
+
+		if ($phone === null || preg_match('/^\+380[0-9]{9}$/', $phone) !== 1) {
+			return $this->noStore($this->problems->validation($requestId, [[
+				'path' => 'phone',
+				'message' => 'phone must use the +380XXXXXXXXX format.',
+				'code' => 'invalid',
+			]]));
+		}
+
+		$customer = $this->customers->findOneAvailableByStoreAndPhone(
+			$this->storeResolver->resolve($user),
+			$phone,
+		);
+		$response = $customer instanceof Customer
+			? [
+				'found' => true,
+				'customer' => [
+					'publicId' => $customer->getPublicId(),
+					'firstName' => $customer->getName(),
+					'lastName' => $customer->getLastName(),
+					'email' => $customer->getEmail(),
+				],
+			]
+			: ['found' => false];
+
+		return $this->noStore($this->json($response));
+	}
+
 	private function noStore(JsonResponse $response): JsonResponse
 	{
 		$response->headers->set('Cache-Control', 'no-store, private');

@@ -75,14 +75,67 @@ final class StorefrontCustomerApiTest extends WebTestCase
 		self::assertSame('phone', $payload['violations'][0]['path']);
 	}
 
+	public function testResolveReturnsPublicIdForExistingCustomer(): void
+	{
+		[$store, $token] = $this->createStoreWithToken();
+		$customer = (new Customer())
+			->setStore($store)
+			->setName('Jane')
+			->setLastName('Doe')
+			->setPhone('050 123-45-67')
+			->setEmail('jane@example.com');
+		$this->entityManager->persist($customer);
+		$this->entityManager->flush();
+
+		$payload = $this->post($token, ['phone' => '+380501234567'], '/api/storefront/v1/customers/resolve');
+
+		self::assertResponseIsSuccessful();
+		self::assertSame('no-store, private', $this->client->getResponse()->headers->get('Cache-Control'));
+		self::assertTrue($payload['found']);
+		self::assertSame([
+			'publicId' => $customer->getPublicId(),
+			'firstName' => 'Jane',
+			'lastName' => 'Doe',
+			'email' => 'jane@example.com',
+		], $payload['customer']);
+		self::assertNotEmpty($customer->getPublicId());
+	}
+
+	public function testResolveReturnsNeutralMissAndCreatesNothing(): void
+	{
+		[, $token] = $this->createStoreWithToken();
+
+		$before = $this->entityManager->getRepository(Customer::class)->count([]);
+		$payload = $this->post($token, ['phone' => '+380501234567'], '/api/storefront/v1/customers/resolve');
+		$after = $this->entityManager->getRepository(Customer::class)->count([]);
+
+		self::assertResponseIsSuccessful();
+		self::assertSame(['found' => false], $payload);
+		self::assertSame($before, $after);
+	}
+
+	public function testResolveIsStoreScoped(): void
+	{
+		[$store, $token] = $this->createStoreWithToken();
+		[, $otherToken] = $this->createStoreWithToken();
+		$this->entityManager->persist((new Customer())
+			->setStore($store)
+			->setName('Jane')
+			->setPhone('+380501234567'));
+		$this->entityManager->flush();
+
+		self::assertTrue($this->post($token, ['phone' => '+380501234567'], '/api/storefront/v1/customers/resolve')['found']);
+		self::assertSame(['found' => false], $this->post($otherToken, ['phone' => '+380501234567'], '/api/storefront/v1/customers/resolve'));
+	}
+
 	/**
 	 * @param array<string, mixed> $payload
 	 *
 	 * @return array<string, mixed>
 	 */
-	private function post(string $token, array $payload): array
+	private function post(string $token, array $payload, string $uri = '/api/storefront/v1/customers/lookup'): array
 	{
-		$this->client->request('POST', '/api/storefront/v1/customers/lookup', [], [], [
+		$this->client->request('POST', $uri, [], [], [
 			'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
 			'CONTENT_TYPE' => 'application/json',
 		], json_encode($payload, JSON_THROW_ON_ERROR));

@@ -43,6 +43,16 @@ class CustomerRepository extends ServiceEntityRepository
 			->getOneOrNullResult();
 	}
 
+	public function findOneAvailableByStoreAndPublicId(Store $store, string $publicId): ?Customer
+	{
+		return $this->findAvailableByStoreQB($store)
+			->andWhere('customer.publicId = :publicId')
+			->setParameter('publicId', $publicId)
+			->setMaxResults(1)
+			->getQuery()
+			->getOneOrNullResult();
+	}
+
 	public function findOneAvailableByStoreAndEmail(Store $store, string $email): ?Customer
 	{
 		return $this->findAvailableByStoreQB($store)
