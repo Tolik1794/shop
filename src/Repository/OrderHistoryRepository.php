@@ -33,6 +33,26 @@ class OrderHistoryRepository extends ServiceEntityRepository
 			->getResult();
 	}
 
+	/**
+	 * Customer-safe status timeline for an order: only the order creation and status changes,
+	 * oldest first. Excludes comments, edits, entry changes and any internal note events. The
+	 * actor is intentionally not joined — customer-facing output never exposes who acted.
+	 *
+	 * @return OrderHistory[]
+	 */
+	public function findCustomerVisibleTimeline(Order $order): array
+	{
+		return $this->createQueryBuilder('orderHistory')
+			->andWhere('orderHistory.order = :order')
+			->andWhere('orderHistory.eventKey IN (:eventKeys)')
+			->setParameter('order', $order)
+			->setParameter('eventKeys', ['order.created', 'order.status_changed'])
+			->orderBy('orderHistory.occurredAt', 'ASC')
+			->addOrderBy('orderHistory.id', 'ASC')
+			->getQuery()
+			->getResult();
+	}
+
 	public function findLatestStatusChangeToStatus(Order $order, string $status): ?OrderHistory
 	{
 		$historyEntries = $this->createQueryBuilder('orderHistory')

@@ -1,0 +1,55 @@
+@startuml
+
+title Storefront customer account (resolve + orders)
+
+actor "Storefront backend" as Client
+participant "CustomerController" as CustomerCtl
+participant "CustomerOrderController" as OrderCtl
+participant "CustomerRepository" as Customers
+participant "OrderRepository" as Orders
+participant "StorefrontCustomerOrderAssembler" as Assembler
+participant "OrderHistoryRepository" as History
+database "PostgreSQL" as DB
+
+== Link account by phone ==
+Client -> CustomerCtl : POST /customers/resolve { phone }
+CustomerCtl -> Customers : findOneAvailableByStoreAndPhone(store, phone)
+Customers --> CustomerCtl : Customer | null
+CustomerCtl --> Client : { found, customer { publicId, ... } }\nno-store, never creates
+
+== List orders ==
+Client -> OrderCtl : GET /customers/{publicId}/orders?cursor&limit
+OrderCtl -> Customers : findOneAvailableByStoreAndPublicId(store, publicId)
+Customers --> OrderCtl : Customer | 404
+OrderCtl -> Orders : createStorefrontCustomerOrdersQB(store, customer)\nkeyset id < cursor, limit+1, FK only
+Orders --> OrderCtl : Order[] (store-scoped, newest first)
+OrderCtl -> Assembler : assembleList(orders)
+Assembler -> Orders : findEntriesPreviewByOrderIds(ids)\nitemsCount + name preview (no N+1)
+Assembler --> OrderCtl : CustomerOrderDto[]
+OrderCtl --> Client : CustomerOrderPage { items, nextCursor }\nreal OrderStatus
+
+== Order detail + timeline ==
+Client -> OrderCtl : GET /customers/{publicId}/orders/{orderPublicId}
+OrderCtl -> Customers : resolve customer (404)
+OrderCtl -> Orders : findOneStorefrontCustomerOrder(store, customer, orderPublicId)
+Orders --> OrderCtl : Order | 404 (foreign order/store)
+OrderCtl -> Assembler : assembleDetail(order)
+Assembler -> History : findCustomerVisibleTimeline(order)\nallowlist: order.created, order.status_changed
+History --> Assembler : OrderHistory[] (no actor/notes)
+Assembler --> OrderCtl : CustomerOrderDetail { items, delivery, timeline }
+OrderCtl --> Client : 200 details + status timeline
+
+note right of Assembler
+  Snapshots only (product/unit/price/delivery),
+  so historical orders keep original values.
+  Timeline exposes status + occurredAt only.
+end note
+
+note right of OrderCtl
+  Trust boundary: integration token authorizes
+  the storefront backend; OTP / phone ownership
+  is the storefront's responsibility.
+  Pull on-demand (no webhook push for MVP).
+end note
+
+@enduml

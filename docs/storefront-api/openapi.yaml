@@ -353,6 +353,70 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  /customers/{publicId}/orders:
+    get:
+      tags: [Customers]
+      operationId: listCustomerOrders
+      summary: List a customer's orders for the storefront customer account
+      description: >-
+        Returns the orders of the customer identified by publicId, scoped to the integration's
+        store (Order.customer FK only), newest first, with the real order status lifecycle.
+        Cursor/keyset paginated. The integration token authorizes the storefront backend;
+        verifying that the end user owns the account (OTP) is the storefront's responsibility.
+      parameters:
+        - $ref: '#/components/parameters/PublicId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of customer orders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerOrderPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /customers/{publicId}/orders/{orderPublicId}:
+    get:
+      tags: [Customers]
+      operationId: getCustomerOrder
+      summary: Get a single customer order with line snapshots and a status timeline
+      description: >-
+        Returns full details of one order that belongs to the customer (publicId) within the
+        store: line snapshots, delivery snapshot, real status and a customer-safe status timeline
+        (order creation and status changes only). Orders of another customer or store return 404.
+      parameters:
+        - $ref: '#/components/parameters/PublicId'
+        - name: orderPublicId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/PublicId'
+      responses:
+        '200':
+          description: Order details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerOrderDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /delivery/carriers:
     get:
       tags: [Delivery]
@@ -1333,6 +1397,136 @@ components:
           $ref: '#/components/schemas/Money'
         createdAt:
           $ref: '#/components/schemas/DateTime'
+    OrderStatus:
+      type: string
+      description: Full sales order status lifecycle exposed to the customer account.
+      enum:
+        - draft
+        - confirmed
+        - awaiting_stock
+        - ready_to_ship
+        - partially_shipped
+        - shipped
+        - delivered
+        - completed
+        - canceled
+        - partially_returned
+        - returned
+    CustomerOrderDelivery:
+      type: object
+      required: [type, carrier, cityRef, cityName, warehouseRef, warehouseName, address, payerType, codEnabled]
+      properties:
+        type:
+          type: [string, 'null']
+          enum: [warehouse, postomat, courier, manual, null]
+        carrier:
+          type: [string, 'null']
+        cityRef:
+          type: [string, 'null']
+        cityName:
+          type: [string, 'null']
+        warehouseRef:
+          type: [string, 'null']
+        warehouseName:
+          type: [string, 'null']
+        address:
+          type: [string, 'null']
+        payerType:
+          type: [string, 'null']
+          enum: [Sender, Recipient, ThirdPerson, null]
+        codEnabled:
+          type: boolean
+    CustomerOrder:
+      type: object
+      required: [publicId, number, status, total, createdAt, itemsCount, items, delivery]
+      properties:
+        publicId:
+          $ref: '#/components/schemas/PublicId'
+        number:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        total:
+          $ref: '#/components/schemas/Money'
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+        itemsCount:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          description: Preview of up to 3 product name snapshots.
+          maxItems: 3
+          items:
+            type: string
+        delivery:
+          oneOf:
+            - $ref: '#/components/schemas/CustomerOrderDelivery'
+            - type: 'null'
+    CustomerOrderPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomerOrder'
+        nextCursor:
+          oneOf:
+            - $ref: '#/components/schemas/Cursor'
+            - type: 'null'
+    CustomerOrderItem:
+      type: object
+      required: [productName, productCode, unitCode, unitName, quantity, unitPrice, totalPrice]
+      properties:
+        productName:
+          type: [string, 'null']
+        productCode:
+          type: [string, 'null']
+        unitCode:
+          type: [string, 'null']
+        unitName:
+          type: [string, 'null']
+        quantity:
+          type: string
+        unitPrice:
+          $ref: '#/components/schemas/Money'
+        totalPrice:
+          $ref: '#/components/schemas/Money'
+    OrderStatusTimelineEntry:
+      type: object
+      required: [status, occurredAt]
+      properties:
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        occurredAt:
+          $ref: '#/components/schemas/DateTime'
+    CustomerOrderDetail:
+      type: object
+      required: [publicId, number, status, total, createdAt, delivery, items, timeline]
+      properties:
+        publicId:
+          $ref: '#/components/schemas/PublicId'
+        number:
+          type: string
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        total:
+          $ref: '#/components/schemas/Money'
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+        delivery:
+          oneOf:
+            - $ref: '#/components/schemas/CustomerOrderDelivery'
+            - type: 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CustomerOrderItem'
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderStatusTimelineEntry'
     CatalogWebhook:
       type: object
       required: [id, type, store, latestCursor, occurredAt]

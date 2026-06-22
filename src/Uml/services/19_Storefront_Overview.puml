@@ -34,6 +34,17 @@ class DeliveryControllers <<controller>> {
   carriers, cities, warehouses
 }
 
+class CustomerAccountControllers <<controller>> {
+  POST customers/resolve
+  GET customers/{publicId}/orders
+  GET .../orders/{orderPublicId}
+}
+
+class CustomerOrderAssembler <<service>> {
+  list + detail DTOs
+  status timeline (allowlist)
+}
+
 class CatalogServices <<service>> {
   assemblers, CursorCodec
   outbox change stream
@@ -81,16 +92,19 @@ NginxEdge --> StorefrontApiFirewall
 StorefrontApiFirewall --> CatalogControllers
 StorefrontApiFirewall --> CheckoutOrderControllers
 StorefrontApiFirewall --> DeliveryControllers
+StorefrontApiFirewall --> CustomerAccountControllers
 
 CatalogControllers --> CatalogServices
 CheckoutOrderControllers --> CheckoutPricingCalculator
 CheckoutOrderControllers --> StorefrontOrderCreateHandler
 DeliveryControllers --> DeliveryServices
+CustomerAccountControllers --> CustomerOrderAssembler
 
 CatalogServices --> AdminData
 CheckoutPricingCalculator --> AdminData
 StorefrontOrderCreateHandler --> OrderManager
 DeliveryServices --> AdminData
+CustomerOrderAssembler --> AdminData
 OrderManager --> AdminData
 
 AdminData --> OutboxAndWebhook
@@ -114,7 +128,7 @@ end note
 note top of NginxEdge
   Detailed subsystem diagrams: 14 integration management,
   15 API security edge, 16 sync (outbox/webhook),
-  17 order creation, 18 delivery.
+  17 order creation, 18 delivery, 20 customer account.
 end note
 
 @enduml

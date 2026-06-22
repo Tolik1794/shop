@@ -89,6 +89,70 @@ class OrderRepository extends ServiceEntityRepository
 	}
 
 	/**
+	 * Storefront customer-account order list, scoped to a store and a single customer (FK only),
+	 * newest first. Caller applies keyset pagination on orders.id. Currency is fetch-joined for
+	 * money formatting; order entries are intentionally not joined to keep keyset + limit correct
+	 * (entry previews are loaded separately via {@see findEntriesPreviewByOrderIds()}).
+	 */
+	public function createStorefrontCustomerOrdersQB(Store $store, Customer $customer): QueryBuilder
+	{
+		return $this->createQueryBuilder('orders')
+			->innerJoin('orders.currency', 'currency')
+			->addSelect('currency')
+			->andWhere('orders.store = :store')
+			->andWhere('orders.customer = :customer')
+			->setParameter('store', $store)
+			->setParameter('customer', $customer)
+			->orderBy('orders.id', 'DESC');
+	}
+
+	/**
+	 * Single line preview per order id for the list endpoint, in one query (no N+1). Rows are
+	 * ordered so the caller can group by order id and keep the first few entries deterministically.
+	 *
+	 * @param int[] $orderIds
+	 *
+	 * @return array<int, array{oid: int, name: string|null}>
+	 */
+	public function findEntriesPreviewByOrderIds(array $orderIds): array
+	{
+		if ($orderIds === []) {
+			return [];
+		}
+
+		return $this->getEntityManager()->createQuery(
+			'SELECT IDENTITY(entry.order) AS oid, entry.productNameSnapshot AS name'
+			. ' FROM App\Entity\OrderEntry entry'
+			. ' WHERE IDENTITY(entry.order) IN (:orderIds)'
+			. ' ORDER BY entry.order ASC, entry.id ASC',
+		)
+			->setParameter('orderIds', $orderIds)
+			->getArrayResult();
+	}
+
+	/**
+	 * Resolves a single order by its public id that belongs to the given customer within the
+	 * store (FK only). Returns null for orders of another customer or store, so the controller
+	 * can answer 404 without leaking existence.
+	 */
+	public function findOneStorefrontCustomerOrder(Store $store, Customer $customer, string $orderPublicId): ?Order
+	{
+		return $this->createQueryBuilder('orders')
+			->innerJoin('orders.currency', 'currency')
+			->addSelect('currency')
+			->leftJoin('orders.orderEntries', 'orderEntry')
+			->addSelect('orderEntry')
+			->andWhere('orders.store = :store')
+			->andWhere('orders.customer = :customer')
+			->andWhere('orders.publicId = :orderPublicId')
+			->setParameter('store', $store)
+			->setParameter('customer', $customer)
+			->setParameter('orderPublicId', $orderPublicId)
+			->getQuery()
+			->getOneOrNullResult();
+	}
+
+	/**
 	 * Recent orders for a customer, newest first. Used by the quick customer history panel.
 	 *
 	 * @return Order[]

@@ -44,6 +44,29 @@ order PII keyed by customer. The integration token authorizes the **storefront b
 number** (OTP) lies with the storefront. The admin project never sends or verifies OTP and trusts the
 storefront's assertion that the phone was verified before these endpoints are called.
 
+## Storefront customer account orders
+
+Two read-only endpoints back the storefront customer account, keyed by the customer `publicId`:
+
+- `GET /api/storefront/v1/customers/{publicId}/orders` — the customer's orders, **scoped to the
+  integration's Store and the `Order.customer` FK only** (no phone-snapshot fallback), newest first,
+  with the **real** `OrderStatus` lifecycle (`draft, confirmed, awaiting_stock, ready_to_ship,
+  partially_shipped, shipped, delivered, completed, canceled, partially_returned, returned`). This is
+  deliberately different from `POST /orders`, whose `OrderDto` is draft-only. Cursor/keyset paginated
+  (`cursor`/`limit`, mirroring the catalog endpoints); each item carries `itemsCount`, a preview of up
+  to three product name snapshots, and a delivery summary. An unknown `publicId` returns `404`.
+- `GET /api/storefront/v1/customers/{publicId}/orders/{orderPublicId}` — full details of one order
+  that belongs to that customer within the Store: line snapshots, delivery snapshot, current status,
+  total, and a **status timeline**. The timeline is built from `OrderHistory` with an allowlist of
+  `order.created` and `order.status_changed` events only; comments, edits, entry changes, internal
+  notes and actor identities are never exposed. An order of another customer or Store returns `404`.
+
+Both endpoints are read-only and return PII keyed by customer, so the same **trust boundary** applies:
+the integration token authorizes the storefront backend, while OTP / phone ownership remains the
+storefront's responsibility. They are served under the general `storefront_api` edge rate limit.
+Sync model is pull-on-demand (the storefront fetches on account open); status push via the
+outbox/webhook pattern is a future enhancement and is not required for the account.
+
 ## Storefront delivery directory
 
 The delivery API exposes only carriers enabled for the authenticated Store:
