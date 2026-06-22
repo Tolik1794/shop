@@ -144,3 +144,24 @@ Storefront очікує саме ці форми відповідей (типи 
 `modular_furniture/shared/types/storefront.ts`). За будь-якої розбіжності між цим описом і
 фактичним контрактом адмінки — зупинити реалізацію відповідного шматка та узгодити
 розбіжність зі storefront-проєктом (правило з обох `AGENTS.md`).
+
+---
+
+## Follow-up (2026-06-22) — `carrierCode` у delivery snapshot (рекомендовано, не блокує)
+
+**Контекст:** storefront підставляє на checkout «останнє місце доставки» з історії
+замовлень. Щоб відновити вибір доставки, потрібен **код перевізника** (`carrierCode`), а
+поточний `CustomerOrderDelivery` віддає лише **назву** (`carrier`). Зараз storefront
+визначає код через зіставлення назви з `GET /delivery/carriers` (name → code), що працює,
+бо назви спільні, але крихке щодо локалізації/перейменувань.
+
+**Прохання:** додати поле `carrierCode: string | null` до `CustomerOrderDeliveryDto`
+(і в OpenAPI-схему `CustomerOrderDelivery`) — це той самий код перевізника, який storefront
+надсилав при створенні замовлення (наприклад `nova_poshta`). Якщо код є в order delivery
+snapshot — повертайте його; storefront віддасть йому перевагу над name-matching.
+
+- Файли: `src/Dto/Storefront/CustomerOrderDeliveryDto.php`,
+  `src/Service/Storefront/Order/StorefrontCustomerOrderAssembler.php`,
+  `docs/storefront-api/openapi.yaml`.
+- Зворотна сумісність: поле опційне; storefront вже приймає його як `carrierCode?` і має
+  fallback, тож реліз можна робити незалежно.
