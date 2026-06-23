@@ -57,16 +57,42 @@ final readonly class SendingPointResolver
 			throw ShippingDeclarationException::multipleSendingPoints();
 		}
 
-		$point = reset($points);
+		return $this->buildContext($account, reset($points), $shipment->getStore());
+	}
+
+	/**
+	 * Resolves the sending context for a single warehouse, without an inventory document.
+	 *
+	 * Used by per-warehouse delivery cost estimation, where one order is shipped as one
+	 * package per warehouse. Same enabled/active/store-ownership rules as {@see resolve()},
+	 * but scoped to the given warehouse instead of a shipment's lines.
+	 */
+	public function resolveForWarehouse(Warehouse $warehouse, CarrierAccount $account, ?Store $store): SendingPointContext
+	{
+		$point = $this->sendingPointRepository->findEnabledForAccountAndWarehouse($account, $warehouse);
+
+		if (!$point instanceof CarrierSendingPoint) {
+			throw ShippingDeclarationException::sendingPointMissing();
+		}
+
+		return $this->buildContext($account, $point, $store);
+	}
+
+	/**
+	 * Validates the resolved sending point is active and belongs to the store, then merges
+	 * its carrier-neutral settings into a {@see SendingPointContext}.
+	 */
+	private function buildContext(CarrierAccount $account, CarrierSendingPoint $point, ?Store $store): SendingPointContext
+	{
 		$warehouse = $point->getWarehouse();
 
 		if ($point->getStatus() !== ActiveStatusEnum::ACTIVE
-			|| $warehouse?->getStore()?->getId() !== $shipment->getStore()?->getId()
+			|| $warehouse?->getStore()?->getId() !== $store?->getId()
 		) {
 			throw ShippingDeclarationException::sendingPointUnavailable();
 		}
 
-		$settings = $this->buildSettings($account, $point, $shipment->getStore());
+		$settings = $this->buildSettings($account, $point, $store);
 
 		return new SendingPointContext($account, $point, $warehouse, $settings);
 	}

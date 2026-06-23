@@ -19,6 +19,7 @@ final readonly class CheckoutPreviewDto implements JsonSerializable
 		private array $issues,
 		private string $pricingFingerprint,
 		private string $expiresAt,
+		private ?DeliveryCostDto $delivery = null,
 	) {
 	}
 
@@ -33,6 +34,7 @@ final readonly class CheckoutPreviewDto implements JsonSerializable
 			'issues' => $this->issues,
 			'pricingFingerprint' => $this->pricingFingerprint,
 			'expiresAt' => $this->expiresAt,
+			'delivery' => $this->delivery,
 		];
 	}
 }

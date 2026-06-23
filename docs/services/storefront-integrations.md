@@ -18,6 +18,9 @@ snapshots, cart items and the fingerprint returned by `/checkout/preview`.
 - Order creation resolves the Store customer by normalized phone, creates one when absent,
   links it to the draft, and keeps the submitted values as immutable order snapshots.
   Existing customer master data is not overwritten by the public checkout.
+- Each stock-backed order entry is assigned the Store warehouse with the greatest available
+  quantity (`quantityOnHand - reservedQuantity`). Ties use the lowest warehouse ID. The warehouse
+  is still assigned when it cannot cover the whole line; no stock row leaves the entry unassigned.
 - Delivery values are snapshots; carrier directory validation is shared with checkout while
   delivery tariff pricing remains outside Storefront API v1.
 - `GET /api/storefront/v1/orders/by-client-id/{clientOrderId}` only resolves orders belonging

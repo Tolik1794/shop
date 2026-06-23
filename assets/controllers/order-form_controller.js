@@ -36,6 +36,12 @@ export default class extends Controller {
         'customerName',
         'customerLastName',
         'customerResults',
+        'deliveryCost',
+        'deliveryEstimate',
+        'deliveryEstimateTotal',
+        'deliveryEstimatePackages',
+        'deliveryEstimateWarnings',
+        'deliveryEstimateStatus',
     ]
 
     connect() {
@@ -44,6 +50,8 @@ export default class extends Controller {
         this.summaryTimeout = null
         this.summaryAbortController = null
         this.summaryRequestId = 0
+        this.deliveryEstimateAbortController = null
+        this.deliveryEstimateRequestId = 0
         this.customerSearchTimeout = null
         this.customerSearchAbortController = null
         this.customerSearchRequestId = 0
@@ -53,6 +61,7 @@ export default class extends Controller {
         this.element.addEventListener('product-search:add', this.addProduct.bind(this))
         this.element.addEventListener('order-entry:changed', this.entryChanged.bind(this))
         this.element.addEventListener('order-entry:remove', this.removeEntry.bind(this))
+        this.element.addEventListener('order-entry:split', this.splitEntry.bind(this))
         this.formTarget.addEventListener('change', this.changed.bind(this))
         document.addEventListener('click', this.closeCustomerResultsOnOutsideClick.bind(this))
 
@@ -294,6 +303,173 @@ export default class extends Controller {
         this.requestSummaryCalculation()
         this.toggleEmptyState()
         this.loadRelatedProducts(row)
+    }
+
+    splitEntry(event) {
+        const row = event.detail && event.detail.row
+        const warehouseSelect = row ? row.querySelector('[data-order-entry-target~="warehouse"]') : null
+        const quantityInput = row ? row.querySelector('[data-order-entry-target~="quantity"]') : null
+
+        if (!row || !warehouseSelect || !warehouseSelect.value || !quantityInput) {
+            return
+        }
+
+        const quantity = this.numberValue(quantityInput.value)
+        const selectedId = warehouseSelect.value
+        const usedWarehouseIds = new Set(
+            this.rowTargets
+                .filter((candidate) => candidate !== row && candidate.dataset.productId === row.dataset.productId)
+                .map((candidate) => candidate.querySelector('[data-order-entry-target~="warehouse"]')?.value)
+                .filter(Boolean)
+        )
+        const options = Array.from(warehouseSelect.options)
+            .filter((option) => (
+                option.value
+                && !usedWarehouseIds.has(option.value)
+                && this.numberValue(option.dataset.available) > 0
+            ))
+            .map((option) => ({
+                id: option.value,
+                available: this.numberValue(option.dataset.available),
+                selected: option.value === selectedId,
+            }))
+            .sort((left, right) => {
+                if (left.selected !== right.selected) {
+                    return left.selected ? -1 : 1
+                }
+
+                return right.available - left.available || Number(left.id) - Number(right.id)
+            })
+
+        if (!options.some((option) => !option.selected)) {
+            return
+        }
+
+        let remaining = quantity
+        const allocations = []
+        options.forEach((option) => {
+            if (remaining <= 0) {
+                return
+            }
+
+            const allocated = Math.min(option.available, remaining)
+            if (allocated > 0) {
+                allocations.push({warehouseId: option.id, quantity: allocated})
+                remaining -= allocated
+            }
+        })
+
+        if (remaining > 0 && row.dataset.allowBackorders !== '1') {
+            return
+        }
+
+        if (remaining > 0) {
+            const selectedAllocation = allocations.find((allocation) => allocation.warehouseId === selectedId)
+            if (selectedAllocation) {
+                selectedAllocation.quantity += remaining
+            } else {
+                allocations.unshift({warehouseId: selectedId, quantity: remaining})
+            }
+        }
+
+        if (allocations.length < 2) {
+            return
+        }
+
+        const selectedAllocation = allocations.find((allocation) => allocation.warehouseId === selectedId)
+        const orderedAllocations = selectedAllocation
+            ? [selectedAllocation, ...allocations.filter((allocation) => allocation !== selectedAllocation)]
+            : allocations
+
+        row.dataset.distributed = '1'
+        this.applyEntryAllocation(row, orderedAllocations[0])
+        let insertAfter = row
+        orderedAllocations.slice(1).forEach((allocation) => {
+            const newRow = this.createRow()
+            this.copyEntryForAllocation(row, newRow, allocation)
+            newRow.dataset.distributed = '1'
+            insertAfter.after(newRow)
+            insertAfter = newRow
+            this.initializeRow(newRow)
+            this.loadRelatedProducts(newRow)
+        })
+
+        this.requestSummaryCalculation()
+        this.toggleEmptyState()
+    }
+
+    applyEntryAllocation(row, allocation) {
+        const warehouseSelect = row.querySelector('[data-order-entry-target~="warehouse"]')
+        const quantityInput = row.querySelector('[data-order-entry-target~="quantity"]')
+        const batchInput = row.querySelector('[data-order-entry-target~="warehouseStockBatch"]')
+        const sourceLabel = row.querySelector('[data-order-entry-target~="sourceLabel"]')
+        const availableTarget = row.querySelector('[data-order-entry-target~="available"]')
+
+        if (warehouseSelect) {
+            warehouseSelect.value = String(allocation.warehouseId)
+            const option = warehouseSelect.selectedOptions[0]
+            row.dataset.available = option ? (option.dataset.available || '0') : '0'
+            if (sourceLabel) {
+                sourceLabel.textContent = option ? (option.dataset.warehouseName || option.textContent) : ''
+            }
+            if (availableTarget) {
+                availableTarget.textContent = this.formatQuantity(
+                    this.numberValue(row.dataset.available),
+                    row.dataset.unitPrecision
+                )
+            }
+            warehouseSelect.dispatchEvent(new Event('change', {bubbles: true}))
+        }
+        if (quantityInput) {
+            quantityInput.value = this.formatQuantity(allocation.quantity, row.dataset.unitPrecision)
+            quantityInput.dispatchEvent(new Event('input', {bubbles: true}))
+        }
+        row.dataset.batchId = ''
+        if (batchInput) {
+            batchInput.value = ''
+        }
+    }
+
+    copyEntryForAllocation(sourceRow, targetRow, allocation) {
+        const copySelect = (targetName) => {
+            const source = sourceRow.querySelector(`[data-order-entry-target~="${targetName}"]`)
+            const target = targetRow.querySelector(`[data-order-entry-target~="${targetName}"]`)
+            if (!source || !target) {
+                return
+            }
+
+            target.innerHTML = source.innerHTML
+            target.value = source.value
+        }
+        const copyValue = (targetName) => {
+            const source = sourceRow.querySelector(`[data-order-entry-target~="${targetName}"]`)
+            const target = targetRow.querySelector(`[data-order-entry-target~="${targetName}"]`)
+            if (source && target) {
+                target.value = source.value
+            }
+        }
+        const copyText = (targetName) => {
+            const source = sourceRow.querySelector(`[data-order-entry-target~="${targetName}"]`)
+            const target = targetRow.querySelector(`[data-order-entry-target~="${targetName}"]`)
+            if (source && target) {
+                target.textContent = source.textContent
+            }
+        }
+
+        const selectTargets = ['product', 'warehouse', 'source', 'discountMode', 'discountRule']
+        const valueTargets = ['unitPrice', 'discountPercent']
+        const textTargets = ['productLabel', 'productMeta', 'sourceMeta', 'unitLabel']
+        const datasetKeys = ['productId', 'weight', 'volume', 'sourceType', 'unitPrecision', 'allowBackorders']
+
+        selectTargets.forEach(copySelect)
+        valueTargets.forEach(copyValue)
+        textTargets.forEach(copyText)
+        datasetKeys.forEach((key) => {
+            targetRow.dataset[key] = sourceRow.dataset[key] || ''
+        })
+        targetRow.dataset.batchId = ''
+
+        this.applyEntryAllocation(targetRow, allocation)
     }
 
     loadRelatedProducts(row) {
@@ -862,6 +1038,137 @@ export default class extends Controller {
 
         if (this.hasSummaryTarget) {
             this.summaryTarget.classList.toggle('is-loading', isLoading)
+        }
+    }
+
+    recalculateDelivery() {
+        const url = this.formTarget.dataset.orderFormDeliveryEstimateUrl
+
+        if (!url) {
+            return
+        }
+
+        if (this.deliveryEstimateAbortController) {
+            this.deliveryEstimateAbortController.abort()
+        }
+
+        this.deliveryEstimateAbortController = new AbortController()
+        const requestId = ++this.deliveryEstimateRequestId
+        this.setDeliveryEstimateLoading(true)
+
+        fetch(url, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+            body: JSON.stringify(this.buildDeliveryEstimatePayload()),
+            signal: this.deliveryEstimateAbortController.signal,
+        })
+            .then((response) => response.json())
+            .then((data) => {
+                if (requestId === this.deliveryEstimateRequestId) {
+                    this.applyDeliveryEstimate(data)
+                }
+            })
+            .catch((error) => {
+                if (requestId === this.deliveryEstimateRequestId && error.name !== 'AbortError') {
+                    this.renderDeliveryEstimateError()
+                }
+            })
+            .finally(() => {
+                if (requestId === this.deliveryEstimateRequestId) {
+                    this.setDeliveryEstimateLoading(false)
+                }
+            })
+    }
+
+    buildDeliveryEstimatePayload() {
+        const fieldValue = (suffix) => {
+            const field = this.formTarget.querySelector(`[name$="[${suffix}]"]`)
+
+            return field ? field.value : ''
+        }
+
+        const codField = this.formTarget.querySelector('[name$="[codEnabled]"]')
+
+        const entries = this.rowTargets
+            .map((row) => {
+                const productSelect = row.querySelector('[data-order-entry-target~="product"]')
+                const warehouseSelect = row.querySelector('[data-order-entry-target~="warehouse"]')
+                const quantityInput = row.querySelector('[data-order-entry-target~="quantity"]')
+                const lineTotal = row.querySelector('[data-order-entry-target~="lineTotal"]')
+
+                return {
+                    productId: (productSelect && productSelect.value) || row.dataset.productId || '',
+                    warehouseId: warehouseSelect ? warehouseSelect.value : '',
+                    quantity: quantityInput ? quantityInput.value : '',
+                    lineTotal: lineTotal ? String(this.numberValue(lineTotal.textContent)) : '',
+                }
+            })
+            .filter((entry) => entry.productId)
+
+        return {
+            carrierId: fieldValue('deliveryCarrier'),
+            cityRef: fieldValue('deliveryCityRef'),
+            warehouseRef: fieldValue('deliveryWarehouseRef'),
+            cityName: fieldValue('deliveryCityName'),
+            address: fieldValue('deliveryAddress'),
+            payerType: fieldValue('deliveryPayerType'),
+            currency: this.currentCurrency(),
+            codEnabled: codField ? codField.checked : false,
+            entries,
+        }
+    }
+
+    applyDeliveryEstimate(data) {
+        const currency = (data && data.currency) || this.currentCurrency()
+        const successful = Boolean(data && data.successful && data.totalCost)
+
+        // Only a fully successful estimate is persisted with the order.
+        if (this.hasDeliveryCostTarget) {
+            this.deliveryCostTarget.value = successful ? data.totalCost : ''
+        }
+
+        if (this.hasDeliveryEstimateTotalTarget) {
+            this.deliveryEstimateTotalTarget.textContent = data && data.totalCost
+                ? `${this.formatMoney(data.totalCost)} ${currency}`.trim()
+                : '—'
+        }
+
+        if (this.hasDeliveryEstimatePackagesTarget) {
+            const packages = (data && data.packages) || []
+            this.deliveryEstimatePackagesTarget.innerHTML = packages
+                .map((entry) => {
+                    const detail = entry.cost
+                        ? `${this.formatMoney(entry.cost)} ${currency}`.trim()
+                        : (entry.error || '')
+
+                    return `<li class="d-flex align-items-center justify-content-between gap-2"><span>${this.escapeHtml(entry.warehouse || '')}</span><span class="text-muted">${this.escapeHtml(detail)}</span></li>`
+                })
+                .join('')
+        }
+
+        if (this.hasDeliveryEstimateWarningsTarget) {
+            const warnings = (data && data.warnings) || []
+            this.deliveryEstimateWarningsTarget.innerHTML = warnings
+                .map((warning) => `<div>${this.escapeHtml(warning)}</div>`)
+                .join('')
+            this.deliveryEstimateWarningsTarget.classList.toggle('d-none', warnings.length === 0)
+        }
+    }
+
+    renderDeliveryEstimateError() {
+        if (this.hasDeliveryEstimateWarningsTarget) {
+            this.deliveryEstimateWarningsTarget.innerHTML = `<div>${this.escapeHtml(trans('delivery.cost.error', 'Could not recalculate delivery cost.'))}</div>`
+            this.deliveryEstimateWarningsTarget.classList.remove('d-none')
+        }
+    }
+
+    setDeliveryEstimateLoading(isLoading) {
+        if (this.hasDeliveryEstimateStatusTarget) {
+            this.deliveryEstimateStatusTarget.classList.toggle('d-none', !isLoading)
+        }
+
+        if (this.hasDeliveryEstimateTarget) {
+            this.deliveryEstimateTarget.classList.toggle('is-loading', isLoading)
         }
     }
 

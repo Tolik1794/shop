@@ -149,6 +149,12 @@ class OrderType extends AbstractType
 			->add('codEnabled', CheckboxType::class, [
 				'required' => false,
 				'label' => 'delivery.address.cod',
+			])
+			// Last recalculated carrier delivery cost; written by the order-form controller
+			// after a successful estimate and persisted with the order.
+			->add('deliveryCost', HiddenType::class, [
+				'required' => false,
+				'attr' => ['data-order-form-target' => 'deliveryCost'],
 			]);
 
 		// Only operators with the dedicated permission may change the delivery payer.
@@ -217,6 +223,11 @@ class OrderType extends AbstractType
 			if ($type === DeliveryAddressType::MANUAL->value || $type === DeliveryAddressType::COURIER->value) {
 				$data['deliveryWarehouseRef'] = null;
 				$data['deliveryWarehouseName'] = null;
+			}
+
+			// An empty hidden delivery cost must clear the column, not store an empty string.
+			if (array_key_exists('deliveryCost', $data) && (string) $data['deliveryCost'] === '') {
+				$data['deliveryCost'] = null;
 			}
 
 			$event->setData($data);

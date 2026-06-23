@@ -159,6 +159,48 @@ class WarehouseStockRepository extends ServiceEntityRepository
 		return $available;
 	}
 
+	/**
+	 * Select one warehouse per product, preferring the greatest currently available
+	 * quantity (on hand minus reserved). Warehouse ID provides deterministic tie-breaking.
+	 *
+	 * @param int[] $productIds
+	 *
+	 * @return array<int, Warehouse> productId => warehouse
+	 */
+	public function findPreferredWarehousesByStore(Store $store, array $productIds): array
+	{
+		if ($productIds === []) {
+			return [];
+		}
+
+		$stocks = $this->createQueryBuilder('warehouseStock')
+			->innerJoin('warehouseStock.warehouse', 'warehouse')
+			->addSelect('(warehouseStock.quantityOnHand - warehouseStock.reservedQuantity) AS HIDDEN availableQuantity')
+			->andWhere('warehouse.store = :store')
+			->andWhere('warehouseStock.product IN (:productIds)')
+			->setParameter('store', $store)
+			->setParameter('productIds', array_values($productIds))
+			->orderBy('availableQuantity', 'DESC')
+			->addOrderBy('warehouse.id', 'ASC')
+			->getQuery()
+			->getResult();
+
+		$warehouses = [];
+		foreach ($stocks as $stock) {
+			if (!$stock instanceof WarehouseStock) {
+				continue;
+			}
+
+			$productId = $stock->getProduct()?->getId();
+			$warehouse = $stock->getWarehouse();
+			if ($productId !== null && $warehouse instanceof Warehouse && !isset($warehouses[$productId])) {
+				$warehouses[$productId] = $warehouse;
+			}
+		}
+
+		return $warehouses;
+	}
+
 	public function getIndexPage(WarehouseStock $warehouseStock, int $limit = 20): int
 	{
 		$product = $warehouseStock->getProduct();

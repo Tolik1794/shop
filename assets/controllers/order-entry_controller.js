@@ -1,5 +1,15 @@
 import {Controller} from '@hotwired/stimulus'
 
+function trans(key, fallback, parameters = {}) {
+    let value = window.adminTranslations && window.adminTranslations[key] ? window.adminTranslations[key] : fallback
+
+    Object.entries(parameters).forEach(([name, replacement]) => {
+        value = value.replace(`%${name}%`, replacement)
+    })
+
+    return value
+}
+
 export default class extends Controller {
     static targets = [
         'row',
@@ -15,6 +25,8 @@ export default class extends Controller {
         'available',
         'unitLabel',
         'availabilityWarning',
+        'availabilityWarningText',
+        'splitButton',
         'quantity',
         'unitPrice',
         'discountMode',
@@ -105,7 +117,15 @@ export default class extends Controller {
 
     updateWarehouseVisibility() {
         if (this.hasWarehouseFieldTarget) {
-            this.warehouseFieldTarget.classList.toggle('d-none', this.element.dataset.sourceType !== 'production')
+            const isProduction = this.element.dataset.sourceType === 'production'
+            const isMissingStockWarehouse = this.element.dataset.sourceType === 'stock'
+                && (!this.hasWarehouseTarget || !this.warehouseTarget.value)
+            const isFillingMissingWarehouse = this.element.dataset.sourceType === 'stock'
+                && this.element.dataset.warehouseEditable === '1'
+            this.warehouseFieldTarget.classList.toggle(
+                'd-none',
+                !isProduction && !isMissingStockWarehouse && !isFillingMissingWarehouse
+            )
         }
     }
 
@@ -114,15 +134,25 @@ export default class extends Controller {
         const warehouse = this.hasWarehouseTarget ? this.warehouseTarget.selectedOptions[0] : null
         const selectedSource = this.hasSourceTarget ? this.sourceTarget.selectedOptions[0] : null
         const sourceLabel = selectedSource ? selectedSource.textContent : sourceType
+        const available = warehouse && warehouse.value ? this.numberValue(warehouse.dataset.available) : 0
+        const warehouseName = warehouse && warehouse.value
+            ? (warehouse.dataset.warehouseName || warehouse.textContent)
+            : ''
 
         this.element.dataset.sourceType = sourceType
+        this.element.dataset.available = String(available)
+        this.setWarehouseStockBatch('')
         if (this.hasSourceMetaTarget) {
             this.sourceMetaTarget.textContent = sourceLabel
         }
         if (this.hasSourceLabelTarget) {
-            this.sourceLabelTarget.textContent = warehouse && warehouse.value
-                ? warehouse.textContent
-                : sourceLabel
+            this.sourceLabelTarget.textContent = warehouseName || trans('order.warehouse.not_selected', 'Warehouse not selected')
+        }
+        if (this.hasAvailableTarget) {
+            this.availableTarget.textContent = this.formatQuantity(
+                available,
+                this.element.dataset.unitPrecision || '4'
+            )
         }
         this.updateAvailabilityVisibility()
         this.updateWarehouseVisibility()
@@ -185,8 +215,33 @@ export default class extends Controller {
     recalculate() {
         const quantity = this.numberValue(this.quantityTarget.value)
         const available = this.numberValue(this.element.dataset.available || '0')
+        const warehouseMissing = this.element.dataset.sourceType === 'stock'
+            && (!this.hasWarehouseTarget || !this.warehouseTarget.value)
+        const insufficient = !warehouseMissing && this.element.dataset.sourceType === 'stock' && quantity > available
 
-        this.availabilityWarningTarget.classList.toggle('d-none', !(available > 0 && quantity > available))
+        if (this.hasAvailabilityWarningTarget) {
+            this.availabilityWarningTarget.classList.toggle('d-none', !warehouseMissing && !insufficient)
+        }
+        if (this.hasAvailabilityWarningTextTarget) {
+            if (warehouseMissing) {
+                this.availabilityWarningTextTarget.textContent = trans('order.warehouse.select_required', 'Select a warehouse.')
+            } else if (insufficient) {
+                this.availabilityWarningTextTarget.textContent = trans(
+                    'order.warehouse.insufficient',
+                    'Available %available% of %quantity% · missing %missing%',
+                    {
+                        available: this.formatQuantity(available, this.element.dataset.unitPrecision || '4'),
+                        quantity: this.formatQuantity(quantity, this.element.dataset.unitPrecision || '4'),
+                        missing: this.formatQuantity(quantity - available, this.element.dataset.unitPrecision || '4'),
+                    }
+                )
+            } else {
+                this.availabilityWarningTextTarget.textContent = ''
+            }
+        }
+        if (this.hasSplitButtonTarget) {
+            this.splitButtonTarget.classList.toggle('d-none', !insufficient || !this.hasAlternativeWarehouseStock())
+        }
 
         const selectedProduct = this.productTarget.selectedOptions[0]
         if (selectedProduct && selectedProduct.value && this.hasProductLabelTarget) {
@@ -200,6 +255,46 @@ export default class extends Controller {
         }
 
         this.updateDiscountMeta()
+    }
+
+    split(event) {
+        event.preventDefault()
+        this.dispatch('split', {detail: {row: this.element}})
+    }
+
+    hasAlternativeWarehouseStock() {
+        if (!this.hasWarehouseTarget || this.element.dataset.distributed === '1') {
+            return false
+        }
+
+        const usedWarehouseIds = new Set(
+            Array.from(this.element.closest('[data-controller~="order-form"]')?.querySelectorAll('[data-order-entry-target~="row"]') || [])
+                .filter((row) => row !== this.element && row.dataset.productId === this.element.dataset.productId)
+                .map((row) => row.querySelector('[data-order-entry-target~="warehouse"]')?.value)
+                .filter(Boolean)
+        )
+
+        const availableOptions = Array.from(this.warehouseTarget.options).filter((option) => (
+            option.value
+            && !usedWarehouseIds.has(option.value)
+            && this.numberValue(option.dataset.available) > 0
+        ))
+        const hasAlternative = availableOptions.some((option) => option.value !== this.warehouseTarget.value)
+        const totalAvailable = availableOptions.reduce(
+            (total, option) => total + this.numberValue(option.dataset.available),
+            0
+        )
+        const quantity = this.hasQuantityTarget ? this.numberValue(this.quantityTarget.value) : 0
+
+        return hasAlternative
+            && (this.element.dataset.allowBackorders === '1' || totalAvailable >= quantity)
+    }
+
+    setWarehouseStockBatch(batchId) {
+        this.element.dataset.batchId = batchId ? String(batchId) : ''
+        if (this.hasWarehouseStockBatchTarget) {
+            this.warehouseStockBatchTarget.value = batchId ? String(batchId) : ''
+        }
     }
 
     syncDiscount(target) {

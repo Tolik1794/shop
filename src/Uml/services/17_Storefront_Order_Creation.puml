@@ -7,6 +7,7 @@ participant "OrderController" as Controller
 participant "StorefrontOrderCreateHandler" as Handler
 participant "CheckoutPricingCalculator" as Checkout
 participant "CustomerRepository" as Customers
+participant "WarehouseStockRepository" as Stocks
 participant "OrderManager" as Manager
 database "PostgreSQL" as DB
 
@@ -23,8 +24,10 @@ else new request
     Checkout --> Handler : current fingerprint/issues
     Handler -> Customers : exact phone lookup\nor create Store customer
     Customers --> Handler : linked Customer
+    Handler -> Stocks : preferred warehouse per product\nmax(on hand - reserved), ID tie-break
+    Stocks --> Handler : warehouse map
     Handler -> Manager : createDraft + saveStorefrontOrder
-    Manager -> DB : Order + Customer link + COD\nentries + integration history
+    Manager -> DB : Order + Customer link + COD\nentries with warehouse + integration history
     Handler --> Controller : replayed=false
 end
 

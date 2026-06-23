@@ -33,14 +33,17 @@ use Symfony\Component\Validator\Constraints\GreaterThan;
 use Symfony\Component\Validator\Constraints\GreaterThanOrEqual;
 use Symfony\Component\Validator\Constraints\LessThanOrEqual;
 use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 class OrderEntryType extends AbstractType
 {
 	public function __construct(
 		private readonly ProductRepository $productRepository,
 		private readonly WarehouseStockBatchRepository $warehouseStockBatchRepository,
+		private readonly WarehouseRepository $warehouseRepository,
 		private readonly QuantityFormatter $quantityFormatter,
 		private readonly ProductDiscountResolver $productDiscountResolver,
+		private readonly TranslatorInterface $translator,
 	)
 	{
 	}
@@ -61,18 +64,6 @@ class OrderEntryType extends AbstractType
 				'attr' => [
 					'data-order-entry-target' => 'source',
 					'data-action' => 'change->order-entry#sourceChanged',
-				],
-			])
-			->add('warehouse', EntityType::class, [
-				'class' => Warehouse::class,
-				'query_builder' => fn(WarehouseRepository $repository) => $options['store'] instanceof Store
-					? $repository->findAvailableByStoreQB($options['store'])->orderBy('warehouse.name', 'ASC')
-					: $repository->createQueryBuilder('warehouse')->andWhere('1 = 0'),
-				'choice_label' => 'name',
-				'required' => false,
-				'attr' => [
-					'class' => 'select2',
-					'data-order-entry-target' => 'warehouse',
 				],
 			])
 			->add('unitPrice', NumberType::class, [
@@ -103,6 +94,7 @@ class OrderEntryType extends AbstractType
 			$product = $orderEntry?->getProduct();
 
 			$this->addWarehouseStockBatchField($event->getForm(), $orderEntry);
+			$this->addWarehouseField($event->getForm(), $options['store'], $product);
 			$this->addProductField($event->getForm(), $product);
 			$this->addQuantityField($event->getForm(), $product, $orderEntry);
 			$this->addDiscountFields($event->getForm(), $product, $orderEntry, $options['store']);
@@ -119,8 +111,17 @@ class OrderEntryType extends AbstractType
 
 			if ($orderEntry?->getId() !== null) {
 				$data['fulfillmentSource'] = $orderEntry->getFulfillmentSource()->value;
-				if ($orderEntry->getFulfillmentSource() !== OrderEntryFulfillmentSource::PRODUCTION) {
+				if (
+					$orderEntry->getFulfillmentSource() !== OrderEntryFulfillmentSource::PRODUCTION
+					&& $orderEntry->getWarehouse() instanceof Warehouse
+				) {
 					$data['warehouse'] = $orderEntry->getWarehouse()?->getId();
+				} elseif (
+					$orderEntry->getFulfillmentSource() === OrderEntryFulfillmentSource::STOCK
+					&& $orderEntry->getWarehouse() === null
+					&& !empty($data['warehouse'])
+				) {
+					$data['warehouseStockBatchId'] = null;
 				}
 				$event->setData($data);
 			} elseif (empty($data['fulfillmentSource'])) {
@@ -149,6 +150,7 @@ class OrderEntryType extends AbstractType
 					$data['fulfillmentSource'] = OrderEntryFulfillmentSource::SERVICE->value;
 					$event->setData($data);
 				}
+				$this->addWarehouseField($event->getForm(), $options['store'], $product);
 				$this->addProductField($event->getForm(), $product);
 				$this->addQuantityField($event->getForm(), $product, $orderEntry);
 				$this->addDiscountFields($event->getForm(), $product, $orderEntry, $options['store']);
@@ -170,6 +172,78 @@ class OrderEntryType extends AbstractType
 			$batch = $batchId ? $this->warehouseStockBatchRepository->find($batchId) : null;
 			$orderEntry->setWarehouseStockBatch($batch instanceof WarehouseStockBatch ? $batch : null);
 		});
+	}
+
+	private function addWarehouseField(FormBuilderInterface|FormInterface $form, ?Store $store, ?Product $product): void
+	{
+		$warehouses = $store instanceof Store
+			? $this->warehouseRepository->findAvailableByStoreQB($store)->getQuery()->getResult()
+			: [];
+		$availableByWarehouse = [];
+
+		if ($product instanceof Product && $store instanceof Store) {
+			foreach ($product->getWarehouseStocks() as $warehouseStock) {
+				$warehouse = $warehouseStock->getWarehouse();
+				if (!$warehouse instanceof Warehouse || $warehouse->getStore()?->getId() !== $store->getId()) {
+					continue;
+				}
+
+				$availableByWarehouse[(int) $warehouse->getId()] = max(
+					0.0,
+					(float) $warehouseStock->getQuantityOnHand() - (float) $warehouseStock->getReservedQuantity(),
+				);
+			}
+		}
+
+		usort($warehouses, static function (Warehouse $left, Warehouse $right) use ($availableByWarehouse): int {
+			$availableComparison = ($availableByWarehouse[(int) $right->getId()] ?? 0.0)
+				<=> ($availableByWarehouse[(int) $left->getId()] ?? 0.0);
+
+			return $availableComparison !== 0
+				? $availableComparison
+				: strnatcasecmp((string) $left->getName(), (string) $right->getName());
+		});
+
+		$recommendedId = $warehouses !== [] && $product instanceof Product ? $warehouses[0]->getId() : null;
+		$precision = $this->quantityFormatter->precisionForProduct($product);
+		$unit = $product?->getUnit()?->getCode() ?? '';
+		$availabilityLabel = $this->translator->trans('admin.order.fields.availability');
+		$recommendedLabel = $this->translator->trans('admin.order.warehouse.recommended');
+
+		$form->add('warehouse', EntityType::class, [
+			'class' => Warehouse::class,
+			'choices' => $warehouses,
+			'choice_label' => static function (Warehouse $warehouse) use (
+				$availableByWarehouse,
+				$precision,
+				$unit,
+				$availabilityLabel,
+				$recommendedLabel,
+				$recommendedId,
+			): string {
+				$available = number_format($availableByWarehouse[(int) $warehouse->getId()] ?? 0.0, $precision, '.', '');
+
+				return sprintf(
+					'%s · %s: %s%s%s',
+					$warehouse->getName(),
+					$availabilityLabel,
+					$available,
+					$unit !== '' ? ' ' . $unit : '',
+					$warehouse->getId() === $recommendedId ? ' · ' . $recommendedLabel : '',
+				);
+			},
+			'choice_attr' => static fn (Warehouse $warehouse): array => [
+				'data-available' => number_format($availableByWarehouse[(int) $warehouse->getId()] ?? 0.0, 4, '.', ''),
+				'data-warehouse-name' => (string) $warehouse->getName(),
+				'data-recommended' => $warehouse->getId() === $recommendedId ? '1' : '0',
+			],
+			'placeholder' => 'Select warehouse',
+			'required' => false,
+			'attr' => [
+				'class' => 'select2',
+				'data-order-entry-target' => 'warehouse',
+			],
+		]);
 	}
 
 	private function addWarehouseStockBatchField(FormBuilderInterface|FormInterface $form, ?OrderEntry $orderEntry = null): void

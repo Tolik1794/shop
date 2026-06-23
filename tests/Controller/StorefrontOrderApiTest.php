@@ -72,6 +72,7 @@ final class StorefrontOrderApiTest extends WebTestCase
 		self::assertInstanceOf(Customer::class, $order->getCustomer());
 		self::assertSame('+380501234567', $order->getCustomer()?->getPhone());
 		self::assertCount(1, $order->getOrderEntries());
+		self::assertInstanceOf(Warehouse::class, $order->getOrderEntries()->first()->getWarehouse());
 		self::assertCount(0, $order->getOrderEntries()->first()->getStockReservations());
 		self::assertCount(0, $order->getOrderEntries()->first()->getProductionOrders());
 
@@ -248,12 +249,84 @@ final class StorefrontOrderApiTest extends WebTestCase
 		self::assertSame('checkout_changed', $problem['code']);
 	}
 
+	public function testAssignsWarehouseWithGreatestAvailableStockEvenWhenItDoesNotCoverWholeLine(): void
+	{
+		[$store, $token] = $this->createStoreWithToken();
+		$product = $this->persistProduct($store);
+		$firstStock = $product->getWarehouseStocks()->first();
+		self::assertInstanceOf(WarehouseStock::class, $firstStock);
+		$firstStock->setQuantityOnHand('10.0000')->setReservedQuantity('9.0000');
+		$preferredWarehouse = (new Warehouse())->setStore($store)->setName('Preferred WH ' . uniqid());
+		$this->entityManager->persist($preferredWarehouse);
+		$this->entityManager->persist((new WarehouseStock())
+			->setWarehouse($preferredWarehouse)->setProduct($product)
+			->setAverageCost('10.0000')->setQuantityOnHand('8.0000')->setReservedQuantity('2.0000'));
+		$this->entityManager->flush();
+		$clientOrderId = 'client-order-preferred-warehouse-' . uniqid();
+		$request = $this->validRequest($token, $product, $clientOrderId, '7');
+
+		$this->postOrder($token, $request, 'idempotency-preferred-warehouse-' . uniqid());
+
+		self::assertResponseStatusCodeSame(201);
+		$this->entityManager->clear();
+		$order = $this->entityManager->getRepository(Order::class)->findOneBy(['clientOrderId' => $clientOrderId]);
+		self::assertSame($preferredWarehouse->getId(), $order?->getOrderEntries()->first()->getWarehouse()?->getId());
+		self::assertCount(0, $order?->getOrderEntries()->first()->getStockReservations() ?? []);
+	}
+
+	public function testWarehouseSelectionUsesDeterministicIdTieBreak(): void
+	{
+		[$store, $token] = $this->createStoreWithToken();
+		$product = $this->persistProduct($store);
+		$firstStock = $product->getWarehouseStocks()->first();
+		self::assertInstanceOf(WarehouseStock::class, $firstStock);
+		$secondWarehouse = (new Warehouse())->setStore($store)->setName('Tie WH ' . uniqid());
+		$this->entityManager->persist($secondWarehouse);
+		$this->entityManager->persist((new WarehouseStock())
+			->setWarehouse($secondWarehouse)->setProduct($product)
+			->setAverageCost('10.0000')->setQuantityOnHand('5.0000')->setReservedQuantity('0.0000'));
+		$this->entityManager->flush();
+		$firstWarehouseId = $firstStock->getWarehouse()?->getId();
+		$clientOrderId = 'client-order-warehouse-tie-' . uniqid();
+
+		$this->postOrder(
+			$token,
+			$this->validRequest($token, $product, $clientOrderId),
+			'idempotency-warehouse-tie-' . uniqid(),
+		);
+
+		self::assertResponseStatusCodeSame(201);
+		$this->entityManager->clear();
+		$order = $this->entityManager->getRepository(Order::class)->findOneBy(['clientOrderId' => $clientOrderId]);
+		self::assertSame($firstWarehouseId, $order?->getOrderEntries()->first()->getWarehouse()?->getId());
+	}
+
+	public function testBackorderWithoutWarehouseStockKeepsWarehouseEmpty(): void
+	{
+		[$store, $token] = $this->createStoreWithToken();
+		$store->setAllowBackorders(true);
+		$product = $this->persistProduct($store, false);
+		$this->entityManager->flush();
+		$clientOrderId = 'client-order-no-warehouse-' . uniqid();
+
+		$this->postOrder(
+			$token,
+			$this->validRequest($token, $product, $clientOrderId),
+			'idempotency-no-warehouse-' . uniqid(),
+		);
+
+		self::assertResponseStatusCodeSame(201);
+		$this->entityManager->clear();
+		$order = $this->entityManager->getRepository(Order::class)->findOneBy(['clientOrderId' => $clientOrderId]);
+		self::assertNull($order?->getOrderEntries()->first()->getWarehouse());
+	}
+
 	/**
 	 * @return array<string, mixed>
 	 */
-	private function validRequest(string $token, Product $product, string $clientOrderId): array
+	private function validRequest(string $token, Product $product, string $clientOrderId, string $quantity = '1'): array
 	{
-		$items = [['productPublicId' => $product->getPublicId(), 'quantity' => '1']];
+		$items = [['productPublicId' => $product->getPublicId(), 'quantity' => $quantity]];
 		$this->client->request('POST', '/api/storefront/v1/checkout/preview', [], [], [
 			'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
 			'CONTENT_TYPE' => 'application/json',
@@ -358,7 +431,7 @@ final class StorefrontOrderApiTest extends WebTestCase
 			->setName($warehouseName)->setType(CarrierReferenceWarehouse::TYPE_BRANCH));
 	}
 
-	private function persistProduct(Store $store): Product
+	private function persistProduct(Store $store, bool $withStock = true): Product
 	{
 		$category = (new Category())->setStore($store)->setName('Cat ' . uniqid())->setLevel(1);
 		$this->entityManager->persist($category);
@@ -374,11 +447,15 @@ final class StorefrontOrderApiTest extends WebTestCase
 			->setPrice('100.0000')->setPriceBase('100.0000')
 			->setValidFrom(new DateTimeImmutable('-1 day'))
 			->setProduct($product)->setCurrency($store->getBaseCurrency())->setStore($store));
-		$warehouse = (new Warehouse())->setStore($store)->setName('WH ' . uniqid());
-		$this->entityManager->persist($warehouse);
-		$this->entityManager->persist((new WarehouseStock())
-			->setWarehouse($warehouse)->setProduct($product)
-			->setAverageCost('10.0000')->setQuantityOnHand('5.0000')->setReservedQuantity('0.0000'));
+		if ($withStock) {
+			$warehouse = (new Warehouse())->setStore($store)->setName('WH ' . uniqid());
+			$this->entityManager->persist($warehouse);
+			$stock = (new WarehouseStock())
+				->setWarehouse($warehouse)->setProduct($product)
+				->setAverageCost('10.0000')->setQuantityOnHand('5.0000')->setReservedQuantity('0.0000');
+			$product->addWarehouseStock($stock);
+			$this->entityManager->persist($stock);
+		}
 
 		return $product;
 	}

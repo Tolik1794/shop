@@ -681,6 +681,12 @@ admin:
       material: 'Матеріал'
       unavailable: 'Без складського залишку'
       undefined: 'Не визначено'
+    warehouse:
+      not_selected: 'Склад не обрано'
+      select_required: 'Оберіть склад.'
+      recommended: 'Рекомендовано'
+      insufficient: 'Доступно %available% із %quantity% · бракує %missing%'
+      split_action: 'Розподілити по складах'
     origin:
       admin: 'Адмінка'
       storefront: 'Клієнтський сайт'
@@ -1588,6 +1594,25 @@ delivery:
         bulk_summary: 'Декларації: створено %created%, пропущено %skipped%, помилок %failed%.'
         status_refreshed: 'Статус оновлено.'
         status_unchanged: 'Статус без змін.'
+    cost:
+        title: 'Вартість доставки'
+        recalculate: 'Перерахувати вартість доставки'
+        total: 'Вартість доставки'
+        error: 'Не вдалося перерахувати вартість доставки.'
+        package:
+            missing_params: 'Немає ваги/габаритів.'
+            failed: 'Перевізник не зміг розрахувати цю посилку.'
+        warning:
+            carrier_no_pricing: 'Обраний перевізник не надає розрахунку вартості.'
+            carrier_not_enabled: 'Обраний перевізник не підключений для цього магазину.'
+            no_carrier: 'Оберіть перевізника, щоб розрахувати вартість.'
+            no_destination: 'Оберіть місто доставки, щоб розрахувати вартість.'
+            no_packages: 'Додайте хоча б один товар зі складом, щоб розрахувати вартість доставки.'
+            no_warehouse: 'Не обрано склад для: %products%. Вартість доставки для них неможливо розрахувати.'
+            missing_params: 'Неможливо розрахувати посилку зі складу «%warehouse%»: немає ваги/габаритів для: %products%.'
+            package_error: 'Посилка зі складу «%warehouse%»: %message%'
+            invalid_request: 'Некоректний запит на розрахунок доставки.'
+            storefront_origin: 'Склад-відправник не налаштовано, тому вартість доставки поки неможливо розрахувати.'
 
 external_api_request:
   title: 'Зовнішні API-запити'

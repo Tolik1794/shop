@@ -3,6 +3,8 @@
 namespace App\Service\Delivery;
 
 use App\Entity\InventoryDocument;
+use App\Entity\Order;
+use App\Entity\Store;
 use App\Service\Delivery\Dto\DeliveryShipmentRequest;
 use App\Service\Delivery\Dto\ShipmentParcel;
 use App\Service\Delivery\Dto\ShipmentParty;
@@ -42,30 +44,6 @@ class DeliveryShipmentRequestFactory
 			$settings['codAmount'] = $shipment->getTotalAmount();
 		}
 
-		$sender = new ShipmentParty(
-			name: $this->stringOrNull($settings['senderName'] ?? null) ?? $store?->getName(),
-			phone: $this->stringOrNull($settings['senderPhone'] ?? null) ?? $store?->getPhone(),
-			email: $this->stringOrNull($settings['senderEmail'] ?? null) ?? $store?->getEmail(),
-			city: $this->stringOrNull($settings['senderCity'] ?? null),
-			address: $this->stringOrNull($settings['senderAddress'] ?? null),
-			attributes: $settings,
-		);
-
-		// Structured carrier references chosen on the order flow straight to the provider.
-		$recipientAttributes = array_filter([
-			'cityRef' => $order?->getDeliveryCityRef(),
-			'warehouseRef' => $order?->getDeliveryWarehouseRef(),
-		], static fn (?string $value): bool => $value !== null && $value !== '');
-
-		$recipient = new ShipmentParty(
-			name: $order?->getCustomerNameSnapshot(),
-			phone: $order?->getCustomerPhoneSnapshot(),
-			email: $order?->getCustomerEmailSnapshot(),
-			city: $order?->getDeliveryCityName(),
-			address: $order?->getDeliveryAddress(),
-			attributes: $recipientAttributes,
-		);
-
 		$parcels = [];
 		foreach ($shipment->getLines() as $line) {
 			$product = $line->getProduct();
@@ -80,13 +58,74 @@ class DeliveryShipmentRequestFactory
 			);
 		}
 
-		return new DeliveryShipmentRequest(
-			sender: $sender,
-			recipient: $recipient,
+		return $this->buildRequest(
+			store: $store,
+			recipient: $this->recipientFromOrder($order),
+			settings: $settings,
 			parcels: $parcels,
 			declaredValue: $shipment->getTotalAmount(),
 			currencyCode: $shipment->getCurrency()?->getCode() ?? $order?->getCurrency()?->getCode(),
 			reference: $shipment->getNumber(),
+		);
+	}
+
+	/**
+	 * Builds the recipient party from an order's structured delivery refs and snapshots.
+	 */
+	private function recipientFromOrder(?Order $order): ShipmentParty
+	{
+		// Structured carrier references chosen on the order flow straight to the provider.
+		$recipientAttributes = array_filter([
+			'cityRef' => $order?->getDeliveryCityRef(),
+			'warehouseRef' => $order?->getDeliveryWarehouseRef(),
+		], static fn (?string $value): bool => $value !== null && $value !== '');
+
+		return new ShipmentParty(
+			name: $order?->getCustomerNameSnapshot(),
+			phone: $order?->getCustomerPhoneSnapshot(),
+			email: $order?->getCustomerEmailSnapshot(),
+			city: $order?->getDeliveryCityName(),
+			address: $order?->getDeliveryAddress(),
+			attributes: $recipientAttributes,
+		);
+	}
+
+	/**
+	 * Assembles a carrier-neutral {@see DeliveryShipmentRequest} from already-resolved parts.
+	 *
+	 * Shared by the inventory-document path ({@see build()}) and by per-warehouse delivery
+	 * cost estimation, where parcels, declared value and COD are computed per package by the
+	 * caller. Sender comes from the merged $settings (sending point/contact).
+	 *
+	 * @param ShipmentParcel[]     $parcels
+	 * @param array<string, mixed> $settings merged carrier-neutral sender/shipment options
+	 */
+	public function buildRequest(
+		?Store $store,
+		ShipmentParty $recipient,
+		array $settings,
+		array $parcels,
+		?string $declaredValue = null,
+		?string $currencyCode = null,
+		?string $reference = null,
+	): DeliveryShipmentRequest
+	{
+		$sender = new ShipmentParty(
+			name: $this->stringOrNull($settings['senderName'] ?? null) ?? $store?->getName(),
+			phone: $this->stringOrNull($settings['senderPhone'] ?? null) ?? $store?->getPhone(),
+			email: $this->stringOrNull($settings['senderEmail'] ?? null) ?? $store?->getEmail(),
+			city: $this->stringOrNull($settings['senderCity'] ?? null),
+			address: $this->stringOrNull($settings['senderAddress'] ?? null),
+			attributes: $settings,
+		);
+
+		return new DeliveryShipmentRequest(
+			sender: $sender,
+			recipient: $recipient,
+			parcels: $parcels,
+			declaredValue: $declaredValue,
+			currencyCode: $currencyCode,
+			reference: $reference,
 			options: $settings,
 		);
 	}

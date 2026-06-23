@@ -59,11 +59,28 @@ class CarrierAccountManager <<service>> {
 
 class SendingPointResolver <<service>> {
 	+ resolve(shipment, account): SendingPointContext
+	+ resolveForWarehouse(warehouse, account, store): SendingPointContext
 	.. merges defaults account -> point -> storeLink ..
 }
 
 class DeliveryShipmentRequestFactory <<service>> {
 	+ build(shipment, settings): DeliveryShipmentRequest
+	+ buildRequest(store, recipient, settings, parcels, ...): DeliveryShipmentRequest
+}
+
+class DeliveryCostCalculator <<service>> {
+	+ calculate(DeliveryCostRequest): DeliveryCostQuote
+	.. read-only; one package per sending warehouse ..
+	.. sums priced packages; COD per package ..
+	.. unpriceable packages -> warnings ..
+}
+
+interface StorefrontDeliveryOriginResolverInterface <<deferred>> {
+	+ resolvePackages(store, items): DeliveryCostPackage[]
+}
+
+class StorefrontDeliveryCostEstimator <<service>> {
+	+ estimate(store, selection, items): DeliveryCostQuote
 }
 
 class CarrierReferenceSyncService <<service>> {
@@ -123,6 +140,14 @@ CarrierAccountManager --> CredentialCipher
 CarrierAccountManager --> CarrierAccount
 SendingPointResolver --> CarrierSendingPoint
 
+DeliveryCostCalculator --> DeliveryProviderRegistry
+DeliveryCostCalculator --> CarrierAccountManager
+DeliveryCostCalculator --> SendingPointResolver
+DeliveryCostCalculator --> DeliveryShipmentRequestFactory
+DeliveryCostCalculator --> DeliveryPricingProviderInterface : getPrice per package
+StorefrontDeliveryCostEstimator --> StorefrontDeliveryOriginResolverInterface : packages
+StorefrontDeliveryCostEstimator --> DeliveryCostCalculator
+
 CarrierReferenceSyncService --> DeliveryProviderRegistry
 CarrierReferenceSyncService --> CarrierAccountManager
 CarrierReferenceSyncService --> Cache : writes
@@ -140,6 +165,14 @@ note right of UkrposhtaProvider
   Adding a carrier = one driver implementing the core
   interface (+ optional capabilities). No core / page
   changes; carrier-specific fields stay in the driver.
+end note
+
+note bottom of DeliveryCostCalculator
+  Shared by the admin order form (packages grouped by each
+  line's warehouse) and the storefront checkout. Storefront
+  origin policy is deferred behind the interface; until a
+  real resolver exists the storefront cost is unavailable
+  and not folded into the cart total.
 end note
 
 @enduml

@@ -233,7 +233,11 @@
 
             <section class="order-show-section">
                 <h6>{{ 'admin.order.sections.delivery'|trans }}</h6>
-                <p class="mb-0">{{ delivery_address is not empty ? delivery_address : empty_text }}</p>
+                <p class="mb-1">{{ delivery_address is not empty ? delivery_address : empty_text }}</p>
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <span class="text-muted">{{ 'delivery.cost.total'|trans }}</span>
+                    <strong>{{ entity.deliveryCost is not null ? entity.deliveryCost|money ~ ' ' ~ currency_code : dash_text }}</strong>
+                </div>
             </section>
 
             <section class="order-show-section order-show-section-wide">

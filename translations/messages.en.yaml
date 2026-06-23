@@ -653,6 +653,12 @@ admin:
       material: 'Material'
       unavailable: 'No warehouse stock'
       undefined: 'Not defined'
+    warehouse:
+      not_selected: 'Warehouse not selected'
+      select_required: 'Select a warehouse.'
+      recommended: 'Recommended'
+      insufficient: 'Available %available% of %quantity% · missing %missing%'
+      split_action: 'Distribute across warehouses'
     origin:
       admin: 'Admin'
       storefront: 'Storefront'
@@ -1200,6 +1206,25 @@ delivery:
         bulk_summary: 'Declarations: %created% created, %skipped% skipped, %failed% failed.'
         status_refreshed: 'Status updated.'
         status_unchanged: 'Status is unchanged.'
+    cost:
+        title: 'Delivery cost'
+        recalculate: 'Recalculate delivery cost'
+        total: 'Delivery cost'
+        error: 'Could not recalculate delivery cost.'
+        package:
+            missing_params: 'Missing weight/dimensions.'
+            failed: 'The carrier could not quote this package.'
+        warning:
+            carrier_no_pricing: 'The selected carrier does not provide price estimates.'
+            carrier_not_enabled: 'The selected carrier is not enabled for this store.'
+            no_carrier: 'Select a delivery carrier to estimate the cost.'
+            no_destination: 'Select a delivery city to estimate the cost.'
+            no_packages: 'Add at least one product with a warehouse to estimate delivery cost.'
+            no_warehouse: 'No warehouse is selected for: %products%. Their delivery cost cannot be estimated.'
+            missing_params: 'Cannot estimate the package from “%warehouse%”: missing weight/dimensions for: %products%.'
+            package_error: 'Package from “%warehouse%”: %message%'
+            invalid_request: 'Invalid delivery estimate request.'
+            storefront_origin: 'The sending warehouse is not configured, so delivery cost cannot be estimated yet.'
 
 external_api_request:
   title: 'External API requests'

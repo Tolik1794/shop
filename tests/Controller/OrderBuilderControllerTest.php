@@ -1663,6 +1663,155 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertSelectorCount(2, '[data-order-form-target~="entries"] [data-order-entry-target~="warehouseField"].d-none');
 	}
 
+	public function testStockEntryWithoutWarehouseShowsCompactWarehouseChoiceWithAvailability(): void
+	{
+		$this->client->loginUser($this->createUser('order-builder-missing-warehouse-ui-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('order-builder-missing-warehouse-ui-store-' . uniqid());
+		$customer = $this->createCustomer($store);
+		$product = $this->createProduct($store, 'Missing warehouse product');
+		$recommendedWarehouse = $this->createWarehouse($store);
+		$otherWarehouse = $this->createWarehouse($store);
+		$this->createWarehouseStock($recommendedWarehouse, $product, '8.0000', '2.0000');
+		$this->createWarehouseStock($otherWarehouse, $product, '5.0000', '1.0000');
+		$order = (new Order())
+			->setStore($store)
+			->setCustomer($customer)
+			->setCurrency($store->getBaseCurrency())
+			->setNumber('SO-missing-warehouse-ui-' . uniqid());
+		$entry = $this->orderEntry($product, OrderEntryFulfillmentSource::STOCK);
+		$order->addOrderEntry($entry);
+		$this->entityManager->persist($order);
+		$this->entityManager->persist($entry);
+		$this->entityManager->flush();
+
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/order/%d/edit', $store->getId(), $order->getId()));
+
+		self::assertResponseIsSuccessful();
+		self::assertSelectorExists('[data-source-type="stock"] [data-order-entry-target~="warehouseField"]:not(.d-none)');
+		self::assertSelectorTextContains('[data-order-entry-target~="sourceLabel"]', 'Warehouse not selected');
+		$options = $crawler->filter('[data-order-entry-target~="warehouse"] option[value]');
+		self::assertSame((string) $recommendedWarehouse->getId(), $options->eq(1)->attr('value'));
+		self::assertSame('6.0000', $options->eq(1)->attr('data-available'));
+		self::assertSame('1', $options->eq(1)->attr('data-recommended'));
+		self::assertStringContainsString('Recommended', $options->eq(1)->text());
+		self::assertSame((string) $otherWarehouse->getId(), $options->eq(2)->attr('value'));
+	}
+
+	public function testExistingStockEntryWithoutWarehouseCanReceiveWarehouseOnce(): void
+	{
+		$this->client->loginUser($this->createUser('order-builder-missing-warehouse-submit-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('order-builder-missing-warehouse-submit-store-' . uniqid());
+		$customer = $this->createCustomer($store);
+		$product = $this->createProduct($store, 'Assignable warehouse product');
+		$warehouse = $this->createWarehouse($store);
+		$warehouseStock = $this->createWarehouseStock($warehouse, $product, '5.0000');
+		$batch = $this->createWarehouseStockBatch($warehouseStock, '5.0000', '10.0000', '2026-01-01 00:00:00');
+		$order = (new Order())
+			->setStore($store)
+			->setCustomer($customer)
+			->setCurrency($store->getBaseCurrency())
+			->setNumber('SO-assign-warehouse-' . uniqid());
+		$entry = $this->orderEntry($product, OrderEntryFulfillmentSource::STOCK);
+		$order->addOrderEntry($entry);
+		$this->entityManager->persist($order);
+		$this->entityManager->persist($entry);
+		$this->entityManager->flush();
+
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/order/%d/edit', $store->getId(), $order->getId()));
+		$token = $crawler->filter('input[name="order[_token]"]')->attr('value');
+		$version = $crawler->filter('input[name="order[version]"]')->attr('value');
+
+		$this->client->request('POST', sprintf('/admin/store/%d/order/%d/edit', $store->getId(), $order->getId()), [
+			'order' => [
+				'version' => $version,
+				'customer' => $customer->getId(),
+				'customerPhone' => $customer->getPhone(),
+				'customerName' => $customer->getName(),
+				'customerLastName' => $customer->getLastName(),
+				'currency' => $store->getBaseCurrency()?->getCode(),
+				'orderEntries' => [[
+					'fulfillmentSource' => OrderEntryFulfillmentSource::PRODUCTION->value,
+					'warehouse' => $warehouse->getId(),
+					'warehouseStockBatchId' => $batch->getId(),
+					'quantity' => '1',
+					'unitPrice' => '10.0000',
+				]],
+				'_token' => $token,
+			],
+		]);
+
+		self::assertResponseRedirects(sprintf('/admin/store/%d/order/?id=%d', $store->getId(), $order->getId()));
+		$savedOrder = $this->entityManager->getRepository(Order::class)->find($order->getId());
+		self::assertInstanceOf(Order::class, $savedOrder);
+		self::assertSame(OrderEntryFulfillmentSource::STOCK, $savedOrder->getOrderEntries()->first()->getFulfillmentSource());
+		self::assertSame($warehouse->getId(), $savedOrder->getOrderEntries()->first()->getWarehouse()?->getId());
+		self::assertNull($savedOrder->getOrderEntries()->first()->getWarehouseStockBatch());
+	}
+
+	public function testMissingWarehouseEntryCanBeSavedAsRowsDistributedAcrossWarehouses(): void
+	{
+		$this->client->loginUser($this->createUser('order-builder-distributed-warehouse-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('order-builder-distributed-warehouse-store-' . uniqid());
+		$customer = $this->createCustomer($store);
+		$product = $this->createProduct($store, 'Distributed warehouse product');
+		$firstWarehouse = $this->createWarehouse($store);
+		$secondWarehouse = $this->createWarehouse($store);
+		$this->createWarehouseStock($firstWarehouse, $product, '5.0000');
+		$this->createWarehouseStock($secondWarehouse, $product, '3.0000');
+		$order = (new Order())
+			->setStore($store)
+			->setCustomer($customer)
+			->setCurrency($store->getBaseCurrency())
+			->setNumber('SO-distributed-warehouse-' . uniqid());
+		$entry = $this->orderEntry($product, OrderEntryFulfillmentSource::STOCK)->setQuantity('8.0000');
+		$order->addOrderEntry($entry);
+		$this->entityManager->persist($order);
+		$this->entityManager->persist($entry);
+		$this->entityManager->flush();
+
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/order/%d/edit', $store->getId(), $order->getId()));
+		$token = $crawler->filter('input[name="order[_token]"]')->attr('value');
+		$version = $crawler->filter('input[name="order[version]"]')->attr('value');
+
+		$this->client->request('POST', sprintf('/admin/store/%d/order/%d/edit', $store->getId(), $order->getId()), [
+			'order' => [
+				'version' => $version,
+				'customer' => $customer->getId(),
+				'customerPhone' => $customer->getPhone(),
+				'customerName' => $customer->getName(),
+				'customerLastName' => $customer->getLastName(),
+				'currency' => $store->getBaseCurrency()?->getCode(),
+				'orderEntries' => [
+					[
+						'fulfillmentSource' => OrderEntryFulfillmentSource::STOCK->value,
+						'warehouse' => $firstWarehouse->getId(),
+						'quantity' => '5',
+						'unitPrice' => '10.0000',
+					],
+					[
+						'product' => $product->getId(),
+						'fulfillmentSource' => OrderEntryFulfillmentSource::STOCK->value,
+						'warehouse' => $secondWarehouse->getId(),
+						'quantity' => '3',
+						'unitPrice' => '10.0000',
+					],
+				],
+				'_token' => $token,
+			],
+		]);
+
+		self::assertResponseRedirects(sprintf('/admin/store/%d/order/?id=%d', $store->getId(), $order->getId()));
+		$savedOrder = $this->entityManager->getRepository(Order::class)->find($order->getId());
+		self::assertInstanceOf(Order::class, $savedOrder);
+		self::assertCount(2, $savedOrder->getOrderEntries());
+		$entriesByWarehouse = [];
+		foreach ($savedOrder->getOrderEntries() as $savedEntry) {
+			$entriesByWarehouse[$savedEntry->getWarehouse()?->getId()] = $savedEntry->getQuantity();
+		}
+		self::assertSame('5.0000', $entriesByWarehouse[$firstWarehouse->getId()] ?? null);
+		self::assertSame('3.0000', $entriesByWarehouse[$secondWarehouse->getId()] ?? null);
+	}
+
 	public function testExistingOrderEntryFulfillmentSourceCannotBeChangedBySubmit(): void
 	{
 		$this->client->loginUser($this->createUser('order-builder-entry-source-submit-admin-' . uniqid() . '@example.com'));

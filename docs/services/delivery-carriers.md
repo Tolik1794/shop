@@ -16,7 +16,10 @@ declarations/waybills (ТТН), track statuses and cancel through carrier APIs.
 | Per-store config lifecycle | `App\Service\Delivery\StoreDeliveryCarrierManager` |
 | Dispatch resolution | `App\Service\Delivery\DispatchContextResolver` + `DispatchAccessChecker` |
 | Request building | `App\Service\Delivery\DeliveryShipmentRequestFactory` |
+| Sending point resolution | `App\Service\Delivery\SendingPointResolver` (`resolve` per shipment, `resolveForWarehouse` per package) |
 | Orchestration | `App\Service\Delivery\ShippingDeclarationService` |
+| Delivery cost estimation | `App\Service\Delivery\Cost\DeliveryCostCalculator` (+ `DeliveryCostRequest`/`DeliveryCostPackage`/`DeliveryCostQuote`) |
+| Storefront origin policy | `App\Service\Storefront\Delivery\StorefrontDeliveryOriginResolverInterface` (deferred: `DeferredStorefrontDeliveryOriginResolver`) + `StorefrontDeliveryCostEstimator` |
 | Status polling | `App\Service\Delivery\ShippingStatusUpdater` + `app:delivery:refresh-statuses` |
 | API request history | `App\Service\ExternalApi\ExternalApiRequestRecorder` |
 
@@ -43,6 +46,40 @@ See `src/Uml/database/12_Delivery.puml`.
 External HTTP never runs inside a DB transaction, so row locks are never held across
 network I/O. Conflict exceptions are thrown outside `wrapInTransaction` (otherwise
 Doctrine closes the EntityManager and a bulk run would abort).
+
+## Delivery cost estimation (recalculation)
+
+`DeliveryCostCalculator` is a shared, carrier-neutral, read-only estimator (no
+transactions, no persistence) used by both the admin order form and the storefront
+checkout. It receives a `DeliveryCostRequest`: the store, carrier, destination
+delivery selection (carrier refs + recipient), COD/payer choices and a list of
+`DeliveryCostPackage` (one per sending warehouse).
+
+For each package it resolves the warehouse to a sending point
+(`SendingPointResolver::resolveForWarehouse`), builds a `DeliveryShipmentRequest`
+(`DeliveryShipmentRequestFactory::buildRequest`) with per-package parcels and COD
+amount, and calls the provider's `getPrice`. Priced packages are summed; packages that
+cannot be priced become warnings instead of failing the whole request:
+
+- product missing weight, line without a warehouse, no enabled sending point for the
+  warehouse, carrier without a pricing capability, or missing destination city.
+
+`DeliveryCostQuote.successful` is true only when every package is priced; otherwise the
+total is partial (or null) and `warnings` explains why. The shipment-document path
+(`ShippingDeclarationService::estimatePrice`) is unchanged and still prices a single
+posted shipment; the two paths now share the same request-building seam.
+
+- **Admin**: `POST /api/admin/store/{store_id}/order/delivery-estimate`
+  (`OrderDeliveryEstimateController`, permission `order.edit`) recomputes from the live
+  order form, grouping line items by their chosen warehouse. A fully successful total is
+  stored in `Order.deliveryCost` (hidden form field) and shown on the order.
+- **Storefront**: `CheckoutPreviewController` calls `StorefrontDeliveryCostEstimator`
+  after delivery validation and returns an informational `delivery` block. The sending
+  warehouse policy is intentionally deferred behind
+  `StorefrontDeliveryOriginResolverInterface`; the placeholder
+  `DeferredStorefrontDeliveryOriginResolver` returns no packages, so the cost is reported
+  as unavailable until a real origin resolver is implemented. The cost is **not** folded
+  into the cart total/pricing fingerprint until then.
 
 ## Invariants
 

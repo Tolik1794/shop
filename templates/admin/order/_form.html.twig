@@ -35,6 +35,7 @@
                     'data-order-form-target': 'form',
                     'data-order-form-summary-url': path('app_api_admin_order_summary', {store_id: app.request.attributes.get('store_id')}),
                     'data-order-form-customer-search-url': path('app_api_admin_order_customer_search', {store_id: app.request.attributes.get('store_id')}),
+                    'data-order-form-delivery-estimate-url': path('app_api_admin_order_delivery_estimate', {store_id: app.request.attributes.get('store_id')}),
                     'data-action': 'submit->order-form#validate'
                 }
             }) }}
@@ -42,7 +43,11 @@
                 {{ include('admin/order/_summary.html.twig') }}
 
                 <template data-order-form-target="prototype">
-                    {{ include('admin/order/_entry_row.html.twig', {entry: form.orderEntries.vars.prototype, currency: form.currency.vars.data|default(null)}) }}
+                    {{ include('admin/order/_entry_row.html.twig', {
+                        entry: form.orderEntries.vars.prototype,
+                        currency: form.currency.vars.data|default(null),
+                        allow_backorders: entity.store.allowBackorders
+                    }) }}
                 </template>
 
                 {% if form.version is defined %}

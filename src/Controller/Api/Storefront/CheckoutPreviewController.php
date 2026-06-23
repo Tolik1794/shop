@@ -4,11 +4,13 @@ namespace App\Controller\Api\Storefront;
 
 use App\Dto\Storefront\CheckoutPreviewDto;
 use App\Dto\Storefront\CheckoutIssueDto;
+use App\Dto\Storefront\DeliveryCostDto;
 use App\Security\Storefront\StorefrontApiUser;
 use App\Service\Storefront\Catalog\StorefrontCatalogFormatter;
 use App\Service\Storefront\Catalog\StorefrontStoreResolver;
 use App\Service\Storefront\Checkout\CheckoutPricingCalculator;
 use App\Service\Storefront\Delivery\StorefrontCartMeasurementCalculator;
+use App\Service\Storefront\Delivery\StorefrontDeliveryCostEstimator;
 use App\Service\Storefront\Delivery\StorefrontDeliveryValidator;
 use App\Service\Storefront\ProblemDetailsFactory;
 use App\Service\Storefront\StorefrontApiRequest;
@@ -33,6 +35,7 @@ final class CheckoutPreviewController extends AbstractController
 		private readonly CheckoutPricingCalculator $calculator,
 		private readonly StorefrontDeliveryValidator $deliveryValidator,
 		private readonly StorefrontCartMeasurementCalculator $measurementCalculator,
+		private readonly StorefrontDeliveryCostEstimator $deliveryCostEstimator,
 		private readonly ProblemDetailsFactory $problems,
 	) {
 	}
@@ -61,6 +64,7 @@ final class CheckoutPreviewController extends AbstractController
 		$result = $this->calculator->preview($store, $items);
 		$issues = $result->issues;
 		$canCreateOrder = $result->canCreateOrder;
+		$deliveryCost = null;
 		$delivery = $payload['delivery'] ?? null;
 		if ($delivery !== null) {
 			$measurement = $this->measurementCalculator->calculate($store, $items);
@@ -73,6 +77,11 @@ final class CheckoutPreviewController extends AbstractController
 			if ($deliveryValidation->violations !== []) {
 				$issues[] = new CheckoutIssueDto('delivery_invalid', null, $deliveryValidation->violations[0]['message']);
 				$canCreateOrder = false;
+			} elseif ($deliveryValidation->selection !== null) {
+				// Informational delivery cost estimate; not folded into the cart total/fingerprint
+				// until a storefront origin resolver determines the sending warehouse(s).
+				$quote = $this->deliveryCostEstimator->estimate($store, $deliveryValidation->selection, $items);
+				$deliveryCost = DeliveryCostDto::fromQuote($quote);
 			}
 		}
 
@@ -85,6 +94,7 @@ final class CheckoutPreviewController extends AbstractController
 			$issues,
 			$result->pricingFingerprint,
 			StorefrontCatalogFormatter::utc(new DateTimeImmutable('+' . self::TTL_SECONDS . ' seconds')),
+			$deliveryCost,
 		));
 	}
 

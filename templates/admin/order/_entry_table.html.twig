@@ -13,7 +13,11 @@
 
         <div class="order-entry-list" data-order-form-target="entries">
             {% for entry in form.orderEntries %}
-                {{ include('admin/order/_entry_row.html.twig', {entry: entry, currency: form.currency.vars.data|default(null)}) }}
+                {{ include('admin/order/_entry_row.html.twig', {
+                    entry: entry,
+                    currency: form.currency.vars.data|default(null),
+                    allow_backorders: entity.store.allowBackorders
+                }) }}
             {% endfor %}
         </div>
         <div class="order-entries-empty text-center text-muted {{ form.orderEntries|length > 0 ? 'd-none' : '' }}" data-order-form-target="emptyState">

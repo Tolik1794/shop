@@ -96,6 +96,10 @@ class Order implements WorkflowSubjectInterface
 	#[ORM\Column]
 	private bool $codEnabled = false;
 
+	/** Last estimated carrier delivery cost in the carrier currency; null when never recalculated. */
+	#[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 4, nullable: true)]
+	private ?string $deliveryCost = null;
+
 	#[ORM\Column(type: Types::DECIMAL, precision: 14, scale: 4)]
 	private ?string $totalAmount = null;
 
@@ -292,6 +296,8 @@ class Order implements WorkflowSubjectInterface
 	public function setDeliveryPayerType(?DeliveryPayerType $deliveryPayerType): self { $this->deliveryPayerType = $deliveryPayerType; return $this; }
 	public function isCodEnabled(): bool { return $this->codEnabled; }
 	public function setCodEnabled(bool $codEnabled): self { $this->codEnabled = $codEnabled; return $this; }
+	public function getDeliveryCost(): ?string { return $this->deliveryCost; }
+	public function setDeliveryCost(?string $deliveryCost): self { $this->deliveryCost = $deliveryCost; return $this; }
 	public function getTotalAmount(): ?string { return $this->totalAmount; }
 	public function setTotalAmount(string $totalAmount): self { $this->totalAmount = $totalAmount; return $this; }
 	public function getTotalAmountBase(): ?string { return $this->totalAmountBase; }

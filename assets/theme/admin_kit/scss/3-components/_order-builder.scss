@@ -676,6 +676,19 @@
 		white-space: nowrap;
 	}
 
+	.order-entry-availability-warning {
+		.btn-link {
+			font-size: inherit;
+			font-weight: 600;
+			text-decoration: none;
+		}
+
+		.btn-link:hover,
+		.btn-link:focus {
+			text-decoration: underline;
+		}
+	}
+
 	.order-entry-main {
 		[data-order-entry-target="lineTotal"],
 		[data-order-entry-target="discountAmount"],

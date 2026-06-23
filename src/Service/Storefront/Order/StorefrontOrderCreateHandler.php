@@ -15,6 +15,7 @@ use App\Repository\OrderRepository;
 use App\Repository\CustomerRepository;
 use App\Repository\ProductRepository;
 use App\Repository\StorefrontIntegrationRepository;
+use App\Repository\WarehouseStockRepository;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\Storefront\Checkout\CheckoutPricingCalculator;
 use App\Service\Storefront\Delivery\StorefrontCartMeasurementCalculator;
@@ -31,6 +32,7 @@ final class StorefrontOrderCreateHandler
 		private readonly OrderRepository $orders,
 		private readonly CustomerRepository $customers,
 		private readonly ProductRepository $products,
+		private readonly WarehouseStockRepository $warehouseStocks,
 		private readonly CheckoutPricingCalculator $checkout,
 		private readonly StorefrontDeliveryValidator $deliveryValidator,
 		private readonly StorefrontCartMeasurementCalculator $measurementCalculator,
@@ -91,6 +93,10 @@ final class StorefrontOrderCreateHandler
 			}
 
 			$products = $this->productsByPublicId($store, $items);
+			$warehouses = $this->warehouseStocks->findPreferredWarehousesByStore(
+				$store,
+				array_map(static fn (Product $product): int => (int) $product->getId(), array_values($products)),
+			);
 			$customer = $this->resolveCustomer($store, $payload['customer']);
 			$order = $this->orderManager->createDraft($store)
 				->setSource(OrderSource::STOREFRONT)
@@ -108,9 +114,11 @@ final class StorefrontOrderCreateHandler
 			$this->applyDelivery($order, $deliveryValidation->selection);
 
 			foreach ($items as $item) {
+				$product = $products[$item['publicId']];
 				$order->addOrderEntry(
 					(new OrderEntry())
-						->setProduct($products[$item['publicId']])
+						->setProduct($product)
+						->setWarehouse($warehouses[(int) $product->getId()] ?? null)
 						->setQuantity(number_format((float) $item['quantity'], 4, '.', '')),
 				);
 			}
