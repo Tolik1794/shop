@@ -1081,13 +1081,15 @@ export default class extends Controller {
     }
 
     buildDeliveryEstimatePayload() {
+        // Delivery fields live in the left column, outside the <form> DOM subtree (linked via the
+        // form attribute), so query the whole controller element, not just the form.
         const fieldValue = (suffix) => {
-            const field = this.formTarget.querySelector(`[name$="[${suffix}]"]`)
+            const field = this.element.querySelector(`[name$="[${suffix}]"]`)
 
             return field ? field.value : ''
         }
 
-        const codField = this.formTarget.querySelector('[name$="[codEnabled]"]')
+        const codField = this.element.querySelector('[name$="[codEnabled]"]')
 
         const entries = this.rowTargets
             .map((row) => {
