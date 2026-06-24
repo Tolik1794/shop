@@ -22,6 +22,7 @@ final readonly class DeliveryCostQuote
 		public bool $successful,
 		public ?string $totalCost,
 		public ?string $currencyCode,
+		public ?string $codFee = null,
 		public array $packages = [],
 		public array $warnings = [],
 	)

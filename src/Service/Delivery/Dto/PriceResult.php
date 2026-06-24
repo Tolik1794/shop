@@ -17,6 +17,7 @@ final readonly class PriceResult
 		public bool $successful,
 		public ?string $cost = null,
 		public ?string $currencyCode = null,
+		public ?string $codFee = null,
 		public ?DateTimeImmutable $estimatedDeliveryDate = null,
 		public ?string $errorMessage = null,
 		public array $rawResponse = [],
@@ -30,6 +31,7 @@ final readonly class PriceResult
 	public static function success(
 		string $cost,
 		?string $currencyCode = null,
+		?string $codFee = null,
 		?DateTimeImmutable $estimatedDeliveryDate = null,
 		array $rawResponse = [],
 	): self
@@ -38,6 +40,7 @@ final readonly class PriceResult
 			successful: true,
 			cost: $cost,
 			currencyCode: $currencyCode,
+			codFee: $codFee,
 			estimatedDeliveryDate: $estimatedDeliveryDate,
 			rawResponse: $rawResponse,
 		);

@@ -9,6 +9,7 @@ use App\Entity\Product;
 use App\Entity\Store;
 use App\Repository\ProductRepository;
 use App\Repository\WarehouseStockRepository;
+use App\Service\Delivery\Cost\DeliveryCostQuote;
 use App\Service\Discount\ProductDiscountResolver;
 use App\Service\Pricing\CatalogPriceResolver;
 use App\Service\Storefront\Catalog\CatalogAvailability;
@@ -35,7 +36,7 @@ final class CheckoutPricingCalculator
 	/**
 	 * @param list<array{publicId: string, quantity: string}> $items
 	 */
-	public function preview(Store $store, array $items): CheckoutResult
+	public function preview(Store $store, array $items, ?DeliveryCostQuote $deliveryCost = null): CheckoutResult
 	{
 		$baseCurrency = $store->getBaseCurrency();
 		$currencyCode = (string) $baseCurrency?->getCode();
@@ -123,8 +124,12 @@ final class CheckoutPricingCalculator
 			$discountTotal += $discount;
 		}
 
-		$total = max(0.0, $subtotal - $discountTotal);
+		$deliveryTotal = $deliveryCost?->successful === true && $deliveryCost->totalCost !== null
+			? (float) $deliveryCost->totalCost
+			: 0.0;
+		$total = max(0.0, $subtotal - $discountTotal + $deliveryTotal);
 		$totalCanonical = $this->money($total);
+		$deliveryCanonical = $deliveryTotal > 0 ? $this->money($deliveryTotal) : null;
 
 		return new CheckoutResult(
 			$issues === [] && $lines !== [],
@@ -133,7 +138,7 @@ final class CheckoutPricingCalculator
 			new MoneyDto(StorefrontCatalogFormatter::decimal($this->money($discountTotal), $decimals), $currencyCode),
 			new MoneyDto(StorefrontCatalogFormatter::decimal($totalCanonical, $decimals), $currencyCode),
 			$issues,
-			$this->fingerprint->compute($currencyCode, $fingerprintLines, $totalCanonical),
+			$this->fingerprint->compute($currencyCode, $fingerprintLines, $totalCanonical, $deliveryCanonical),
 		);
 	}
 

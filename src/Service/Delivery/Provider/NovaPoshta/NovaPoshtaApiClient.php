@@ -114,10 +114,11 @@ class NovaPoshtaApiClient
 	 */
 	private function carrierErrorMessage(array $response): ?string
 	{
-		$messages = array_filter(array_merge(
-			(array) ($response['errors'] ?? []),
-			(array) ($response['warnings'] ?? []),
-		));
+		// Prefer real errors; fall back to warnings only when there are no errors, so
+		// informational warnings (e.g. "DateTime is set to current") don't pollute the message.
+		$errors = array_filter((array) ($response['errors'] ?? []));
+		$warnings = array_filter((array) ($response['warnings'] ?? []));
+		$messages = $errors !== [] ? $errors : $warnings;
 
 		return $messages === [] ? 'Nova Poshta request failed.' : implode('; ', array_map('strval', $messages));
 	}

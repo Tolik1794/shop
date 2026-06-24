@@ -9,8 +9,8 @@ use JsonSerializable;
 /**
  * Storefront-facing delivery cost block of the checkout preview. {@see available} is true only
  * when every package was priced; otherwise {@see totalCost} may be a partial sum (or null) and
- * {@see warnings} explains why the cost could not be fully calculated. The cost is informational
- * and is not folded into the cart total/fingerprint until a real origin resolver is in place.
+ * {@see warnings} explains why the cost could not be fully calculated. A fully available
+ * delivery total is folded into checkout total/fingerprint; COD fee remains informational.
  */
 final readonly class DeliveryCostDto implements JsonSerializable
 {
@@ -22,6 +22,7 @@ final readonly class DeliveryCostDto implements JsonSerializable
 		private bool $available,
 		private ?string $totalCost,
 		private ?string $currency,
+		private ?string $codFee,
 		private array $packages,
 		private array $warnings,
 	) {
@@ -33,6 +34,7 @@ final readonly class DeliveryCostDto implements JsonSerializable
 			$quote->successful,
 			$quote->totalCost,
 			$quote->currencyCode,
+			$quote->codFee,
 			array_map(static fn (PackageQuote $package): array => [
 				'warehouse' => $package->warehouseName,
 				'cost' => $package->cost,
@@ -48,6 +50,7 @@ final readonly class DeliveryCostDto implements JsonSerializable
 			'available' => $this->available,
 			'totalCost' => $this->totalCost,
 			'currency' => $this->currency,
+			'codFee' => $this->codFee,
 			'packages' => $this->packages,
 			'warnings' => $this->warnings,
 		];

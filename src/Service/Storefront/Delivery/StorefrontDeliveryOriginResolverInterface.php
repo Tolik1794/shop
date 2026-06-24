@@ -10,10 +10,9 @@ use App\Service\Delivery\Cost\DeliveryCostPackage;
  * packages (one per warehouse) for {@see \App\Service\Delivery\Cost\DeliveryCostCalculator}.
  *
  * Unlike the admin order form — where each line carries the warehouse the operator picked —
- * a storefront cart has no warehouse per item, so the origin must be derived (a single store
- * sending warehouse, per-product stock availability, etc.). That policy is intentionally
- * deferred: implement this interface to enable storefront delivery cost estimation. Returning
- * an empty array means "origin not configured" and the estimator reports it as unavailable.
+ * a storefront cart has no warehouse per item, so the origin is derived from the same
+ * preferred-stock policy used by storefront order creation. Returning an empty array means
+ * "origin not configured" and the estimator reports it as unavailable.
  */
 interface StorefrontDeliveryOriginResolverInterface
 {

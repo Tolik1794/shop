@@ -62,11 +62,12 @@ final class CheckoutPreviewController extends AbstractController
 		}
 
 		$result = $this->calculator->preview($store, $items);
-		$issues = $result->issues;
-		$canCreateOrder = $result->canCreateOrder;
+		$deliveryQuote = null;
 		$deliveryCost = null;
+		$deliveryIssues = [];
+		$deliveryCanCreateOrder = true;
 		$delivery = $payload['delivery'] ?? null;
-		if ($delivery !== null) {
+		if ($delivery !== null && $result->canCreateOrder) {
 			$measurement = $this->measurementCalculator->calculate($store, $items);
 			$deliveryValidation = $this->deliveryValidator->validate(
 				$store,
@@ -75,15 +76,19 @@ final class CheckoutPreviewController extends AbstractController
 				$measurement['volumeLiters'],
 			);
 			if ($deliveryValidation->violations !== []) {
-				$issues[] = new CheckoutIssueDto('delivery_invalid', null, $deliveryValidation->violations[0]['message']);
-				$canCreateOrder = false;
+				$deliveryIssues[] = new CheckoutIssueDto('delivery_invalid', null, $deliveryValidation->violations[0]['message']);
+				$deliveryCanCreateOrder = false;
 			} elseif ($deliveryValidation->selection !== null) {
-				// Informational delivery cost estimate; not folded into the cart total/fingerprint
-				// until a storefront origin resolver determines the sending warehouse(s).
-				$quote = $this->deliveryCostEstimator->estimate($store, $deliveryValidation->selection, $items);
-				$deliveryCost = DeliveryCostDto::fromQuote($quote);
+				$deliveryQuote = $this->deliveryCostEstimator->estimate($store, $deliveryValidation->selection, $items);
+				$deliveryCost = DeliveryCostDto::fromQuote($deliveryQuote);
 			}
 		}
+
+		if ($deliveryQuote !== null) {
+			$result = $this->calculator->preview($store, $items, $deliveryQuote);
+		}
+		$issues = [...$result->issues, ...$deliveryIssues];
+		$canCreateOrder = $result->canCreateOrder && $deliveryCanCreateOrder;
 
 		return $this->json(new CheckoutPreviewDto(
 			$canCreateOrder,

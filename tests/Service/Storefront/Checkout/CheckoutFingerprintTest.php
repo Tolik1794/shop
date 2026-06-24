@@ -29,8 +29,10 @@ class CheckoutFingerprintTest extends TestCase
 
 		$changedPrice = $fingerprint->compute('UAH', [['productPublicId' => 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'quantity' => '2.0000', 'unitPrice' => '101.0000', 'discountAmount' => '0.0000']], '202.0000');
 		$changedCurrency = $fingerprint->compute('USD', [self::LINE_A], '200.0000');
+		$changedDelivery = $fingerprint->compute('UAH', [self::LINE_A], '250.0000', '50.0000');
 
 		self::assertNotSame($base, $changedPrice);
 		self::assertNotSame($base, $changedCurrency);
+		self::assertNotSame($base, $changedDelivery);
 	}
 }

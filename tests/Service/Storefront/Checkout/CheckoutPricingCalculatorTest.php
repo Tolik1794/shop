@@ -14,6 +14,7 @@ use App\Entity\Warehouse;
 use App\Entity\WarehouseStock;
 use App\Enum\ProductDiscountTargetTypeEnum;
 use App\Enum\ProductPriceTypeEnum;
+use App\Service\Delivery\Cost\DeliveryCostQuote;
 use App\Service\Storefront\Checkout\CheckoutPricingCalculator;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -87,6 +88,26 @@ class CheckoutPricingCalculatorTest extends KernelTestCase
 
 		self::assertSame('20.00', $result->discountTotal->jsonSerialize()['amount']);
 		self::assertSame('180.00', $result->total->jsonSerialize()['amount']);
+	}
+
+	public function testSuccessfulDeliveryCostIsIncludedInTotalAndFingerprint(): void
+	{
+		$store = $this->persistStore();
+		$product = $this->persistProduct($store, stock: '5.0000', price: '100.0000');
+		$this->entityManager->flush();
+
+		$items = [['publicId' => (string) $product->getPublicId(), 'quantity' => '2']];
+		$withoutDelivery = $this->calculator->preview($store, $items);
+		$withDelivery = $this->calculator->preview($store, $items, new DeliveryCostQuote(
+			successful: true,
+			totalCost: '50.0000',
+			currencyCode: 'UAH',
+			codFee: '12.0000',
+		));
+
+		self::assertSame('200.00', $withoutDelivery->total->jsonSerialize()['amount']);
+		self::assertSame('250.00', $withDelivery->total->jsonSerialize()['amount']);
+		self::assertNotSame($withoutDelivery->pricingFingerprint, $withDelivery->pricingFingerprint);
 	}
 
 	private function persistDefaultDiscount(Store $store, Product $product, string $percent): void

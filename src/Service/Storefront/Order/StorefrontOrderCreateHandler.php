@@ -19,6 +19,7 @@ use App\Repository\WarehouseStockRepository;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\Storefront\Checkout\CheckoutPricingCalculator;
 use App\Service\Storefront\Delivery\StorefrontCartMeasurementCalculator;
+use App\Service\Storefront\Delivery\StorefrontDeliveryCostEstimator;
 use App\Service\Storefront\Delivery\StorefrontDeliverySelection;
 use App\Service\Storefront\Delivery\StorefrontDeliveryValidator;
 use Doctrine\ORM\EntityManagerInterface;
@@ -36,6 +37,7 @@ final class StorefrontOrderCreateHandler
 		private readonly CheckoutPricingCalculator $checkout,
 		private readonly StorefrontDeliveryValidator $deliveryValidator,
 		private readonly StorefrontCartMeasurementCalculator $measurementCalculator,
+		private readonly StorefrontDeliveryCostEstimator $deliveryCostEstimator,
 		private readonly StorefrontOrderPayloadHasher $payloadHasher,
 		private readonly OrderManager $orderManager,
 		private readonly ConcurrencyGuard $concurrencyGuard,
@@ -77,10 +79,6 @@ final class StorefrontOrderCreateHandler
 				'publicId' => trim((string) $item['productPublicId']),
 				'quantity' => (string) $item['quantity'],
 			], $payload['items']);
-			$checkout = $this->checkout->preview($store, $items);
-			if (!$checkout->canCreateOrder || !hash_equals($checkout->pricingFingerprint, strtolower(trim((string) $payload['pricingFingerprint'])))) {
-				throw new StorefrontOrderConflictException('checkout_changed', 'Checkout pricing or availability changed.');
-			}
 			$measurement = $this->measurementCalculator->calculate($store, $items);
 			$deliveryValidation = $this->deliveryValidator->validate(
 				$store,
@@ -90,6 +88,14 @@ final class StorefrontOrderCreateHandler
 			);
 			if ($deliveryValidation->violations !== []) {
 				throw new StorefrontOrderConflictException('checkout_changed', 'Delivery selection changed or is unavailable.');
+			}
+			$deliveryQuote = $deliveryValidation->selection instanceof StorefrontDeliverySelection
+				? $this->deliveryCostEstimator->estimate($store, $deliveryValidation->selection, $items)
+				: null;
+
+			$checkout = $this->checkout->preview($store, $items, $deliveryQuote);
+			if (!$checkout->canCreateOrder || !hash_equals($checkout->pricingFingerprint, strtolower(trim((string) $payload['pricingFingerprint'])))) {
+				throw new StorefrontOrderConflictException('checkout_changed', 'Checkout pricing or availability changed.');
 			}
 
 			$products = $this->productsByPublicId($store, $items);

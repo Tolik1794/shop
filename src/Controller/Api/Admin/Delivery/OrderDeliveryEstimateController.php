@@ -64,6 +64,7 @@ class OrderDeliveryEstimateController extends AbstractController
 				'successful' => false,
 				'totalCost' => null,
 				'currency' => null,
+				'codFee' => null,
 				'packages' => [],
 				'warnings' => [$this->translator->trans('delivery.cost.warning.no_carrier')],
 			]);
@@ -92,6 +93,7 @@ class OrderDeliveryEstimateController extends AbstractController
 			'successful' => $quote->successful,
 			'totalCost' => $quote->totalCost,
 			'currency' => $quote->currencyCode,
+			'codFee' => $quote->codFee,
 			'packages' => array_map(static fn (PackageQuote $package): array => [
 				'warehouse' => $package->warehouseName,
 				'cost' => $package->cost,

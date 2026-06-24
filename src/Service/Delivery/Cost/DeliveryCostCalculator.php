@@ -72,6 +72,8 @@ final readonly class DeliveryCostCalculator
 		$packages = [];
 		$warnings = [];
 		$total = 0.0;
+		$codFeeTotal = 0.0;
+		$hasCodFee = false;
 		$priced = 0;
 		$currency = null;
 
@@ -119,12 +121,17 @@ final readonly class DeliveryCostCalculator
 			}
 
 			$total += (float) ($price->cost ?? '0');
+			if ($price->codFee !== null) {
+				$codFeeTotal += (float) $price->codFee;
+				$hasCodFee = true;
+			}
 			$priced++;
 			$currency ??= $price->currencyCode;
 			$packages[] = new PackageQuote(
 				$warehouseName,
 				$price->cost,
 				$price->currencyCode,
+				$price->codFee,
 				$price->estimatedDeliveryDate,
 			);
 		}
@@ -133,6 +140,7 @@ final readonly class DeliveryCostCalculator
 			successful: $warnings === [] && $priced === count($request->packages),
 			totalCost: $priced > 0 ? number_format($total, 2, '.', '') : null,
 			currencyCode: $currency,
+			codFee: $hasCodFee ? number_format($codFeeTotal, 2, '.', '') : null,
 			packages: $packages,
 			warnings: $warnings,
 		);

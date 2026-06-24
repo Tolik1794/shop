@@ -66,7 +66,9 @@ final class FakeDeliveryProvider implements DeliveryProviderInterface, DeliveryA
 
 	public function getPrice(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): PriceResult
 	{
-		return PriceResult::success('42.0000', 'UAH');
+		$codFee = $request->option('codAmount') !== null ? '7.0000' : null;
+
+		return PriceResult::success('42.0000', 'UAH', $codFee);
 	}
 
 	public function getDeliveryDate(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ?DateTimeImmutable

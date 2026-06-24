@@ -160,6 +160,7 @@
                         {{ form_widget(form.deliveryWarehouseRef, {attr: form.deliveryWarehouseRef.vars.attr|merge({form: order_form_id})}) }}
                         {{ form_widget(form.deliveryWarehouseName, {attr: form.deliveryWarehouseName.vars.attr|merge({form: order_form_id})}) }}
                         {{ form_widget(form.deliveryCost, {attr: form.deliveryCost.vars.attr|merge({form: order_form_id})}) }}
+                        {{ form_widget(form.codFee, {attr: form.codFee.vars.attr|merge({form: order_form_id})}) }}
                     </div>
 
                     <section class="order-delivery-section">
@@ -243,6 +244,10 @@
                             <div class="order-delivery-cost__total d-flex align-items-center justify-content-between">
                                 <span>{{ 'delivery.cost.total'|trans }}</span>
                                 <strong data-order-form-target="deliveryEstimateTotal">{{ entity.deliveryCost ? entity.deliveryCost|money : '—' }}</strong>
+                            </div>
+                            <div class="order-delivery-cost__cod-fee d-flex align-items-center justify-content-between mt-1">
+                                <span>{{ 'delivery.cost.cod_fee'|trans }}</span>
+                                <strong data-order-form-target="deliveryEstimateCodFee">{{ entity.codFee ? entity.codFee|money : '—' }}</strong>
                             </div>
                             <ul class="order-delivery-cost__packages list-unstyled mb-0 mt-1" data-order-form-target="deliveryEstimatePackages"></ul>
                             <div class="order-delivery-cost__warnings alert alert-warning mt-2 mb-0 d-none" data-order-form-target="deliveryEstimateWarnings"></div>

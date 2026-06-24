@@ -19,7 +19,7 @@ declarations/waybills (ТТН), track statuses and cancel through carrier APIs.
 | Sending point resolution | `App\Service\Delivery\SendingPointResolver` (`resolve` per shipment, `resolveForWarehouse` per package) |
 | Orchestration | `App\Service\Delivery\ShippingDeclarationService` |
 | Delivery cost estimation | `App\Service\Delivery\Cost\DeliveryCostCalculator` (+ `DeliveryCostRequest`/`DeliveryCostPackage`/`DeliveryCostQuote`) |
-| Storefront origin policy | `App\Service\Storefront\Delivery\StorefrontDeliveryOriginResolverInterface` (deferred: `DeferredStorefrontDeliveryOriginResolver`) + `StorefrontDeliveryCostEstimator` |
+| Storefront origin policy | `App\Service\Storefront\Delivery\StorefrontDeliveryOriginResolverInterface` (`StorefrontStockDeliveryOriginResolver`) + `StorefrontDeliveryCostEstimator` |
 | Status polling | `App\Service\Delivery\ShippingStatusUpdater` + `app:delivery:refresh-statuses` |
 | API request history | `App\Service\ExternalApi\ExternalApiRequestRecorder` |
 
@@ -58,8 +58,9 @@ delivery selection (carrier refs + recipient), COD/payer choices and a list of
 For each package it resolves the warehouse to a sending point
 (`SendingPointResolver::resolveForWarehouse`), builds a `DeliveryShipmentRequest`
 (`DeliveryShipmentRequestFactory::buildRequest`) with per-package parcels and COD
-amount, and calls the provider's `getPrice`. Priced packages are summed; packages that
-cannot be priced become warnings instead of failing the whole request:
+amount, and calls the provider's `getPrice`. Priced packages are summed; the optional
+cash-on-delivery service fee is summed separately as `codFee`. Packages that cannot be
+priced become warnings instead of failing the whole request:
 
 - product missing weight, line without a warehouse, no enabled sending point for the
   warehouse, carrier without a pricing capability, or missing destination city.
@@ -72,14 +73,16 @@ posted shipment; the two paths now share the same request-building seam.
 - **Admin**: `POST /api/admin/store/{store_id}/order/delivery-estimate`
   (`OrderDeliveryEstimateController`, permission `order.edit`) recomputes from the live
   order form, grouping line items by their chosen warehouse. A fully successful total is
-  stored in `Order.deliveryCost` (hidden form field) and shown on the order.
+  stored in `Order.deliveryCost` (hidden form field) and shown on the order; the COD
+  service fee is persisted separately in `Order.codFee` (kept out of `deliveryCost` and
+  the order total) and restored on the form when reopened.
 - **Storefront**: `CheckoutPreviewController` calls `StorefrontDeliveryCostEstimator`
-  after delivery validation and returns an informational `delivery` block. The sending
-  warehouse policy is intentionally deferred behind
-  `StorefrontDeliveryOriginResolverInterface`; the placeholder
-  `DeferredStorefrontDeliveryOriginResolver` returns no packages, so the cost is reported
-  as unavailable until a real origin resolver is implemented. The cost is **not** folded
-  into the cart total/pricing fingerprint until then.
+  after delivery validation and returns a `delivery` block with `totalCost`, `codFee`,
+  packages and warnings. `StorefrontDeliveryOriginResolverInterface` resolves the cart's
+  sending warehouses with the same preferred-stock policy used by storefront order
+  creation, then groups lines by warehouse. A fully successful delivery `totalCost` is
+  folded into the authoritative checkout total and pricing fingerprint; `codFee` is not
+  part of the order total because it is a carrier service fee paid on receipt.
 
 ## Invariants
 

@@ -84,6 +84,7 @@ entity Order {
     deliveryPayerType: DeliveryPayerType?
     * codEnabled: bool
     deliveryCost: decimal(14, 4)?
+    codFee: decimal(14, 4)?
     * totalAmount: decimal(14, 4)
     * totalAmountBase: decimal(14, 4)
     discountAmount: decimal(14, 4)?

@@ -10,9 +10,9 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Bridges a validated storefront delivery selection and cart into the shared
- * {@see DeliveryCostCalculator}. The sending warehouse(s) come from the (deferred)
- * {@see StorefrontDeliveryOriginResolverInterface}; until that is implemented the estimate is
- * reported as unavailable so the storefront can show the cost cannot be calculated yet.
+ * {@see DeliveryCostCalculator}. The sending warehouse(s) come from
+ * {@see StorefrontDeliveryOriginResolverInterface}; when no origin can be resolved the estimate
+ * is reported as unavailable so the storefront can show the cost cannot be calculated.
  *
  * Storefront orders are created cash-on-delivery (see StorefrontOrderCreateHandler), so the
  * estimate is computed with COD enabled.

@@ -225,7 +225,12 @@ class ShippingDeclarationService
 			if ($price->successful && $price->estimatedDeliveryDate === null) {
 				$date = $provider->getDeliveryDate($request, $credentials, $apiContext);
 				if ($date !== null) {
-					return PriceResult::success($price->cost ?? '0', $price->currencyCode, $date, $price->rawResponse);
+					return PriceResult::success(
+						cost: $price->cost ?? '0',
+						currencyCode: $price->currencyCode,
+						estimatedDeliveryDate: $date,
+						rawResponse: $price->rawResponse,
+					);
 				}
 			}
 

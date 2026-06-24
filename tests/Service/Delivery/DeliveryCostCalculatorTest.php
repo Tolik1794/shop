@@ -55,7 +55,9 @@ class DeliveryCostCalculatorTest extends TestCase
 		// FakeDeliveryProvider quotes 42.0000 per package.
 		self::assertSame('84.00', $quote->totalCost);
 		self::assertSame('UAH', $quote->currencyCode);
+		self::assertSame('14.00', $quote->codFee);
 		self::assertCount(2, $quote->packages);
+		self::assertSame('7.0000', $quote->packages[0]->codFee);
 		self::assertSame([], $quote->warnings);
 	}
 

@@ -155,6 +155,11 @@ class OrderType extends AbstractType
 			->add('deliveryCost', HiddenType::class, [
 				'required' => false,
 				'attr' => ['data-order-form-target' => 'deliveryCost'],
+			])
+			// COD service fee from the same recalculation; persisted separately from deliveryCost.
+			->add('codFee', HiddenType::class, [
+				'required' => false,
+				'attr' => ['data-order-form-target' => 'codFee'],
 			]);
 
 		// Only operators with the dedicated permission may change the delivery payer.
@@ -228,6 +233,9 @@ class OrderType extends AbstractType
 			// An empty hidden delivery cost must clear the column, not store an empty string.
 			if (array_key_exists('deliveryCost', $data) && (string) $data['deliveryCost'] === '') {
 				$data['deliveryCost'] = null;
+			}
+			if (array_key_exists('codFee', $data) && (string) $data['codFee'] === '') {
+				$data['codFee'] = null;
 			}
 
 			$event->setData($data);

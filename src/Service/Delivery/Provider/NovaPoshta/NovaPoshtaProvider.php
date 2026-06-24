@@ -196,6 +196,19 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 			'SeatsAmount' => (string) ($request->option('defaultSeats') ?? max(1, count($request->parcels))),
 		], static fn ($value): bool => $value !== null && $value !== '');
 
+		$codAmount = $request->option('codAmount');
+		if ($codAmount !== null && (float) $codAmount > 0) {
+			// getDocumentPrice estimates the COD commission via RedeliveryCalculate.
+			// BackwardDeliveryData is the document-creation (save) parameter and triggers
+			// RecipientsPhone validation that fails the price estimate.
+			$properties['RedeliveryCalculate'] = [
+				'CargoType' => 'Money',
+				// RedeliveryCalculate.Amount must be a numeric value (not a "6840.00" string);
+				// round to whole hryvnia for the COD commission estimate.
+				'Amount' => (int) round((float) $codAmount),
+			];
+		}
+
 		$response = $this->client->call($apiKey, 'InternetDocument', 'getDocumentPrice', $properties, $context);
 
 		if (($response['success'] ?? false) !== true) {
@@ -207,7 +220,12 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 			return PriceResult::failure($this->errorsToString($response), $response);
 		}
 
-		return PriceResult::success(number_format((float) $data['Cost'], 4, '.', ''), 'UAH', rawResponse: $response);
+		return PriceResult::success(
+			cost: number_format((float) $data['Cost'], 4, '.', ''),
+			currencyCode: 'UAH',
+			codFee: $this->parseCodFee($data),
+			rawResponse: $response,
+		);
 	}
 
 	public function getDeliveryDate(DeliveryShipmentRequest $request, CarrierCredentials $credentials, ?ExternalApiRequestContext $context = null): ?DateTimeImmutable
@@ -668,6 +686,20 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 		return $first ?? (string) ($request->option('defaultDescription') ?? 'Goods');
 	}
 
+	/**
+	 * @param array<string, mixed> $data
+	 */
+	private function parseCodFee(array $data): ?string
+	{
+		foreach (['CostRedelivery', 'RedeliveryCost', 'BackwardDeliveryCost', 'CostOnRedelivery'] as $key) {
+			if (isset($data[$key]) && is_numeric($data[$key])) {
+				return number_format((float) $data[$key], 4, '.', '');
+			}
+		}
+
+		return null;
+	}
+
 	private function mapStatus(string $statusCode): ShippingDeclarationStatus
 	{
 		return match ($statusCode) {
@@ -702,9 +734,11 @@ class NovaPoshtaProvider implements DeliveryProviderInterface, DeliveryAddressPr
 	 */
 	private function errorsToString(array $response): string
 	{
-		$errors = $response['errors'] ?? [];
-		$warnings = $response['warnings'] ?? [];
-		$messages = array_merge(is_array($errors) ? $errors : [], is_array($warnings) ? $warnings : []);
+		// Prefer real errors; fall back to warnings only when there are no errors, so
+		// informational warnings (e.g. "DateTime is set to current") don't pollute the message.
+		$errors = array_filter((array) ($response['errors'] ?? []));
+		$warnings = array_filter((array) ($response['warnings'] ?? []));
+		$messages = $errors !== [] ? $errors : $warnings;
 
 		$messages = array_filter(array_map(static fn ($message): string => is_scalar($message) ? (string) $message : '', $messages));
 

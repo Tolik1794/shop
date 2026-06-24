@@ -146,6 +146,50 @@ class NovaPoshtaProviderTest extends TestCase
 		$provider->createDeclaration($this->request(), new CarrierCredentials([]));
 	}
 
+	public function testGetPriceSendsCodAmountAndParsesCodFee(): void
+	{
+		$requests = [];
+		$client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$requests): MockResponse {
+			$requests[] = json_decode((string) ($options['body'] ?? ''), true, flags: JSON_THROW_ON_ERROR);
+
+			return new MockResponse(json_encode([
+				'success' => true,
+				'data' => [['Cost' => 85, 'CostRedelivery' => 12.5]],
+				'errors' => [],
+			], JSON_THROW_ON_ERROR), ['http_code' => 200]);
+		});
+		$provider = new NovaPoshtaProvider(new NovaPoshtaApiClient($client, $this->requestRecorder()));
+
+		$result = $provider->getPrice($this->request(['codAmount' => '100.0000']), $this->credentials());
+
+		self::assertTrue($result->successful);
+		self::assertSame('85.0000', $result->cost);
+		self::assertSame('12.5000', $result->codFee);
+		self::assertSame('getDocumentPrice', $requests[0]['calledMethod'] ?? null);
+		// COD commission is estimated via RedeliveryCalculate (BackwardDeliveryData is the
+		// save-only parameter that triggers RecipientsPhone validation on price estimates).
+		self::assertArrayNotHasKey('BackwardDeliveryData', $requests[0]['methodProperties'] ?? []);
+		self::assertSame('Money', $requests[0]['methodProperties']['RedeliveryCalculate']['CargoType'] ?? null);
+		// Amount must be a numeric value (not a "100.0000" string) or NP rejects it as "Amount is incorrect".
+		self::assertSame(100, $requests[0]['methodProperties']['RedeliveryCalculate']['Amount'] ?? null);
+	}
+
+	public function testGetPriceFailureMessagePrefersErrorsOverWarnings(): void
+	{
+		$provider = $this->provider([$this->json([
+			'success' => false,
+			'data' => [],
+			'errors' => ['RecipientsPhone is empty'],
+			'warnings' => ['DateTime is set to current'],
+		])]);
+
+		$result = $provider->getPrice($this->request(), $this->credentials());
+
+		self::assertFalse($result->successful);
+		self::assertSame('RecipientsPhone is empty', $result->errorMessage);
+		self::assertStringNotContainsString('DateTime is set to current', (string) $result->errorMessage);
+	}
+
 	public function testSearchCitiesParsesResults(): void
 	{
 		$provider = $this->provider([$this->json([
@@ -299,7 +343,10 @@ class NovaPoshtaProviderTest extends TestCase
 		return new CarrierCredentials(['apiKey' => 'test-key']);
 	}
 
-	private function request(): DeliveryShipmentRequest
+	/**
+	 * @param array<string, mixed> $options
+	 */
+	private function request(array $options = []): DeliveryShipmentRequest
 	{
 		return new DeliveryShipmentRequest(
 			sender: new ShipmentParty(name: 'Shop', phone: '+380500000000'),
@@ -308,7 +355,7 @@ class NovaPoshtaProviderTest extends TestCase
 			declaredValue: '100.0000',
 			currencyCode: 'UAH',
 			reference: 'SHP-1',
-			options: ['senderCityRef' => 'sender-city', 'senderRef' => 'sender-ref'],
+			options: ['senderCityRef' => 'sender-city', 'senderRef' => 'sender-ref', ...$options],
 		);
 	}
 

@@ -37,8 +37,10 @@ export default class extends Controller {
         'customerLastName',
         'customerResults',
         'deliveryCost',
+        'codFee',
         'deliveryEstimate',
         'deliveryEstimateTotal',
+        'deliveryEstimateCodFee',
         'deliveryEstimatePackages',
         'deliveryEstimateWarnings',
         'deliveryEstimateStatus',
@@ -1129,9 +1131,20 @@ export default class extends Controller {
             this.deliveryCostTarget.value = successful ? data.totalCost : ''
         }
 
+        // COD fee is persisted alongside the cost; only on a fully successful estimate.
+        if (this.hasCodFeeTarget) {
+            this.codFeeTarget.value = successful && data.codFee ? data.codFee : ''
+        }
+
         if (this.hasDeliveryEstimateTotalTarget) {
             this.deliveryEstimateTotalTarget.textContent = data && data.totalCost
                 ? `${this.formatMoney(data.totalCost)} ${currency}`.trim()
+                : '—'
+        }
+
+        if (this.hasDeliveryEstimateCodFeeTarget) {
+            this.deliveryEstimateCodFeeTarget.textContent = data && data.codFee
+                ? `${this.formatMoney(data.codFee)} ${currency}`.trim()
                 : '—'
         }
 

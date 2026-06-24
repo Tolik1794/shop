@@ -1155,7 +1155,7 @@ components:
           $ref: '#/components/schemas/Availability'
     CheckoutPreview:
       type: object
-      required: [canCreateOrder, lines, subtotal, discountTotal, total, issues, pricingFingerprint, expiresAt]
+      required: [canCreateOrder, lines, subtotal, discountTotal, total, issues, pricingFingerprint, expiresAt, delivery]
       properties:
         canCreateOrder:
           type: boolean
@@ -1180,6 +1180,43 @@ components:
           pattern: '^[a-f0-9]{64}$'
         expiresAt:
           $ref: '#/components/schemas/DateTime'
+        delivery:
+          oneOf:
+            - $ref: '#/components/schemas/DeliveryCost'
+            - type: 'null'
+    DeliveryCostPackage:
+      type: object
+      required: [warehouse, cost, error]
+      properties:
+        warehouse:
+          type: string
+        cost:
+          type: [string, 'null']
+          pattern: '^[0-9]+(\\.[0-9]{1,4})?$'
+        error:
+          type: [string, 'null']
+    DeliveryCost:
+      type: object
+      required: [available, totalCost, currency, codFee, packages, warnings]
+      properties:
+        available:
+          type: boolean
+        totalCost:
+          type: [string, 'null']
+          pattern: '^[0-9]+(\\.[0-9]{1,4})?$'
+        currency:
+          type: [string, 'null']
+        codFee:
+          type: [string, 'null']
+          pattern: '^[0-9]+(\\.[0-9]{1,4})?$'
+        packages:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeliveryCostPackage'
+        warnings:
+          type: array
+          items:
+            type: string
     DeliveryCarrier:
       type: object
       required: [code, name, supportedTypes]

@@ -75,8 +75,13 @@ class DeliveryCostCalculator <<service>> {
 	.. unpriceable packages -> warnings ..
 }
 
-interface StorefrontDeliveryOriginResolverInterface <<deferred>> {
+interface StorefrontDeliveryOriginResolverInterface {
 	+ resolvePackages(store, items): DeliveryCostPackage[]
+}
+
+class StorefrontStockDeliveryOriginResolver <<service>> {
+	+ resolvePackages(store, items): DeliveryCostPackage[]
+	.. preferred stock warehouse per product ..
 }
 
 class StorefrontDeliveryCostEstimator <<service>> {
@@ -147,6 +152,7 @@ DeliveryCostCalculator --> DeliveryShipmentRequestFactory
 DeliveryCostCalculator --> DeliveryPricingProviderInterface : getPrice per package
 StorefrontDeliveryCostEstimator --> StorefrontDeliveryOriginResolverInterface : packages
 StorefrontDeliveryCostEstimator --> DeliveryCostCalculator
+StorefrontDeliveryOriginResolverInterface <|.. StorefrontStockDeliveryOriginResolver
 
 CarrierReferenceSyncService --> DeliveryProviderRegistry
 CarrierReferenceSyncService --> CarrierAccountManager
@@ -170,9 +176,9 @@ end note
 note bottom of DeliveryCostCalculator
   Shared by the admin order form (packages grouped by each
   line's warehouse) and the storefront checkout. Storefront
-  origin policy is deferred behind the interface; until a
-  real resolver exists the storefront cost is unavailable
-  and not folded into the cart total.
+  origin uses preferred stock warehouses and folds successful
+  delivery cost into checkout total/fingerprint. COD fee is
+  exposed separately and is not part of the order total.
 end note
 
 @enduml

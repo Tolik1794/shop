@@ -13,12 +13,12 @@ final class CheckoutFingerprint
 	 * @param list<array{productPublicId: string, quantity: string, unitPrice: string, discountAmount: string}> $lines
 	 *   each value already in 4-decimal canonical form
 	 */
-	public function compute(string $currencyCode, array $lines, string $total): string
+	public function compute(string $currencyCode, array $lines, string $total, ?string $deliveryCost = null): string
 	{
 		usort($lines, static fn (array $a, array $b): int => strcmp($a['productPublicId'], $b['productPublicId']));
 
 		$canonical = json_encode(
-			['currency' => $currencyCode, 'lines' => $lines, 'total' => $total],
+			['currency' => $currencyCode, 'lines' => $lines, 'deliveryCost' => $deliveryCost, 'total' => $total],
 			JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES,
 		);
 

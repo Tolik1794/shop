@@ -15,6 +15,7 @@ final readonly class PackageQuote
 		public string $warehouseName,
 		public ?string $cost = null,
 		public ?string $currencyCode = null,
+		public ?string $codFee = null,
 		public ?DateTimeImmutable $estimatedDeliveryDate = null,
 		public ?string $errorMessage = null,
 	)
