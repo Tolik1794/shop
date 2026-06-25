@@ -38,6 +38,7 @@ use App\Service\Delivery\Exception\DeclarationAlreadyExistsException;
 use App\Service\Delivery\Exception\ShippingDeclarationException;
 use App\Service\Delivery\Measurement\ProductMeasurementCalculator;
 use App\Service\Delivery\Provider\DeliveryProviderRegistry;
+use App\Service\Observability\SentryBreadcrumbRecorder;
 use App\Service\Delivery\SendingPointResolver;
 use App\Service\Delivery\ShippingDeclarationService;
 use App\Tests\Tools\Delivery\FakeDeliveryProvider;
@@ -259,6 +260,7 @@ class ShippingDeclarationServiceTest extends KernelTestCase
 			new DispatchAccessChecker(new PermissionChecker(new PermissionCatalog())),
 			new DeliveryShipmentRequestFactory(new ProductMeasurementCalculator()),
 			$registry,
+			new SentryBreadcrumbRecorder(),
 		);
 	}
 

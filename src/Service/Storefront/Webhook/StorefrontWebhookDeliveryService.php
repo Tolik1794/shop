@@ -8,6 +8,7 @@ use App\Repository\StorefrontOutboxEventRepository;
 use App\Service\Catalog\PublicIdGenerator;
 use App\Service\ExternalApi\ExternalApiRequestContext;
 use App\Service\ExternalApi\ExternalApiRequestRecorder;
+use App\Service\Observability\SentryBreadcrumbRecorder;
 use App\Service\Storefront\Catalog\CursorCodec;
 use App\Service\Storefront\Catalog\StorefrontCatalogFormatter;
 use App\Service\Storefront\StorefrontSecretCipher;
@@ -42,6 +43,7 @@ final class StorefrontWebhookDeliveryService
 		private readonly PublicIdGenerator $publicIds,
 		private readonly ExternalApiRequestRecorder $requestRecorder,
 		private readonly LoggerInterface $storefrontLogger,
+		private readonly SentryBreadcrumbRecorder $breadcrumbRecorder,
 	) {
 	}
 
@@ -138,6 +140,12 @@ final class StorefrontWebhookDeliveryService
 			'nextAttemptAt' => StorefrontCatalogFormatter::utc($nextAttemptAt),
 			'error' => $error,
 		]);
+
+		$this->breadcrumbRecorder->record('job', 'Webhook delivery failed', [
+			'integration' => $integration->getPublicId(),
+			'attempt' => $attempt,
+			'nextAttemptAt' => StorefrontCatalogFormatter::utc($nextAttemptAt),
+		], 'warning');
 	}
 
 	/**

@@ -3,6 +3,7 @@
 namespace App\Service\ExternalApi;
 
 use App\Entity\ExternalApiRequestLog;
+use App\Service\Observability\SentryBreadcrumbRecorder;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Throwable;
@@ -15,6 +16,7 @@ final class ExternalApiRequestRecorder
 		private readonly EntityManagerInterface $entityManager,
 		private readonly ExternalApiPayloadRedactor $redactor,
 		private readonly ExternalApiPayloadFormatter $formatter,
+		private readonly SentryBreadcrumbRecorder $breadcrumbRecorder,
 	)
 	{
 	}
@@ -83,6 +85,18 @@ final class ExternalApiRequestRecorder
 
 		$this->entityManager->persist($log);
 		$this->entityManager->flush();
+
+		$this->breadcrumbRecorder->record(
+			'external_api',
+			sprintf('%s %s', $integration, $apiMethod ?? $endpoint),
+			[
+				'integration' => $integration,
+				'apiMethod' => $apiMethod,
+				'httpStatusCode' => $httpStatusCode,
+				'success' => $log->isSuccess(),
+			],
+			$log->isSuccess() ? 'info' : 'error',
+		);
 
 		return $log;
 	}

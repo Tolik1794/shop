@@ -1,0 +1,41 @@
+parameters:
+    # Defaults for env vars so the protected .env does not need editing. Real values are set
+    # via server environment or .env.local (uncommitted). SENTRY_DSN already defaults to ''.
+    env(SENTRY_ENVIRONMENT): '%env(APP_ENV)%'
+    env(SENTRY_RELEASE): ''
+
+sentry:
+    # An empty DSN disables sending, so the SDK is a no-op until a real DSN is provided
+    # (prod, or any future stage). Swap this for a GlitchTip / Sentry-compatible DSN via env.
+    dsn: '%env(SENTRY_DSN)%'
+    register_error_listener: true # capture unhandled exceptions
+    options:
+        environment: '%env(SENTRY_ENVIRONMENT)%'
+        release: '%env(SENTRY_RELEASE)%'
+        # User context is attached manually (see SentryUserContextSubscriber); do not collect
+        # request IP / cookies automatically.
+        send_default_pii: false
+        # Expected, non-bug exceptions must not create issues. ignore_exceptions also matches
+        # subclasses, so the base WorkflowException / ShippingDeclarationException cover their children.
+        ignore_exceptions:
+            - Symfony\Component\HttpKernel\Exception\NotFoundHttpException
+            - Symfony\Component\Security\Core\Exception\AccessDeniedException
+            - Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException
+            - App\Exception\ConcurrencyConflictException
+            - App\Exception\StorefrontOrderConflictException
+            - App\Exception\StorefrontOrderValidationException
+            - App\Workflow\Exception\WorkflowException
+            - App\Service\Delivery\Exception\ShippingDeclarationException
+            - App\Exception\ProductionDemandException
+            - App\Exception\StockOperationException
+            - App\Service\Delivery\Exception\DeliveryProviderNotFoundException
+
+# Error reporting is enabled only when a DSN is set. Force it off in dev/test so a stray
+# local DSN never sends events from non-production environments.
+when@dev:
+    sentry:
+        dsn: ~
+
+when@test:
+    sentry:
+        dsn: ~

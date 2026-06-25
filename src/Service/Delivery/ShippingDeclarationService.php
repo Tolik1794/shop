@@ -27,6 +27,7 @@ use App\Service\Delivery\Provider\DeliveryPricingProviderInterface;
 use App\Service\Delivery\Provider\DeliveryProviderRegistry;
 use App\Service\Delivery\Provider\DeliveryScanSheetProviderInterface;
 use App\Service\ExternalApi\ExternalApiRequestContext;
+use App\Service\Observability\SentryBreadcrumbRecorder;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Throwable;
@@ -55,6 +56,7 @@ class ShippingDeclarationService
 		private readonly DispatchAccessChecker $dispatchAccessChecker,
 		private readonly DeliveryShipmentRequestFactory $requestFactory,
 		private readonly DeliveryProviderRegistry $providerRegistry,
+		private readonly SentryBreadcrumbRecorder $breadcrumbRecorder,
 	)
 	{
 	}
@@ -276,6 +278,11 @@ class ShippingDeclarationService
 
 			$this->entityManager->flush();
 
+			$this->breadcrumbRecorder->record('delivery', 'Shipping declaration canceled', [
+				'declarationId' => $declaration->getId(),
+				'carrier' => $declaration->getCarrier()?->getCode(),
+			]);
+
 			return $declaration;
 		});
 	}
@@ -460,6 +467,17 @@ class ShippingDeclarationService
 			}
 
 			$this->entityManager->flush();
+
+			$this->breadcrumbRecorder->record(
+				'delivery',
+				$result->successful ? 'Shipping declaration created' : 'Shipping declaration failed',
+				[
+					'declarationId' => $declaration->getId(),
+					'carrier' => $declaration->getCarrier()?->getCode(),
+					'status' => $declaration->getStatus()->value,
+				],
+				$result->successful ? 'info' : 'error',
+			);
 
 			return $declaration;
 		});

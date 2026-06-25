@@ -45,6 +45,15 @@ when@prod:
                 path: php://stderr
                 level: debug
                 formatter: monolog.formatter.json
+            # Critical errors are duplicated to a dedicated prod.log file (in addition to stderr),
+            # so serious failures survive even if the stderr stream is not retained. Direct handler
+            # (not buffered by fingers_crossed) so error+ records are always written.
+            critical_file:
+                type: stream
+                path: "%kernel.logs_dir%/prod.log"
+                level: error
+                channels: ["!deprecation", "!storefront", "!event"]
+                formatter: monolog.formatter.json
             # Storefront operational events are emitted directly (not buffered by fingers_crossed),
             # so warning-level signals such as auth failures are never dropped when no request error occurs.
             storefront:

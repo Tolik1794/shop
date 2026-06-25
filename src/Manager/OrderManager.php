@@ -27,6 +27,7 @@ use App\Service\Order\OrderEntryPricingService;
 use App\Service\Order\OrderEntrySnapshotter;
 use App\Service\Order\OrderBatchPricingService;
 use App\Service\OrderCalculator;
+use App\Service\Observability\SentryBreadcrumbRecorder;
 use App\Service\Production\ProductionDemandService;
 use App\Service\StockReservationService;
 use App\Workflow\History\OrderHistoryChangeSetBuilder;
@@ -58,6 +59,7 @@ class OrderManager extends AbstractManager
 		private readonly BusinessDocumentStatusSynchronizer $businessDocumentStatusSynchronizer,
 		private readonly ConcurrencyGuard $concurrencyGuard,
 		private readonly PublicIdGenerator $publicIdGenerator,
+		private readonly SentryBreadcrumbRecorder $breadcrumbRecorder,
 	)
 	{
 	}
@@ -150,6 +152,12 @@ class OrderManager extends AbstractManager
 		}
 
 		$this->save($order);
+
+		$this->breadcrumbRecorder->record('order', $isNew ? 'Order created' : 'Order updated', [
+			'orderId' => $order->getId(),
+			'number' => $order->getNumber(),
+			'storefront' => $storefront,
+		]);
 	}
 
 	public function confirm(Order $order): void

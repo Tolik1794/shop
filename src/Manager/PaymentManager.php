@@ -16,6 +16,7 @@ use App\Service\Payment\OrderPaymentEligibilityService;
 use App\Service\Payment\PaymentAmountLimitService;
 use App\Service\Payment\PaymentHistoryRecorder;
 use App\Service\Payment\PaymentRecalculationService;
+use App\Service\Observability\SentryBreadcrumbRecorder;
 use App\Service\Tax\IncomeRecognitionService;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -33,6 +34,7 @@ class PaymentManager extends AbstractManager
 		private readonly UserManager $userManager,
 		private readonly ConcurrencyGuard $concurrencyGuard,
 		private readonly IncomeRecognitionService $incomeRecognitionService,
+		private readonly SentryBreadcrumbRecorder $breadcrumbRecorder,
 	)
 	{
 	}
@@ -118,6 +120,12 @@ class PaymentManager extends AbstractManager
 
 			$this->entityManager->flush();
 
+			$this->breadcrumbRecorder->record('payment', 'Payment recorded', [
+				'paymentId' => $payment->getId(),
+				'direction' => $payment->getDirection()->value,
+				'amount' => (string) $payment->getAmount(),
+			]);
+
 			// Tax income projection runs after the flush (payment id is required)
 			// and never blocks the payment: skipped outcomes are silent.
 			if ($this->incomeRecognitionService->recognizePayment($payment, $actor)->isCreated()) {
@@ -178,6 +186,11 @@ class PaymentManager extends AbstractManager
 			$this->paymentHistoryRecorder->recordPaymentReversed($payment, $reversal, $actor);
 
 			$this->entityManager->flush();
+
+			$this->breadcrumbRecorder->record('payment', 'Payment reversed', [
+				'paymentId' => $payment->getId(),
+				'reversalId' => $reversal->getId(),
+			]);
 
 			// Tax income projection: the reversal becomes a refund record that
 			// reduces income in the reversal period. Never blocks the payment flow.
