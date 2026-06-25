@@ -43,12 +43,14 @@ export default class extends Controller {
         document.addEventListener('change', this.refreshExternal)
         document.addEventListener('click', this.closeResultsOnOutsideClick)
 
+        this.isInitializing = true
         this.syncInitialType()
         this.refreshAvailability()
         this.refreshMode()
         this.refreshRecipient()
         this.refreshPreview()
         this.refreshMeasurements()
+        this.isInitializing = false
     }
 
     disconnect() {
@@ -469,12 +471,14 @@ export default class extends Controller {
                 ? this.previewCodTarget.dataset.yesLabel
                 : this.previewCodTarget.dataset.noLabel
         }
+        this.toggleCodChip()
         if (this.hasPreviewEmptyTarget) {
             this.previewEmptyTarget.hidden = hasMainDeliveryData
         }
         this.previewValueTargets().forEach((target) => this.togglePreviewRow(target, hasMainDeliveryData))
         this.refreshCodDetails()
         this.refreshStatus()
+        this.notifyDeliveryChanged()
     }
 
     addressChanged() {
@@ -637,6 +641,20 @@ export default class extends Controller {
         if (this.hasCodDetailsTarget) {
             this.codDetailsTarget.hidden = !this.codEnabled()
         }
+    }
+
+    toggleCodChip() {
+        this.element.querySelectorAll('[data-delivery-cod-chip]').forEach((target) => {
+            target.hidden = !this.codEnabled()
+        })
+    }
+
+    notifyDeliveryChanged() {
+        if (this.isInitializing) {
+            return
+        }
+
+        this.element.dispatchEvent(new CustomEvent('order-delivery:changed', {bubbles: true}))
     }
 
     fieldValue(name) {

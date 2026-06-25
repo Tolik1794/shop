@@ -1,5 +1,23 @@
 {% set order_form_id = 'order-form-' ~ (entity.id ?: 'new') %}
 {% set can_discount_override = is_granted('order.discount.override') %}
+{% set saved_delivery_type = form.vars.value and form.vars.value.deliveryType ? form.vars.value.deliveryType.value : null %}
+{% set initial_delivery_type = saved_delivery_type ?: (form.vars.value and form.vars.value.deliveryAddress and not form.vars.value.deliveryCityRef ? 'manual' : 'warehouse') %}
+{% set has_delivery_carrier = form.vars.value and form.vars.value.deliveryCarrier %}
+{% set has_delivery_city = form.vars.value and form.vars.value.deliveryCityRef %}
+{% set has_delivery_errors =
+    form.deliveryCarrier.vars.errors|length > 0
+    or form.deliveryType.vars.errors|length > 0
+    or form.deliveryCityRef.vars.errors|length > 0
+    or form.deliveryCityName.vars.errors|length > 0
+    or form.deliveryWarehouseRef.vars.errors|length > 0
+    or form.deliveryWarehouseName.vars.errors|length > 0
+    or form.deliveryAddress.vars.errors|length > 0
+    or form.codEnabled.vars.errors|length > 0
+    or (form.deliveryPayerType is defined and form.deliveryPayerType.vars.errors|length > 0)
+%}
+{% set initial_delivery_cost = entity.deliveryCost is not null ? entity.deliveryCost : 0 %}
+{% set initial_cod_fee = entity.codEnabled and entity.codFee is not null ? entity.codFee : 0 %}
+{% set initial_payable_total = (entity.totalAmount|default(0)) + initial_delivery_cost + initial_cod_fee %}
 
 <main class="content order-builder" {{ stimulus_controller('order-form product-search select-two') }} data-select-two-target="form">
     <div class="container-fluid p-0">
@@ -21,8 +39,24 @@
             </div>
         {% endif %}
 
-        <div class="row g-3 align-items-start">
-            <div class="col-12 col-lg-5 col-xl-4">
+        <div class="row g-3 align-items-start order-builder__layout"
+             {{ stimulus_controller('delivery-address', {
+                 citiesUrl: path('app_api_admin_delivery_cities', {store_id: app.request.attributes.get('store_id'), carrier_id: 'CARRIER_ID'}),
+                 warehousesUrl: path('app_api_admin_delivery_warehouses', {store_id: app.request.attributes.get('store_id'), carrier_id: 'CARRIER_ID'}),
+                 lookupFailed: 'delivery.address.lookup_failed'|trans,
+                 warehousePlaceholderDisabled: 'delivery.address.search_warehouse_disabled'|trans,
+                 warehousePlaceholderEnabled: 'delivery.address.search_warehouse'|trans,
+                 initialType: initial_delivery_type
+             }) }}
+             data-status-empty="{{ 'delivery.address.status_empty'|trans }}"
+             data-status-partial="{{ 'delivery.address.status_partial'|trans }}"
+             data-status-complete="{{ 'delivery.address.status_complete'|trans }}"
+             data-status-error="{{ 'delivery.address.status_error'|trans }}"
+             data-searching-label="{{ 'admin.common.searching'|trans }}"
+             data-no-results-label="{{ 'admin.common.no_results'|trans }}"
+             data-load-error-label="{{ 'admin.common.load_error'|trans }}"
+             data-delivery-address-has-errors="{{ has_delivery_errors ? '1' : '0' }}">
+            <div class="col-12 col-lg-5 col-xl-4 order-builder__side">
                 {{ include('admin/order/_header_settings.html.twig', {order_form_id: order_form_id}) }}
 
                 {{ include('admin/order/_discussion_card.html.twig', {order_form_id: order_form_id}) }}
@@ -31,7 +65,7 @@
             {{ form_start(form, {
                 attr: {
                     'id': order_form_id,
-                    'class': 'col-12 col-lg-7 col-xl-8',
+                    'class': 'col-12 col-lg-7 col-xl-8 order-builder__main',
                     'data-order-form-target': 'form',
                     'data-order-form-summary-url': path('app_api_admin_order_summary', {store_id: app.request.attributes.get('store_id')}),
                     'data-order-form-customer-search-url': path('app_api_admin_order_customer_search', {store_id: app.request.attributes.get('store_id')}),
@@ -69,7 +103,7 @@
             </span>
             <span class="order-form-footer__metric">
                 <span class="order-form-footer__label">{{ 'admin.order.fields.amount_to_pay'|trans }}:</span>
-                <strong data-order-form-target="summaryTotal">{{ entity.totalAmount ? entity.totalAmount|money : '0.00' }}</strong>
+                <strong data-order-form-target="summaryTotal">{{ initial_payable_total|money }}</strong>
                 <span class="text-muted" data-order-currency-label>{{ entity.currency ? entity.currency.code : '' }}</span>
             </span>
         {% endset %}

@@ -1,35 +1,112 @@
-<div class="card order-summary" data-order-form-target="summary">
-    <div class="card-header">
-        <h5 class="card-title mb-0">{{ 'admin.order.sections.summary'|trans }}</h5>
-        <span class="text-muted small d-none" data-order-form-target="summaryStatus">{{ 'admin.order.summary.recalculating'|trans }}</span>
-    </div>
+{% set initial_delivery_calculated = entity.deliveryCost is not null %}
+{% set initial_cod_summary_fee = entity.codEnabled and entity.codFee is not null ? entity.codFee : 0 %}
+{% set initial_discount_visible = entity.discountAmount is not null and entity.discountAmount > 0 %}
+
+<div class="card order-summary order-summary--compact" data-order-form-target="summary">
     <div class="card-body">
-        <div class="order-summary-grid">
-            <div class="order-summary-item">
-                <span>{{ 'admin.order.summary.entry_count'|trans }}</span>
-                <strong data-order-form-target="summaryCount">{{ form.orderEntries|length }}</strong>
-            </div>
-            <div class="order-summary-item">
-                <span>{{ 'admin.order.summary.subtotal'|trans }}</span>
-                <div class="order-summary-value">
-                    <strong data-order-form-target="summarySubtotal">0.00</strong>
-                    <span class="order-summary-currency" data-order-currency-label>{{ entity.currency ? entity.currency.code : '' }}</span>
-                </div>
-            </div>
-            <div class="order-summary-item">
-                <span>{{ 'admin.order.summary.discount'|trans }}</span>
-                <div class="order-summary-value">
-                    <strong data-order-form-target="summaryDiscount">0.00</strong>
-                    <span class="order-summary-currency" data-order-currency-label>{{ entity.currency ? entity.currency.code : '' }}</span>
-                </div>
-            </div>
-            <div class="order-summary-item order-summary-total">
-                <span>{{ 'admin.order.fields.amount_to_pay'|trans }}</span>
-                <div class="order-summary-value">
-                    <strong data-order-form-target="summaryTotal">{{ entity.totalAmount ? entity.totalAmount|money : '0.00' }}</strong>
-                    <span class="order-summary-currency" data-order-currency-label>{{ entity.currency ? entity.currency.code : '' }}</span>
-                </div>
-            </div>
+        <div class="order-summary-compact__caption">
+            <span>{{ 'admin.order.sections.summary'|trans }}</span>
+            <span class="text-muted small d-none" data-order-form-target="summaryStatus">{{ 'admin.order.summary.recalculating'|trans }}</span>
         </div>
+
+        <section class="order-summary-delivery" data-delivery-address-target="preview">
+            <div class="order-summary-delivery__body">
+                <div class="order-delivery-preview__empty" data-delivery-address-target="previewEmpty">{{ 'delivery.address.preview_empty'|trans }}</div>
+
+                <div class="order-summary-delivery__headline" data-delivery-preview-row>
+                    <i class="fa-solid fa-truck-fast" aria-hidden="true"></i>
+                    <strong data-delivery-address-target="previewCarrier"></strong>
+                    <span class="text-muted" data-delivery-address-target="previewType"></span>
+                </div>
+
+                <div class="order-summary-delivery__destination text-muted" data-delivery-preview-row>
+                    <span data-delivery-address-target="previewCity"></span>
+                    <span class="order-summary-delivery__separator" aria-hidden="true">·</span>
+                    <span data-delivery-address-target="previewDestination"></span>
+                </div>
+
+                <div class="order-summary-chips">
+                    <span class="order-summary-chip" data-delivery-preview-row>
+                        <span>{{ 'delivery.address.preview_payer'|trans }}:</span>
+                        <strong data-delivery-address-target="previewPayer"></strong>
+                    </span>
+                    <span class="order-summary-chip order-summary-chip--success"
+                          data-delivery-cod-chip
+                          data-delivery-preview-row
+                          {% if not entity.codEnabled %}hidden{% endif %}>
+                        <i class="fa-solid fa-check" aria-hidden="true"></i>
+                        <span data-delivery-address-target="previewCod"
+                              data-yes-label="{{ 'delivery.address.preview_cod'|trans }}"
+                              data-no-label=""></span>
+                    </span>
+                </div>
+            </div>
+        </section>
+
+        <section class="order-summary-finance" data-order-form-target="deliveryEstimate">
+            <div class="order-summary-row">
+                <span>
+                    {{ 'admin.order.summary.subtotal'|trans }}
+                    <span class="text-muted">(<span data-order-form-target="summaryCount">{{ form.orderEntries|length }}</span>)</span>
+                </span>
+                <strong>
+                    <span data-order-form-target="summarySubtotal">0.00</span>
+                    <span class="order-summary-currency" data-order-currency-label>{{ entity.currency ? entity.currency.code : '' }}</span>
+                </strong>
+            </div>
+
+            <div class="order-summary-row"
+                 data-order-form-target="summaryDiscountLine"
+                 {% if not initial_discount_visible %}hidden{% endif %}>
+                <span>{{ 'admin.order.summary.discount'|trans }}</span>
+                <strong>
+                    <span data-order-form-target="summaryDiscount">0.00</span>
+                    <span class="order-summary-currency" data-order-currency-label>{{ entity.currency ? entity.currency.code : '' }}</span>
+                </strong>
+            </div>
+
+            <div class="order-summary-row">
+                <span class="order-summary-row__label-with-state">
+                    <span>{{ 'delivery.cost.total'|trans }}</span>
+                    <span class="order-summary-state {{ initial_delivery_calculated ? 'is-calculated' : 'is-stale' }}"
+                          data-order-form-target="deliveryEstimateState"
+                          data-calculated-label="{{ 'delivery.cost.status_calculated'|trans }}"
+                          data-stale-label="{{ 'delivery.cost.status_stale'|trans }}">{{ (initial_delivery_calculated ? 'delivery.cost.status_calculated' : 'delivery.cost.status_stale')|trans }}</span>
+                </span>
+                <strong>
+                    <span data-order-form-target="deliveryEstimateTotal">{{ initial_delivery_calculated ? entity.deliveryCost|money : '0.00' }}</span>
+                    <span class="order-summary-currency" data-order-currency-label>{{ entity.currency ? entity.currency.code : '' }}</span>
+                </strong>
+            </div>
+
+            <div class="order-summary-row"
+                 data-order-form-target="deliveryEstimateCodFeeLine"
+                 {% if initial_cod_summary_fee <= 0 %}hidden{% endif %}>
+                <span>{{ 'delivery.cost.cod_fee'|trans }}</span>
+                <strong>
+                    <span data-order-form-target="deliveryEstimateCodFee">{{ initial_cod_summary_fee|money }}</span>
+                    <span class="order-summary-currency" data-order-currency-label>{{ entity.currency ? entity.currency.code : '' }}</span>
+                </strong>
+            </div>
+
+            <div class="order-summary-recalculate">
+                <button type="button" class="btn btn-link btn-sm order-summary-recalculate__link" data-action="order-form#recalculateDelivery">
+                    <span class="spinner-border spinner-border-sm me-1 d-none" data-order-form-target="deliveryEstimateStatus" role="status" aria-hidden="true"></span>
+                    <i class="fa-solid fa-rotate-right" aria-hidden="true"></i>
+                    <span>{{ 'delivery.cost.recalculate'|trans }}</span>
+                </button>
+            </div>
+
+            <ul class="order-delivery-cost__packages list-unstyled mb-0 mt-1" data-order-form-target="deliveryEstimatePackages"></ul>
+            <div class="order-delivery-cost__warnings alert alert-warning mt-2 mb-0 d-none" data-order-form-target="deliveryEstimateWarnings"></div>
+        </section>
+
+        <section class="order-summary-payable">
+            <span>{{ 'admin.order.fields.amount_to_pay'|trans }}</span>
+            <strong>
+                <span data-order-form-target="summaryTotal">{{ initial_payable_total|money }}</span>
+                <span class="order-summary-currency" data-order-currency-label>{{ entity.currency ? entity.currency.code : '' }}</span>
+            </strong>
+        </section>
     </div>
 </div>

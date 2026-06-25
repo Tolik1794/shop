@@ -30,6 +30,7 @@ export default class extends Controller {
         'summaryCount',
         'summarySubtotal',
         'summaryDiscount',
+        'summaryDiscountLine',
         'summaryTotal',
         'customerSelect',
         'customerPhone',
@@ -39,8 +40,10 @@ export default class extends Controller {
         'deliveryCost',
         'codFee',
         'deliveryEstimate',
+        'deliveryEstimateState',
         'deliveryEstimateTotal',
         'deliveryEstimateCodFee',
+        'deliveryEstimateCodFeeLine',
         'deliveryEstimatePackages',
         'deliveryEstimateWarnings',
         'deliveryEstimateStatus',
@@ -63,6 +66,7 @@ export default class extends Controller {
         this.element.addEventListener('product-search:add', this.addProduct.bind(this))
         this.element.addEventListener('order-entry:changed', this.entryChanged.bind(this))
         this.element.addEventListener('order-entry:remove', this.removeEntry.bind(this))
+        this.element.addEventListener('order-delivery:changed', this.deliveryChanged.bind(this))
         this.element.addEventListener('order-entry:split', this.splitEntry.bind(this))
         this.formTarget.addEventListener('change', this.changed.bind(this))
         document.addEventListener('click', this.closeCustomerResultsOnOutsideClick.bind(this))
@@ -249,8 +253,14 @@ export default class extends Controller {
     changed(event) {
         if (event.target && event.target.name && event.target.name.endsWith('[currency]')) {
             this.updateCurrencyLabels()
+            this.markDeliveryEstimateStale()
             this.requestSummaryCalculation()
         }
+    }
+
+    deliveryChanged() {
+        this.markDeliveryEstimateStale()
+        this.requestSummaryCalculation()
     }
 
     addProduct(event) {
@@ -302,6 +312,7 @@ export default class extends Controller {
         this.activateRow(row)
         this.recalculateRow(row)
         this.updateCurrencyLabels(row)
+        this.markDeliveryEstimateStale()
         this.requestSummaryCalculation()
         this.toggleEmptyState()
         this.loadRelatedProducts(row)
@@ -397,6 +408,7 @@ export default class extends Controller {
         })
 
         this.requestSummaryCalculation()
+        this.markDeliveryEstimateStale()
         this.toggleEmptyState()
     }
 
@@ -895,6 +907,7 @@ export default class extends Controller {
         }
 
         this.recalculateRow(event.detail.row)
+        this.markDeliveryEstimateStale()
         this.requestSummaryCalculation()
     }
 
@@ -902,6 +915,7 @@ export default class extends Controller {
         const row = event.detail.row
         if (this.activeRow === row) this.activeRow = null
         row.remove()
+        this.markDeliveryEstimateStale()
         this.requestSummaryCalculation()
         this.toggleEmptyState()
     }
@@ -1008,11 +1022,13 @@ export default class extends Controller {
         // summaryCount/summaryTotal can appear twice (summary card + sticky footer mirror),
         // so update every matching target; subtotal/discount live only in the summary card.
         const count = String(data.count || 0)
-        const total = this.formatMoney(data.total || '0.00')
+        const total = this.formatMoney(data.payableTotal || data.total || '0.00')
         this.summaryCountTargets.forEach((target) => { target.textContent = count })
         this.summaryTotalTargets.forEach((target) => { target.textContent = total })
         this.summarySubtotalTarget.textContent = this.formatMoney(data.subtotal || '0.00')
         this.summaryDiscountTarget.textContent = this.formatMoney(data.discount || '0.00')
+        this.toggleOptionalLine(this.hasSummaryDiscountLineTarget ? this.summaryDiscountLineTarget : null, data.discount || '0.00')
+        this.setDeliveryEstimateAmounts(data.deliveryCost || '0.00', data.codFee || '0.00')
 
         Object.entries(data.lineTotals || {}).forEach(([index, total]) => {
             const row = this.entriesTarget.querySelector(`[data-index="${index}"]`)
@@ -1138,15 +1154,17 @@ export default class extends Controller {
 
         if (this.hasDeliveryEstimateTotalTarget) {
             this.deliveryEstimateTotalTarget.textContent = data && data.totalCost
-                ? `${this.formatMoney(data.totalCost)} ${currency}`.trim()
-                : '—'
+                ? this.formatMoney(data.totalCost)
+                : '0.00'
         }
 
         if (this.hasDeliveryEstimateCodFeeTarget) {
             this.deliveryEstimateCodFeeTarget.textContent = data && data.codFee
-                ? `${this.formatMoney(data.codFee)} ${currency}`.trim()
-                : '—'
+                ? this.formatMoney(data.codFee)
+                : '0.00'
         }
+
+        this.setDeliveryEstimateState(successful)
 
         if (this.hasDeliveryEstimatePackagesTarget) {
             const packages = (data && data.packages) || []
@@ -1168,6 +1186,8 @@ export default class extends Controller {
                 .join('')
             this.deliveryEstimateWarningsTarget.classList.toggle('d-none', warnings.length === 0)
         }
+
+        this.requestSummaryCalculation()
     }
 
     renderDeliveryEstimateError() {
@@ -1175,6 +1195,7 @@ export default class extends Controller {
             this.deliveryEstimateWarningsTarget.innerHTML = `<div>${this.escapeHtml(trans('delivery.cost.error', 'Could not recalculate delivery cost.'))}</div>`
             this.deliveryEstimateWarningsTarget.classList.remove('d-none')
         }
+        this.markDeliveryEstimateStale()
     }
 
     setDeliveryEstimateLoading(isLoading) {
@@ -1185,6 +1206,44 @@ export default class extends Controller {
         if (this.hasDeliveryEstimateTarget) {
             this.deliveryEstimateTarget.classList.toggle('is-loading', isLoading)
         }
+    }
+
+    setDeliveryEstimateAmounts(deliveryCost, codFee) {
+        if (this.hasDeliveryEstimateTotalTarget) {
+            this.deliveryEstimateTotalTarget.textContent = this.formatMoney(deliveryCost || '0.00')
+        }
+
+        if (this.hasDeliveryEstimateCodFeeTarget) {
+            this.deliveryEstimateCodFeeTarget.textContent = this.formatMoney(codFee || '0.00')
+        }
+
+        this.toggleOptionalLine(this.hasDeliveryEstimateCodFeeLineTarget ? this.deliveryEstimateCodFeeLineTarget : null, codFee || '0.00')
+    }
+
+    toggleOptionalLine(target, value) {
+        if (!target) {
+            return
+        }
+
+        target.hidden = this.numberValue(value || '0') <= 0
+    }
+
+    markDeliveryEstimateStale() {
+        this.setDeliveryEstimateState(false)
+    }
+
+    setDeliveryEstimateState(isCalculated) {
+        if (!this.hasDeliveryEstimateStateTarget) {
+            return
+        }
+
+        const label = isCalculated
+            ? this.deliveryEstimateStateTarget.dataset.calculatedLabel
+            : this.deliveryEstimateStateTarget.dataset.staleLabel
+
+        this.deliveryEstimateStateTarget.textContent = label || ''
+        this.deliveryEstimateStateTarget.classList.toggle('is-calculated', isCalculated)
+        this.deliveryEstimateStateTarget.classList.toggle('is-stale', !isCalculated)
     }
 
     updateCurrencyLabels(root) {

@@ -76,6 +76,7 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'Orders');
 		self::assertSelectorTextContains('.navbar-page-header__breadcrumb', 'New');
 		self::assertSelectorExists('[data-controller~="order-form"]');
+		self::assertSelectorExists('[data-controller~="delivery-address"]');
 		self::assertSelectorExists('[data-controller~="draft-order-comments"]');
 		self::assertSelectorExists('[data-controller~="draft-order-comments"] .order-discussion-scroll-frame');
 		self::assertSelectorExists('[data-controller~="draft-order-comments"] [data-draft-order-comments-target~="newType"]');
@@ -87,7 +88,7 @@ class OrderBuilderControllerTest extends WebTestCase
 			self::assertSelectorCount(3, '.order-delivery-types .btn-check');
 			self::assertSelectorExists('.order-delivery-city-search [data-delivery-address-target~="cityInput"]');
 			self::assertSelectorExists('[data-delivery-address-target~="commentField"]');
-			self::assertSelectorExists('[data-delivery-address-target~="previewCarrier"]');
+			self::assertSelectorExists('.order-summary [data-delivery-address-target~="previewCarrier"]');
 			self::assertSelectorExists('[data-delivery-address-target~="notice"] .btn-warning');
 			self::assertSelectorExists('.order-builder > .container-fluid > .form-actions');
 		self::assertSelectorCount(2, '.form-actions button[type="submit"][form="order-form-new"]');
@@ -819,7 +820,15 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertSelectorTextContains('.order-delivery', 'Delivery method');
 		self::assertSelectorTextContains('.order-delivery', 'Delivery point');
 		self::assertSelectorTextContains('.order-delivery', 'Delivery payment');
-		self::assertSelectorTextContains('.order-delivery', 'Delivery summary');
+		self::assertSelectorNotExists('.order-delivery .order-delivery-section--summary');
+		self::assertSelectorExists('.order-summary.order-summary--compact');
+		self::assertSelectorTextContains('.order-summary', 'Delivery cost');
+		self::assertSelectorExists('.order-summary [data-order-form-target~="deliveryEstimateTotal"]');
+		self::assertSelectorExists('.order-summary [data-order-form-target~="deliveryEstimateCodFee"]');
+		self::assertSelectorExists('.order-summary [data-order-form-target~="deliveryEstimateState"]');
+		self::assertSelectorExists('.order-summary [data-order-form-target~="summaryDiscountLine"][hidden]');
+		self::assertSelectorExists('.order-summary [data-order-form-target~="deliveryEstimateCodFeeLine"][hidden]');
+		self::assertSelectorExists('.order-summary [data-delivery-cod-chip][hidden]');
 		self::assertSelectorTextContains('.order-delivery [data-delivery-address-target~="status"]', 'Not filled');
 		self::assertSelectorTextContains('.order-delivery [data-delivery-address-target~="manualAction"]', 'Enter delivery address manually');
 		self::assertSelectorExists('.order-delivery input[data-delivery-address-target~="cityInput"]');
@@ -832,8 +841,8 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertSelectorExists('.order-delivery input[name="order[deliveryCityName]"]');
 		self::assertSelectorExists('.order-delivery input[name="order[deliveryWarehouseRef]"]');
 		self::assertSelectorExists('.order-delivery input[name="order[deliveryWarehouseName]"]');
-		self::assertSelectorExists('.order-delivery [data-delivery-address-target~="previewPayer"]');
-		self::assertSelectorExists('.order-delivery [data-delivery-address-target~="previewCod"]');
+		self::assertSelectorExists('.order-summary [data-delivery-address-target~="previewPayer"]');
+		self::assertSelectorExists('.order-summary [data-delivery-address-target~="previewCod"]');
 		self::assertSelectorExists('.order-delivery [data-delivery-address-target~="codDetails"][hidden]');
 	}
 
@@ -1502,7 +1511,69 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertSame('30.00', $data['subtotal']);
 		self::assertSame('5.00', $data['discount']);
 		self::assertSame('25.00', $data['total']);
+		self::assertSame('0.00', $data['deliveryCost']);
+		self::assertSame('0.00', $data['codFee']);
+		self::assertSame('25.00', $data['payableTotal']);
 		self::assertSame('25.00', $data['lineTotals'][0]);
+	}
+
+	public function testOrderSummaryIncludesDeliveryAndCodFeeInPayableTotal(): void
+	{
+		$this->client->loginUser($this->createUser('order-builder-summary-delivery-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('order-builder-summary-delivery-store-' . uniqid());
+		$product = $this->createProduct($store);
+
+		$this->client->request('POST', sprintf('/api/admin/store/%d/order/summary', $store->getId()), [
+			'order' => [
+				'deliveryCost' => '42.0000',
+				'codEnabled' => '1',
+				'codFee' => '14.0000',
+				'orderEntries' => [
+					'0' => [
+						'product' => $product->getId(),
+						'quantity' => '2.0000',
+						'unitPrice' => '15.0000',
+						'discountAmount' => '5.0000',
+					],
+				],
+			],
+		], [], ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
+
+		self::assertResponseIsSuccessful();
+		$data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+		self::assertSame('25.00', $data['total']);
+		self::assertSame('42.00', $data['deliveryCost']);
+		self::assertSame('14.00', $data['codFee']);
+		self::assertSame('81.00', $data['payableTotal']);
+	}
+
+	public function testOrderSummaryIgnoresCodFeeWhenCodIsDisabled(): void
+	{
+		$this->client->loginUser($this->createUser('order-builder-summary-no-cod-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('order-builder-summary-no-cod-store-' . uniqid());
+
+		$this->client->request('POST', sprintf('/api/admin/store/%d/order/summary', $store->getId()), [
+			'order' => [
+				'deliveryCost' => '10.0000',
+				'codEnabled' => '0',
+				'codFee' => '99.0000',
+				'orderEntries' => [
+					'0' => [
+						'quantity' => '1.0000',
+						'unitPrice' => '20.0000',
+					],
+				],
+			],
+		], [], ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
+
+		self::assertResponseIsSuccessful();
+		$data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+		self::assertSame('20.00', $data['total']);
+		self::assertSame('10.00', $data['deliveryCost']);
+		self::assertSame('0.00', $data['codFee']);
+		self::assertSame('30.00', $data['payableTotal']);
 	}
 
 	public function testOrderSummaryKeepsExistingEntryWhenProductIsNotSubmitted(): void

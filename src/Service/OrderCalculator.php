@@ -26,7 +26,17 @@ class OrderCalculator
 
 	public function calculatePayload(array $payload): array
 	{
-		return $this->calculateEntries($payload['orderEntries'] ?? [], displayMoney: true);
+		$summary = $this->calculateEntries($payload['orderEntries'] ?? [], displayMoney: true);
+		$deliveryCost = max(0, $this->numberValue($payload['deliveryCost'] ?? 0));
+		$codEnabled = filter_var($payload['codEnabled'] ?? false, FILTER_VALIDATE_BOOL);
+		$codFee = $codEnabled ? max(0, $this->numberValue($payload['codFee'] ?? 0)) : 0.0;
+		$payableTotal = $this->numberValue($summary['total']) + $deliveryCost + $codFee;
+
+		$summary['deliveryCost'] = $this->formatDisplayMoney($deliveryCost);
+		$summary['codFee'] = $this->formatDisplayMoney($codFee);
+		$summary['payableTotal'] = $this->formatDisplayMoney($payableTotal);
+
+		return $summary;
 	}
 
 	public function apply(Order $order): void
