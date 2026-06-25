@@ -193,13 +193,22 @@ export default class extends Controller {
             return Promise.resolve()
         }
 
-        if (!modal.classList.contains('show')) {
-            return Promise.resolve()
-        }
+        const instance = window.bootstrap.Modal.getOrCreateInstance(modal)
 
         return new Promise((resolve) => {
-            modal.addEventListener('hidden.bs.modal', resolve, { once: true })
-            window.bootstrap.Modal.getOrCreateInstance(modal).hide()
+            let settled = false
+            const finish = () => {
+                if (settled) {
+                    return
+                }
+
+                settled = true
+                resolve()
+            }
+
+            modal.addEventListener('hidden.bs.modal', finish, { once: true })
+            window.setTimeout(finish, 500)
+            instance.hide()
         })
     }
 
