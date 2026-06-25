@@ -5,6 +5,10 @@ namespace App\Service\Delivery\Dto;
 /**
  * Filter for listing carrier warehouses/postomats of a city. Weight/volume are
  * the order's totals used to compute capacity fit; type narrows branch vs postomat.
+ *
+ * weightComplete/volumeComplete tell whether every order item has the corresponding
+ * measurement: when a dimension is incomplete the totals are understated, so points
+ * that impose a limit on that dimension must be treated as unable to accept the order.
  */
 final readonly class WarehouseQuery
 {
@@ -18,6 +22,8 @@ final readonly class WarehouseQuery
 		public ?string $weightKg = null,
 		public ?string $volumeLiters = null,
 		public int $limit = 50,
+		public bool $weightComplete = true,
+		public bool $volumeComplete = true,
 	)
 	{
 	}

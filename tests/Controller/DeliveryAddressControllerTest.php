@@ -136,6 +136,97 @@ class DeliveryAddressControllerTest extends WebTestCase
 		self::assertSame('Branch 1', $payload['results'][0]['text']);
 	}
 
+	public function testWarehousesPostomatTypeSurvivesBranchHeavyCity(): void
+	{
+		$this->client->loginUser($this->createSuperAdmin());
+		$store = $this->persistStore();
+		$carrier = $this->novaPoshta();
+		$this->enableCarrier($store, $carrier);
+		$cityRef = 'kyiv-ref-' . uniqid();
+
+		// More branches than the 50-row window, all sorting before the postomat by name.
+		// The type filter must run in SQL, otherwise the postomat is sliced out of the window.
+		for ($i = 1; $i <= 55; ++$i) {
+			$warehouse = (new CarrierReferenceWarehouse())
+				->setCarrier($carrier)
+				->setCityRef($cityRef)
+				->setExternalRef(sprintf('branch-%s-%02d', $cityRef, $i))
+				->setName(sprintf('Branch %02d', $i))
+				->setType(CarrierReferenceWarehouse::TYPE_BRANCH);
+			$this->entityManager->persist($warehouse);
+		}
+		$postomatRef = 'postomat-' . $cityRef;
+		$this->entityManager->persist((new CarrierReferenceWarehouse())
+			->setCarrier($carrier)
+			->setCityRef($cityRef)
+			->setExternalRef($postomatRef)
+			->setName('Postomat 1')
+			->setType(CarrierReferenceWarehouse::TYPE_POSTOMAT));
+		$this->entityManager->flush();
+
+		$this->client->request('GET', sprintf('/api/admin/store/%d/delivery/carrier/%d/warehouses?cityRef=%s&type=postomat', $store->getId(), $carrier->getId(), $cityRef));
+
+		self::assertResponseIsSuccessful();
+		$payload = json_decode($this->client->getResponse()->getContent(), true);
+		self::assertSame([$postomatRef], array_column($payload['results'], 'id'));
+	}
+
+	public function testWarehousesOverCapacityWithCompleteDataIsDisabled(): void
+	{
+		$this->client->loginUser($this->createSuperAdmin());
+		$store = $this->persistStore();
+		$carrier = $this->novaPoshta();
+		$this->enableCarrier($store, $carrier);
+		$cityRef = 'cap-ref-' . uniqid();
+		$ref = 'postomat-' . $cityRef;
+		$this->cacheWarehouse($carrier, $cityRef, $ref, 'Postomat 1', CarrierReferenceWarehouse::TYPE_POSTOMAT, '5.000');
+
+		$this->client->request('GET', sprintf('/api/admin/store/%d/delivery/carrier/%d/warehouses?cityRef=%s&type=postomat&weight=10', $store->getId(), $carrier->getId(), $cityRef));
+
+		self::assertResponseIsSuccessful();
+		$payload = json_decode($this->client->getResponse()->getContent(), true);
+		self::assertFalse($payload['results'][0]['fits']);
+		self::assertTrue($payload['results'][0]['disabled']);
+	}
+
+	public function testWarehousesIncompleteMeasurementBlocksLimitedPoint(): void
+	{
+		$this->client->loginUser($this->createSuperAdmin());
+		$store = $this->persistStore();
+		$carrier = $this->novaPoshta();
+		$this->enableCarrier($store, $carrier);
+		$cityRef = 'cap-ref-' . uniqid();
+		$ref = 'postomat-' . $cityRef;
+		$this->cacheWarehouse($carrier, $cityRef, $ref, 'Postomat 1', CarrierReferenceWarehouse::TYPE_POSTOMAT, '5.000');
+
+		// No weight sent and the weight measurement is incomplete: the limited point cannot be verified.
+		$this->client->request('GET', sprintf('/api/admin/store/%d/delivery/carrier/%d/warehouses?cityRef=%s&type=postomat&weightComplete=0', $store->getId(), $carrier->getId(), $cityRef));
+
+		self::assertResponseIsSuccessful();
+		$payload = json_decode($this->client->getResponse()->getContent(), true);
+		self::assertFalse($payload['results'][0]['fits']);
+		self::assertTrue($payload['results'][0]['disabled']);
+	}
+
+	public function testWarehousesIncompleteMeasurementKeepsUnlimitedPoint(): void
+	{
+		$this->client->loginUser($this->createSuperAdmin());
+		$store = $this->persistStore();
+		$carrier = $this->novaPoshta();
+		$this->enableCarrier($store, $carrier);
+		$cityRef = 'cap-ref-' . uniqid();
+		$ref = 'branch-' . $cityRef;
+		// No weight/volume limit on the point -> incomplete measurement must not disable it.
+		$this->cacheWarehouse($carrier, $cityRef, $ref, 'Branch 1', CarrierReferenceWarehouse::TYPE_BRANCH);
+
+		$this->client->request('GET', sprintf('/api/admin/store/%d/delivery/carrier/%d/warehouses?cityRef=%s&type=branch&weightComplete=0&volumeComplete=0', $store->getId(), $carrier->getId(), $cityRef));
+
+		self::assertResponseIsSuccessful();
+		$payload = json_decode($this->client->getResponse()->getContent(), true);
+		self::assertTrue($payload['results'][0]['fits']);
+		self::assertFalse($payload['results'][0]['disabled']);
+	}
+
 	private function novaPoshta(): DeliveryCarrier
 	{
 		return $this->entityManager->getRepository(DeliveryCarrier::class)->findOneBy(['code' => 'nova_poshta'])
@@ -162,14 +253,16 @@ class DeliveryAddressControllerTest extends WebTestCase
 		$this->entityManager->flush();
 	}
 
-	private function cacheWarehouse(DeliveryCarrier $carrier, string $cityRef, string $ref, string $name, string $type): void
+	private function cacheWarehouse(DeliveryCarrier $carrier, string $cityRef, string $ref, string $name, string $type, ?string $maxWeightKg = null, ?string $maxVolumeLiters = null): void
 	{
 		$warehouse = (new CarrierReferenceWarehouse())
 			->setCarrier($carrier)
 			->setCityRef($cityRef)
 			->setExternalRef($ref)
 			->setName($name)
-			->setType($type);
+			->setType($type)
+			->setMaxWeightKg($maxWeightKg)
+			->setMaxVolumeLiters($maxVolumeLiters);
 		$this->entityManager->persist($warehouse);
 		$this->entityManager->flush();
 	}

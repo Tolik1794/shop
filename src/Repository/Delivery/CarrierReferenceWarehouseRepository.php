@@ -23,11 +23,15 @@ class CarrierReferenceWarehouseRepository extends ServiceEntityRepository
 	}
 
 	/**
-	 * Cached warehouses/postomats of a carrier city, optionally filtered by name.
+	 * Cached warehouses/postomats of a carrier city, optionally filtered by name and type.
+	 *
+	 * The type filter must be applied in SQL (not in PHP after the result is fetched): a large
+	 * city has thousands of branches that sort before postomats by name, so filtering after the
+	 * row limit would slice every postomat out of the window and show none for that city.
 	 *
 	 * @return CarrierReferenceWarehouse[]
 	 */
-	public function findForCity(DeliveryCarrier $carrier, string $cityRef, ?string $query = null, int $limit = 50): array
+	public function findForCity(DeliveryCarrier $carrier, string $cityRef, ?string $query = null, ?string $type = null, int $limit = 50): array
 	{
 		$qb = $this->createQueryBuilder('warehouse')
 			->andWhere('warehouse.carrier = :carrier')
@@ -36,6 +40,11 @@ class CarrierReferenceWarehouseRepository extends ServiceEntityRepository
 			->setParameter('cityRef', $cityRef)
 			->orderBy('warehouse.name', 'ASC')
 			->setMaxResults($limit);
+
+		if ($type !== null) {
+			$qb->andWhere('warehouse.type = :type')
+				->setParameter('type', $type);
+		}
 
 		if ($query !== null && trim($query) !== '') {
 			// Every whitespace-separated token must appear in the name (AND), so the search is

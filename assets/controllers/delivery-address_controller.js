@@ -252,6 +252,10 @@ export default class extends Controller {
         if (measure.volume !== '') {
             url.searchParams.set('volume', measure.volume)
         }
+        // Tell the server when a dimension is incomplete so it can block limited points
+        // instead of comparing against an understated total.
+        url.searchParams.set('weightComplete', measure.weightComplete ? '1' : '0')
+        url.searchParams.set('volumeComplete', measure.volumeComplete ? '1' : '0')
 
         fetch(url.toString(), {
             headers: { 'X-Requested-With': 'XMLHttpRequest' },
@@ -355,7 +359,8 @@ export default class extends Controller {
     measure() {
         let weight = 0
         let volume = 0
-        let missing = false
+        let weightMissing = false
+        let volumeMissing = false
         let hasEntries = false
 
         document.querySelectorAll('[data-order-form-target="row"]').forEach((row) => {
@@ -367,22 +372,30 @@ export default class extends Controller {
             hasEntries = true
             const rowWeight = parseFloat(row.dataset.weight)
             const rowVolume = parseFloat(row.dataset.volume)
-            if (Number.isNaN(rowWeight) || Number.isNaN(rowVolume)) {
-                missing = true
-            }
-            if (!Number.isNaN(rowWeight)) {
+            if (Number.isNaN(rowWeight)) {
+                weightMissing = true
+            } else {
                 weight += rowWeight * quantity
             }
-            if (!Number.isNaN(rowVolume)) {
+            if (Number.isNaN(rowVolume)) {
+                volumeMissing = true
+            } else {
                 volume += rowVolume * quantity
             }
         })
 
         if (this.hasMissingWarningTarget) {
-            this.missingWarningTarget.hidden = !hasEntries || !missing
+            this.missingWarningTarget.hidden = !hasEntries || (!weightMissing && !volumeMissing)
         }
 
-        return { weight: weight > 0 ? weight.toFixed(3) : '', volume: volume > 0 ? volume.toFixed(3) : '' }
+        return {
+            weight: weight > 0 ? weight.toFixed(3) : '',
+            volume: volume > 0 ? volume.toFixed(3) : '',
+            // A dimension is complete only when every priced row carries that measurement;
+            // otherwise the total is understated and limited points must be blocked server-side.
+            weightComplete: !weightMissing,
+            volumeComplete: !volumeMissing,
+        }
     }
 
     carrierId() {

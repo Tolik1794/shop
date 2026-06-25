@@ -25,6 +25,8 @@ final readonly class StorefrontDeliveryValidator
 		mixed $delivery,
 		?string $weightKg = null,
 		?string $volumeLiters = null,
+		bool $weightComplete = true,
+		bool $volumeComplete = true,
 	): StorefrontDeliveryValidationResult
 	{
 		if ($delivery === null) {
@@ -85,8 +87,8 @@ final readonly class StorefrontDeliveryValidator
 			return $this->invalid('delivery.warehouseRef', 'Delivery point type does not match the selection.');
 		}
 
-		if (!$this->withinLimit($weightKg, $warehouse->getMaxWeightKg())
-			|| !$this->withinLimit($volumeLiters, $warehouse->getMaxVolumeLiters())
+		if (!$this->dimensionFits($weightKg, $warehouse->getMaxWeightKg(), $weightComplete)
+			|| !$this->dimensionFits($volumeLiters, $warehouse->getMaxVolumeLiters(), $volumeComplete)
 		) {
 			return $this->invalid('delivery.warehouseRef', 'Delivery point cannot accept this shipment.');
 		}
@@ -117,9 +119,22 @@ final readonly class StorefrontDeliveryValidator
 		return $value === '' ? null : $value;
 	}
 
-	private function withinLimit(?string $value, ?string $limit): bool
+	/**
+	 * Whether the order fits the point on a single dimension (weight or volume).
+	 * A null limit means the point imposes no restriction. When the order measurement
+	 * is incomplete we cannot guarantee the fit, so any limited point is rejected.
+	 */
+	private function dimensionFits(?string $value, ?string $limit, bool $complete): bool
 	{
-		if ($value === null || $limit === null) {
+		if ($limit === null) {
+			return true;
+		}
+
+		if (!$complete) {
+			return false;
+		}
+
+		if ($value === null) {
 			return true;
 		}
 

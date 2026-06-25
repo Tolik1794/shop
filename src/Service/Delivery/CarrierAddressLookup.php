@@ -61,11 +61,7 @@ final readonly class CarrierAddressLookup
 		$volumeLimit = $query->volumeLiters !== null ? (float) $query->volumeLiters : null;
 
 		$warehouses = [];
-		foreach ($this->warehouseRepository->findForCity($carrier, $cityRef, $query->query, $query->limit) as $row) {
-			if (!$this->matchesType($row->getType(), $query->type)) {
-				continue;
-			}
-
+		foreach ($this->warehouseRepository->findForCity($carrier, $cityRef, $query->query, $this->typeFilter($query->type), $query->limit) as $row) {
 			$maxWeight = $row->getMaxWeightKg() !== null ? (float) $row->getMaxWeightKg() : null;
 			$maxVolume = $row->getMaxVolumeLiters() !== null ? (float) $row->getMaxVolumeLiters() : null;
 
@@ -77,25 +73,43 @@ final readonly class CarrierAddressLookup
 				maxWeightKg: $row->getMaxWeightKg(),
 				maxVolumeLiters: $row->getMaxVolumeLiters(),
 				address: $row->getAddress(),
-				fits: $this->withinLimit($weightLimit, $maxWeight) && $this->withinLimit($volumeLimit, $maxVolume),
+				fits: $this->dimensionFits($weightLimit, $maxWeight, $query->weightComplete)
+					&& $this->dimensionFits($volumeLimit, $maxVolume, $query->volumeComplete),
 			);
 		}
 
 		return $warehouses;
 	}
 
-	private function matchesType(string $type, string $requested): bool
+	/**
+	 * Maps the request type to the stored warehouse type so the SQL query can filter it,
+	 * or null for "any" (no type restriction).
+	 */
+	private function typeFilter(string $requested): ?string
 	{
 		return match ($requested) {
-			WarehouseQuery::TYPE_POSTOMAT => $type === CarrierReferenceWarehouse::TYPE_POSTOMAT,
-			WarehouseQuery::TYPE_BRANCH => $type === CarrierReferenceWarehouse::TYPE_BRANCH,
-			default => true,
+			WarehouseQuery::TYPE_POSTOMAT => CarrierReferenceWarehouse::TYPE_POSTOMAT,
+			WarehouseQuery::TYPE_BRANCH => CarrierReferenceWarehouse::TYPE_BRANCH,
+			default => null,
 		};
 	}
 
-	private function withinLimit(?float $orderValue, ?float $limit): bool
+	/**
+	 * Whether the order fits the point on a single dimension (weight or volume).
+	 * A null limit means the point imposes no restriction. When the order measurement
+	 * is incomplete we cannot guarantee the fit, so any limited point is rejected.
+	 */
+	private function dimensionFits(?float $orderValue, ?float $limit, bool $complete): bool
 	{
-		if ($orderValue === null || $limit === null) {
+		if ($limit === null) {
+			return true;
+		}
+
+		if (!$complete) {
+			return false;
+		}
+
+		if ($orderValue === null) {
 			return true;
 		}
 

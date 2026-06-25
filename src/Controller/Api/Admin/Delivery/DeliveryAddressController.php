@@ -96,6 +96,8 @@ class DeliveryAddressController extends AbstractController
 			type: (string) $request->query->get('type', WarehouseQuery::TYPE_ANY),
 			weightKg: $this->numericOrNull($request->query->get('weight')),
 			volumeLiters: $this->numericOrNull($request->query->get('volume')),
+			weightComplete: (string) $request->query->get('weightComplete', '1') !== '0',
+			volumeComplete: (string) $request->query->get('volumeComplete', '1') !== '0',
 		);
 
 		try {
@@ -104,13 +106,18 @@ class DeliveryAddressController extends AbstractController
 			return $this->lookupFailed($carrier, 'warehouses', $exception);
 		}
 
-		$results = array_map(function ($warehouse): array {
+		// When the order measurement is incomplete a limited point is blocked because the fit
+		// cannot be verified, not because it provably exceeds the limit: label it accordingly.
+		$measurementIncomplete = !$query->weightComplete || !$query->volumeComplete;
+
+		$results = array_map(function ($warehouse) use ($measurementIncomplete): array {
 			$text = $warehouse->name;
 			if ($warehouse->isPostomat()) {
 				$text .= ' · ' . $this->translator->trans('delivery.address.postomat');
 			}
 			if (!$warehouse->fits) {
-				$text .= ' — ' . $this->translator->trans('delivery.address.over_capacity');
+				$reason = $measurementIncomplete ? 'delivery.address.capacity_unknown' : 'delivery.address.over_capacity';
+				$text .= ' — ' . $this->translator->trans($reason);
 			}
 
 			return [

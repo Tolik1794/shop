@@ -21,7 +21,7 @@ Lookup --> API : CityOption/WarehouseOption
 API --> Client : public delivery DTOs
 
 Client -> Checkout : POST checkout/preview + delivery
-Checkout -> Validator : selection + cart measurements
+Checkout -> Validator : selection + cart measurements (with completeness)
 Validator -> Resolver : assert Store carrier/type
 Validator -> Cache : resolve city/point + capacity
 Validator --> Checkout : normalized selection or delivery_invalid
@@ -33,6 +33,8 @@ Validator --> Orders : snapshots or conflict
 note right of Lookup
   No live carrier HTTP calls.
   Unsynchronized cache returns 503.
+  Type filter is applied in SQL before the row limit.
+  Incomplete cart weight/volume blocks limited points.
 end note
 
 note right of Orders

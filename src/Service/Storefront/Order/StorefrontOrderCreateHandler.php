@@ -85,6 +85,8 @@ final class StorefrontOrderCreateHandler
 				$payload['delivery'] ?? null,
 				$measurement['weightKg'],
 				$measurement['volumeLiters'],
+				$measurement['weightComplete'],
+				$measurement['volumeComplete'],
 			);
 			if ($deliveryValidation->violations !== []) {
 				throw new StorefrontOrderConflictException('checkout_changed', 'Delivery selection changed or is unavailable.');

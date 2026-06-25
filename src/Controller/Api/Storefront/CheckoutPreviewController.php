@@ -74,6 +74,8 @@ final class CheckoutPreviewController extends AbstractController
 				$delivery,
 				$measurement['weightKg'],
 				$measurement['volumeLiters'],
+				$measurement['weightComplete'],
+				$measurement['volumeComplete'],
 			);
 			if ($deliveryValidation->violations !== []) {
 				$deliveryIssues[] = new CheckoutIssueDto('delivery_invalid', null, $deliveryValidation->violations[0]['message']);
