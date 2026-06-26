@@ -53,17 +53,17 @@
 {% set is_draft = is_draft|default(false) %}
 {% set comment_id_suffix = entity.id ?: 'new' %}
 
-<h5 class="card-title mb-3">{{ 'Comments'|trans }}</h5>
+<h5 class="card-title mb-2">{{ 'Comments'|trans }}</h5>
 
 {% if is_draft %}
-    <form class="mb-3" data-action="submit->draft-order-comments#add">
+    <form class="mb-2" data-action="submit->draft-order-comments#add">
 {% else %}
-    <form method="post" action="{{ path('app_admin_order_comment_add', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}" class="mb-3" data-action="submit->order-discussion#submit">
+    <form method="post" action="{{ path('app_admin_order_comment_add', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}" class="mb-2" data-action="submit->order-discussion#submit">
         <input type="hidden" name="_token" value="{{ csrf_token('add_order_comment_' ~ entity.id) }}">
 {% endif %}
-    <label for="order-comment-body-{{ comment_id_suffix }}" class="form-label">{{ 'Add comment'|trans }}</label>
+    <label for="order-comment-body-{{ comment_id_suffix }}" class="form-label mb-1">{{ 'Add comment'|trans }}</label>
     {% if comment_templates|default([]) %}
-        <div class="order-comment-template-chips d-flex flex-wrap gap-1 mb-2" aria-label="{{ 'Comment templates'|trans }}">
+        <div class="order-comment-template-chips d-flex flex-wrap gap-1 mb-1" aria-label="{{ 'Comment templates'|trans }}">
             {% for template in comment_templates %}
                 {% set chip_label = ('admin.order.comment_template.' ~ template.key)|trans %}
                 {% if chip_label == 'admin.order.comment_template.' ~ template.key %}
@@ -81,7 +81,7 @@
         </div>
     {% endif %}
     <textarea id="order-comment-body-{{ comment_id_suffix }}" {{ (is_draft ? '' : 'name="body"')|raw }}
-              class="form-control mb-2" rows="3" required
+              class="form-control mb-2" rows="2" required
               {{ (is_draft ? 'data-draft-order-comments-target="newBody"' : 'data-order-discussion-target="body"')|raw }}></textarea>
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
         <select {{ (is_draft ? '' : 'name="type"')|raw }} class="form-select form-select-sm w-auto"

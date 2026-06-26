@@ -21,18 +21,6 @@
 
 <main class="content order-builder" {{ stimulus_controller('order-form product-search select-two') }} data-select-two-target="form">
     <div class="container-fluid p-0">
-        <div class="order-form-header" {{ stimulus_controller('unsaved-indicator', {formId: order_form_id}) }}>
-            <div class="order-form-header__main">
-                {% if entity.number %}
-                    <span class="order-form-header__number">{{ entity.number }}</span>
-                {% endif %}
-                {{ include('admin/_components/status/_badge.html.twig', {context: 'order', value: entity.statusValue}) }}
-            </div>
-            <span class="order-form-header__unsaved text-warning small d-none" {{ stimulus_target('unsaved-indicator', 'indicator') }}>
-                <i class="fa-solid fa-circle-exclamation me-1"></i>{{ 'admin.common.unsaved_changes'|trans }}
-            </span>
-        </div>
-
         {% if form.vars.errors|length > 0 %}
             <div class="form-error mb-3">
                 {{ form_errors(form) }}

@@ -509,39 +509,6 @@
 		width: 100% !important;
 	}
 
-	// --- Top summary bar: number + status + unsaved indicator (visible on all widths,
-	// unlike the navbar subtitle which hides below lg) ---
-	.order-form-header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: .5rem .75rem;
-		margin-bottom: 1rem;
-		padding: .6rem .85rem;
-		background: $white;
-		border: 1px solid $gray-200;
-		border-left: 3px solid rgba($primary, .55);
-		border-radius: $border-radius;
-	}
-
-	.order-form-header__main {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: .4rem .6rem;
-		min-width: 0;
-	}
-
-	.order-form-header__number {
-		font-weight: 700;
-		font-size: 1.05rem;
-		color: $headings-color;
-	}
-
-	.order-form-header__unsaved {
-		margin-left: auto;
-	}
-
 	// --- Sticky footer summary (number + live count/total) ---
 	.order-form-footer__number {
 		font-weight: 700;
@@ -679,12 +646,13 @@
 
 	.order-delivery__status {
 		flex: 0 0 auto;
-		padding: .2rem .45rem;
+		padding: .1rem .35rem;
 		border-radius: $border-radius-sm;
 		background: $gray-100;
 		color: $gray-700;
-		font-size: $font-size-sm;
+		font-size: .72rem;
 		font-weight: 600;
+		line-height: 1.2;
 
 		&[data-status="partial"] {
 			background: mix($warning, $white, 20%);
@@ -1083,14 +1051,14 @@
 .order-comment-template-chip {
 	display: inline-flex;
 	align-items: center;
-	min-height: 1.9rem;
-	padding: .3rem .7rem;
+	min-height: 1.55rem;
+	padding: .18rem .5rem;
 	color: $body-color;
 	background: $white;
 	border: 1px solid $gray-200;
 	border-radius: 999px;
-	font-size: $font-size-sm;
-	line-height: 1.2;
+	font-size: .75rem;
+	line-height: 1.15;
 	white-space: nowrap;
 
 	&:hover,

@@ -3,17 +3,17 @@
         <h5 class="card-title mb-0">{{ 'admin.order.sections.general'|trans }}</h5>
     </div>
     <div class="card-body">
-        <div class="row g-3">
+        <div class="row g-2 order-settings-card__grid">
             <div class="d-none">{{ form_widget(form.customer, {attr: form.customer.vars.attr|merge({form: order_form_id})}) }}</div>
-            <div class="col-12 position-relative order-customer-search">
+            <div class="col-12 col-sm-8 position-relative order-customer-search">
                 {{ form_label(form.customerPhone) }}
                 {{ form_widget(form.customerPhone, {attr: form.customerPhone.vars.attr|merge({form: order_form_id})}) }}
                 {{ form_errors(form.customerPhone) }}
                 <div class="order-customer-results d-none" data-order-form-target="customerResults"></div>
             </div>
+            <div class="col-12 col-sm-4">{{ form_row(form.currency, {attr: form.currency.vars.attr|merge({form: order_form_id, 'data-action': 'change->order-form#changed'})}) }}</div>
             <div class="col-sm-6">{{ form_row(form.customerName, {attr: form.customerName.vars.attr|merge({form: order_form_id})}) }}</div>
             <div class="col-sm-6">{{ form_row(form.customerLastName, {attr: form.customerLastName.vars.attr|merge({form: order_form_id})}) }}</div>
-            <div class="col-sm-6">{{ form_row(form.currency, {attr: form.currency.vars.attr|merge({form: order_form_id, 'data-action': 'change->order-form#changed'})}) }}</div>
             <div class="col-12">
                 <div class="order-delivery">
                     <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
@@ -29,7 +29,7 @@
                         </div>
                     </section>
 
-                    <section class="order-delivery-section">
+                    <section class="order-delivery-section order-delivery-section--compact">
                         <div class="order-delivery-section__title">{{ 'delivery.address.section_method'|trans }}</div>
                         <div class="mb-2">
                             <label class="form-label mb-1">{{ 'delivery.address.carrier'|trans }}</label>
@@ -52,7 +52,7 @@
                         </div>
                     </section>
 
-                    <section class="order-delivery-section">
+                    <section class="order-delivery-section order-delivery-section--compact">
                         <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                             <div class="order-delivery-section__title mb-0">{{ 'delivery.address.section_point'|trans }}</div>
                             <button type="button" class="btn btn-secondary btn-sm" data-delivery-address-target="manualAction" data-action="delivery-address#manualMode">
@@ -60,32 +60,34 @@
                             </button>
                         </div>
 
-                        <div class="mb-2" data-delivery-address-target="structuredField">
-                            <label class="form-label mb-1">{{ 'delivery.address.city'|trans }}</label>
-                            <div class="order-delivery-combobox order-delivery-city-search">
-                                <input type="text" class="form-control"
-                                       value="{{ form.vars.value and form.vars.value.deliveryCityName ? form.vars.value.deliveryCityName : '' }}"
-                                       placeholder="{{ 'delivery.address.search_city'|trans }}"
-                                       autocomplete="off"
-                                       {{ not has_delivery_carrier or initial_delivery_type == 'manual' ? 'disabled' }}
-                                       data-delivery-address-target="cityInput"
-                                       data-action="input->delivery-address#cityInputChanged focus->delivery-address#cityInputFocused keydown->delivery-address#cityInputKeydown">
-                                <div class="order-delivery-combobox__results" data-delivery-address-target="cityResults" hidden></div>
+                        <div class="row g-2">
+                            <div class="col-12 col-xxl-5" data-delivery-address-target="structuredField">
+                                <label class="form-label mb-1">{{ 'delivery.address.city'|trans }}</label>
+                                <div class="order-delivery-combobox order-delivery-city-search">
+                                    <input type="text" class="form-control"
+                                           value="{{ form.vars.value and form.vars.value.deliveryCityName ? form.vars.value.deliveryCityName : '' }}"
+                                           placeholder="{{ 'delivery.address.search_city'|trans }}"
+                                           autocomplete="off"
+                                           {{ not has_delivery_carrier or initial_delivery_type == 'manual' ? 'disabled' }}
+                                           data-delivery-address-target="cityInput"
+                                           data-action="input->delivery-address#cityInputChanged focus->delivery-address#cityInputFocused keydown->delivery-address#cityInputKeydown">
+                                    <div class="order-delivery-combobox__results" data-delivery-address-target="cityResults" hidden></div>
+                                </div>
                             </div>
-                        </div>
-                        <div class="mb-2" data-delivery-address-target="structuredField warehouseField">
-                            <label class="form-label mb-1" data-delivery-address-target="warehouseLabel"
-                                   data-warehouse-label="{{ 'delivery.address.type_warehouse'|trans }}"
-                                   data-postomat-label="{{ 'delivery.address.type_postomat'|trans }}">{{ 'delivery.address.type_warehouse'|trans }}</label>
-                            <div class="order-delivery-combobox">
-                                <input type="text" class="form-control"
-                                       value="{{ form.vars.value and form.vars.value.deliveryWarehouseName ? form.vars.value.deliveryWarehouseName : '' }}"
-                                       placeholder="{{ 'delivery.address.search_warehouse_disabled'|trans }}"
-                                       autocomplete="off"
-                                       {{ not has_delivery_city or initial_delivery_type in ['manual', 'courier'] ? 'disabled' }}
-                                       data-delivery-address-target="warehouseInput"
-                                       data-action="input->delivery-address#warehouseInputChanged focus->delivery-address#warehouseInputFocused keydown->delivery-address#warehouseInputKeydown">
-                                <div class="order-delivery-combobox__results" data-delivery-address-target="warehouseResults" hidden></div>
+                            <div class="col-12 col-xxl-7" data-delivery-address-target="structuredField warehouseField">
+                                <label class="form-label mb-1" data-delivery-address-target="warehouseLabel"
+                                       data-warehouse-label="{{ 'delivery.address.type_warehouse'|trans }}"
+                                       data-postomat-label="{{ 'delivery.address.type_postomat'|trans }}">{{ 'delivery.address.type_warehouse'|trans }}</label>
+                                <div class="order-delivery-combobox">
+                                    <input type="text" class="form-control"
+                                           value="{{ form.vars.value and form.vars.value.deliveryWarehouseName ? form.vars.value.deliveryWarehouseName : '' }}"
+                                           placeholder="{{ 'delivery.address.search_warehouse_disabled'|trans }}"
+                                           autocomplete="off"
+                                           {{ not has_delivery_city or initial_delivery_type in ['manual', 'courier'] ? 'disabled' }}
+                                           data-delivery-address-target="warehouseInput"
+                                           data-action="input->delivery-address#warehouseInputChanged focus->delivery-address#warehouseInputFocused keydown->delivery-address#warehouseInputKeydown">
+                                    <div class="order-delivery-combobox__results" data-delivery-address-target="warehouseResults" hidden></div>
+                                </div>
                             </div>
                         </div>
 
@@ -132,25 +134,28 @@
                         {{ form_widget(form.codFee, {attr: form.codFee.vars.attr|merge({form: order_form_id})}) }}
                     </div>
 
-                    <section class="order-delivery-section">
+                    <section class="order-delivery-section order-delivery-section--compact">
                         <div class="order-delivery-section__title">{{ 'delivery.address.section_payment'|trans }}</div>
-                        <div class="mb-2">
-                            <label class="form-label mb-1">{{ 'delivery.address.payer'|trans }}</label>
-                            {% if form.deliveryPayerType is defined %}
-                                {{ form_widget(form.deliveryPayerType, {attr: {form: order_form_id, class: 'form-select', 'data-delivery-address-target': 'payer', 'data-action': 'change->delivery-address#paymentChanged'}}) }}
-                                {{ form_errors(form.deliveryPayerType) }}
-                            {% else %}
-                                {% set effective_payer = form.vars.value.deliveryPayerType ?? form.vars.payer_default %}
-                                <input type="text" class="form-control" readonly value="{{ effective_payer ? effective_payer.labelKey|trans : 'delivery.address.payer_default'|trans }}" data-delivery-address-target="payerReadonly">
-                            {% endif %}
-                        </div>
-
-                        <div class="form-check">
-                            {{ form_widget(form.codEnabled, {attr: {form: order_form_id, class: 'form-check-input', 'data-delivery-address-target': 'codToggle', 'data-action': 'change->delivery-address#paymentChanged'}}) }}
-                            {{ form_errors(form.codEnabled) }}
-                        </div>
-                        <div class="order-delivery-cod-details mt-1" data-delivery-address-target="codDetails" hidden>
-                            {{ 'delivery.address.cod_hint'|trans }}
+                        <div class="row g-2 align-items-start">
+                            <div class="col-12 col-sm-7">
+                                <label class="form-label mb-1">{{ 'delivery.address.payer'|trans }}</label>
+                                {% if form.deliveryPayerType is defined %}
+                                    {{ form_widget(form.deliveryPayerType, {attr: {form: order_form_id, class: 'form-select', 'data-delivery-address-target': 'payer', 'data-action': 'change->delivery-address#paymentChanged'}}) }}
+                                    {{ form_errors(form.deliveryPayerType) }}
+                                {% else %}
+                                    {% set effective_payer = form.vars.value.deliveryPayerType ?? form.vars.payer_default %}
+                                    <input type="text" class="form-control" readonly value="{{ effective_payer ? effective_payer.labelKey|trans : 'delivery.address.payer_default'|trans }}" data-delivery-address-target="payerReadonly">
+                                {% endif %}
+                            </div>
+                            <div class="col-12 col-sm-5">
+                                <div class="form-check order-delivery-cod-toggle">
+                                    {{ form_widget(form.codEnabled, {attr: {form: order_form_id, class: 'form-check-input', 'data-delivery-address-target': 'codToggle', 'data-action': 'change->delivery-address#paymentChanged'}}) }}
+                                    {{ form_errors(form.codEnabled) }}
+                                </div>
+                                <div class="order-delivery-cod-details mt-1" data-delivery-address-target="codDetails" hidden>
+                                    {{ 'delivery.address.cod_hint'|trans }}
+                                </div>
+                            </div>
                         </div>
                     </section>
 
