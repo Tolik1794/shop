@@ -31,6 +31,7 @@ use App\Service\Inventory\CustomerReturnUseCase;
 use App\Service\Inventory\OrderShipmentUseCase;
 use App\Service\Order\CommentAudienceResolver;
 use App\Service\Order\CommentTemplateProvider;
+use App\Service\Payment\OrderCustomerPaymentSummaryService;
 use App\Service\Payment\OrderPaymentReviewService;
 use App\Service\Payment\PaymentDocumentRenderer;
 use App\Service\Production\ProductionDemandService;
@@ -68,6 +69,7 @@ class OrderController extends AbstractAdvancedController
 		private readonly CommentAudienceResolver $commentAudienceResolver,
 		private readonly OrderCommentReadStateRepository $orderCommentReadStateRepository,
 		private readonly CustomerHistoryProvider $customerHistoryProvider,
+		private readonly OrderCustomerPaymentSummaryService $orderCustomerPaymentSummaryService,
 		private readonly OrderPaymentReviewService $orderPaymentReviewService,
 		private readonly PaymentDocumentRenderer $paymentDocumentRenderer,
 		private readonly ProductionDemandService $productionDemandService,
@@ -305,6 +307,7 @@ class OrderController extends AbstractAdvancedController
 			'can_ship' => $this->orderShipmentUseCase->hasShippableLines($order),
 			'can_rollback_status' => $this->orderManager->canRollbackStatus($order),
 			'rollback_target_status' => $this->orderManager->getRollbackTargetStatus($order)?->value,
+			'customer_payment_summary' => $this->orderCustomerPaymentSummaryService->summarize($order),
 			'payment_summary' => $this->orderPaymentReviewService->paymentSummary($order),
 			'payment_review' => $this->orderPaymentReviewService->canceledPaidReview($order),
 			'production_warehouses' => $this->warehouseRepository->findAvailableByStoreQB($store)->orderBy('warehouse.name', 'ASC')->getQuery()->getResult(),
@@ -1057,6 +1060,7 @@ class OrderController extends AbstractAdvancedController
 				'can_ship' => $this->orderShipmentUseCase->hasShippableLines($order),
 				'can_rollback_status' => $this->orderManager->canRollbackStatus($order),
 				'rollback_target_status' => $this->orderManager->getRollbackTargetStatus($order)?->value,
+				'customer_payment_summary' => $this->orderCustomerPaymentSummaryService->summarize($order),
 				'payment_summary' => $this->orderPaymentReviewService->paymentSummary($order),
 				'payment_review' => $this->orderPaymentReviewService->canceledPaidReview($order),
 				'production_warehouses' => $this->warehouseRepository->findAvailableByStoreQB($store)->orderBy('warehouse.name', 'ASC')->getQuery()->getResult(),

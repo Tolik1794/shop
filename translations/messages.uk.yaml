@@ -599,6 +599,8 @@ admin:
       paid_amount_base: 'Сплачено у базовій валюті'
       paid_at: 'Дата оплати'
       payment: 'Оплата'
+      remaining: 'Залишок'
+      remaining_base: 'Залишок у базовій валюті'
       total_base: 'Сума у базовій валюті'
       unit: 'Одиниця'
       discount: 'Знижка'
@@ -615,6 +617,7 @@ admin:
       confirm: 'Підтвердити'
       copy_number: 'Копіювати номер замовлення'
       copy_product: 'Скопіювати'
+      show_base_currency: 'Показати в базовій валюті'
       return_to_draft: 'Повернути в чернетку'
       rollback_status: 'Відкотити статус'
       open_product: 'Відкрити товар'
@@ -644,6 +647,8 @@ admin:
       subtotal: 'Сума товарів'
       discount: 'Знижка'
       total: 'Загальна сума'
+    payment:
+      goods: 'Товари (%count% поз.)'
     related:
       title: 'Пов''язані товари'
     fulfillment:

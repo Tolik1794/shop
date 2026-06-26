@@ -579,20 +579,6 @@
 
 	.order-delivery-city-search {
 		position: relative;
-
-		> i {
-			position: absolute;
-			z-index: 2;
-			top: 50%;
-			left: $input-padding-x;
-			color: $gray-500;
-			transform: translateY(-50%);
-			pointer-events: none;
-		}
-
-		.form-control {
-			padding-left: $input-padding-x + 1.25rem;
-		}
 	}
 
 	.order-delivery-combobox {
@@ -697,7 +683,31 @@
 		line-height: 1.35;
 	}
 
+	.order-delivery-payment {
+		display: flex;
+		flex-direction: column;
+		gap: .55rem;
+	}
+
+	.order-delivery-payment__cod {
+		display: flex;
+		align-items: flex-start;
+		gap: .55rem;
+		min-width: 0;
+		padding: .5rem .6rem;
+		border: 1px solid $gray-200;
+		border-radius: $border-radius;
+		background: mix($gray-100, $white, 55%);
+	}
+
+	.order-delivery-cod-toggle {
+		flex: 0 0 auto;
+		margin-top: .05rem;
+	}
+
 	.order-delivery-cod-details {
+		flex: 1 1 auto;
+		min-width: 0;
 		color: $text-muted;
 		font-size: $font-size-sm;
 		line-height: 1.35;
@@ -1603,6 +1613,19 @@
 	}
 }
 
+.order-show-section__heading {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .5rem;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: .75rem;
+
+	h6 {
+		margin-bottom: 0;
+	}
+}
+
 .order-show-section-wide {
 	grid-column: 1 / -1;
 }
@@ -1635,6 +1658,75 @@
 	dd {
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
+	}
+}
+
+.order-show-payment-breakdown {
+	gap: .42rem;
+
+	.order-show-money-list__total,
+	.order-show-money-list__balance {
+		margin-top: .25rem;
+		padding-top: .55rem;
+		border-top: 1px solid $gray-200;
+
+		dt,
+		dd {
+			color: $body-color;
+			font-weight: 750;
+		}
+	}
+
+	.order-show-money-list__total dd {
+		font-size: 1.08rem;
+	}
+}
+
+.order-show-base-money {
+	margin-top: .25rem;
+
+	summary {
+		display: inline-flex;
+		width: fit-content;
+		cursor: pointer;
+		color: $primary;
+		font-weight: 600;
+	}
+
+	.order-show-money-list {
+		margin-top: .45rem;
+	}
+}
+
+.order-show-delivery-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .25rem;
+	margin-bottom: .5rem;
+
+	.order-summary-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: .25rem;
+		max-width: 100%;
+		padding: .16rem .45rem;
+		border: 1px solid $gray-200;
+		border-radius: 999px;
+		background: $gray-100;
+		color: $gray-700;
+		font-size: .72rem;
+		line-height: 1.25;
+
+		strong {
+			min-width: 0;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	.order-summary-chip--success {
+		border-color: mix($success, $white, 35%);
+		background: mix($success, $white, 12%);
+		color: darken($success, 22%);
 	}
 }
 

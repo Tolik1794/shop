@@ -5,8 +5,27 @@
 {% set customer_phone = entity.customerPhoneSnapshot|default('')|trim %}
 {% set customer_email = entity.customerEmailSnapshot|default('')|trim %}
 {% set delivery_address = entity.deliveryAddress|default('')|trim %}
+{% set customer_payment_summary = customer_payment_summary|default(null) %}
 {% set payment_summary = payment_summary|default(null) %}
 {% set payment_review = payment_review|default(null) %}
+{% set payment_currency_code = customer_payment_summary ? customer_payment_summary.currencyCode : currency_code %}
+{% set base_currency_code = customer_payment_summary ? customer_payment_summary.baseCurrencyCode : currency_code %}
+{% set goods_total = customer_payment_summary ? customer_payment_summary.goodsTotal : entity.totalAmount %}
+{% set goods_total_base = customer_payment_summary ? customer_payment_summary.goodsTotalBase : entity.totalAmountBase %}
+{% set delivery_cost = customer_payment_summary ? customer_payment_summary.deliveryCost : (entity.deliveryCost is not null ? entity.deliveryCost : '0.0000') %}
+{% set delivery_cost_base = customer_payment_summary ? customer_payment_summary.deliveryCostBase : '0.0000' %}
+{% set cod_fee = customer_payment_summary ? customer_payment_summary.codFee : (entity.codEnabled and entity.codFee is not null ? entity.codFee : '0.0000') %}
+{% set cod_fee_base = customer_payment_summary ? customer_payment_summary.codFeeBase : '0.0000' %}
+{% set customer_total = customer_payment_summary ? customer_payment_summary.customerTotal : entity.totalAmount %}
+{% set customer_total_base = customer_payment_summary ? customer_payment_summary.customerTotalBase : entity.totalAmountBase %}
+{% set paid_amount = customer_payment_summary ? customer_payment_summary.paidAmount : (payment_summary ? payment_summary.paidAmount : entity.paidAmountBase) %}
+{% set paid_amount_base = customer_payment_summary ? customer_payment_summary.paidAmountBase : (payment_summary ? payment_summary.paidAmountBase : entity.paidAmountBase) %}
+{% set customer_balance = customer_payment_summary ? customer_payment_summary.customerBalance : (payment_summary ? payment_summary.amountDue : entity.totalAmount) %}
+{% set customer_balance_base = customer_payment_summary ? customer_payment_summary.customerBalanceBase : (payment_summary ? payment_summary.amountDueBase : entity.totalAmountBase) %}
+{% set show_base_currency_rows = customer_payment_summary ? customer_payment_summary.showBaseCurrencyRows : true %}
+{% set show_cod_fee = customer_payment_summary ? customer_payment_summary.showCodFee : entity.codEnabled %}
+{% set show_discount = customer_payment_summary ? customer_payment_summary.showDiscount : (entity.discountAmount is not null and entity.discountAmount > 0) %}
+{% set exchange_rate = customer_payment_summary ? customer_payment_summary.exchangeRate : entity.exchangeRateToBase %}
 
 {% set primary_order_action %}
     {% if entity.status.value == 'draft' %}
@@ -101,21 +120,11 @@
         secondary_actions: secondary_order_actions,
         show_more: show_more_actions
     }) }}
-    <div class="card-body">
-        <div class="order-show-summary">
-            <div class="order-show-summary__item order-show-summary__item--identity">
-                <span class="order-show-summary__label">{{ 'admin.order.summary.number'|trans }}</span>
-                <strong class="order-show-summary__copyable order-show-copyable">
-                    <span>{{ entity.number }}</span>
-                    {{ include('admin/order/_copy_button.html.twig', {
-                        value: entity.number,
-                        title: 'admin.order.actions.copy_number'|trans
-                    }) }}
-                </strong>
-            </div>
-            <div class="order-show-summary__item">
-                <span class="order-show-summary__label">{{ 'admin.order.summary.customer'|trans }}</span>
-                <strong>{{ customer_name is not empty ? customer_name : empty_text }}</strong>
+	    <div class="card-body">
+	        <div class="order-show-summary">
+	            <div class="order-show-summary__item">
+	                <span class="order-show-summary__label">{{ 'admin.order.summary.customer'|trans }}</span>
+	                <strong>{{ customer_name is not empty ? customer_name : empty_text }}</strong>
             </div>
             {% if customer_phone is not empty %}
                 <div class="order-show-summary__item">
@@ -128,11 +137,11 @@
                         }) }}
                     </strong>
                 </div>
-            {% endif %}
-            <div class="order-show-summary__item order-show-summary__item--amount">
-                <span class="order-show-summary__label">{{ 'admin.order.summary.total'|trans }}</span>
-                <strong>{{ entity.totalAmount|money }} {{ currency_code }}</strong>
-            </div>
+	            {% endif %}
+	            <div class="order-show-summary__item order-show-summary__item--amount">
+	                <span class="order-show-summary__label">{{ 'admin.order.summary.subtotal'|trans }}</span>
+	                <strong>{{ goods_total|money }} {{ currency_code }}</strong>
+	            </div>
             <div class="order-show-summary__item order-show-summary__item--statuses order-show-summary__item--wide">
                 <span class="order-show-summary__label">{{ 'admin.order.summary.statuses'|trans }}</span>
                 <strong class="order-show-summary__statuses">
@@ -180,65 +189,124 @@
                 </dl>
             </section>
 
-            <section class="order-show-section">
-                <h6>{{ 'admin.order.fields.payment'|trans }}</h6>
-                {% if payment_review %}
-                    <div class="alert alert-warning py-2 mb-3">
+	            <section class="order-show-section">
+	                <div class="order-show-section__heading">
+	                    <h6>{{ 'admin.order.fields.payment'|trans }}</h6>
+	                    {{ include('admin/_components/status/_badge.html.twig', {context: 'payment', value: entity.paymentStatus.value}) }}
+	                </div>
+	                {% if payment_review %}
+	                    <div class="alert alert-warning py-2 mb-3">
                         <div class="fw-semibold">{{ 'Canceled order still has received payment.'|trans }}</div>
                         <div class="small">{{ 'Review refund with accounting before closing the financial process.'|trans }}</div>
                         <div class="small mt-1">{{ 'Net paid amount'|trans }}: {{ payment_review.paidAmountBase|money }}</div>
                     </div>
                 {% endif %}
-                <div class="order-show-payment-totals">
-                    <div class="order-show-payment-total order-show-payment-total--due">
-                        <span>{{ 'admin.order.fields.amount_to_pay'|trans }}</span>
-                        <strong>{{ payment_summary ? payment_summary.amountDue|money : entity.totalAmount|money }} {{ currency_code }}</strong>
-                    </div>
-                    <div class="order-show-payment-total order-show-payment-total--paid">
-                        <span>{{ 'admin.order.fields.paid_amount'|trans }}</span>
-                        <strong>{{ payment_summary ? payment_summary.paidAmount|money : entity.paidAmountBase|money }} {{ currency_code }}</strong>
-                    </div>
-                </div>
-                <dl class="order-show-money-list order-show-payment-meta">
-                    <div>
-                        <dt>{{ 'admin.order.fields.discount'|trans }}</dt>
-                        <dd>{{ entity.discountAmount is not null ? entity.discountAmount|money ~ ' ' ~ currency_code : dash_text }}</dd>
-                    </div>
-                    <div>
-                        <dt>{{ 'admin.order.fields.amount_due_base'|trans }}</dt>
-                        <dd>{{ payment_summary ? payment_summary.amountDueBase|money : entity.totalAmountBase|money }}</dd>
-                    </div>
-                    <div>
-                        <dt>{{ 'admin.order.fields.paid_amount_base'|trans }}</dt>
-                        <dd>{{ payment_summary ? payment_summary.paidAmountBase|money : entity.paidAmountBase|money }}</dd>
-                    </div>
-                    <div>
-                        <dt>{{ 'admin.order.fields.paid_at'|trans }}</dt>
-                        <dd>{{ entity.paidAt ? entity.paidAt|date('d.m.Y H:i') : dash_text }}</dd>
-                    </div>
-                    <div class="text-muted">
-                        <dt>{{ 'admin.common.currency'|trans }}</dt>
-                        <dd>{{ currency_code }}</dd>
-                    </div>
-                    <div class="text-muted">
-                        <dt>{{ 'admin.order.fields.exchange_rate'|trans }}</dt>
-                        <dd>{{ entity.exchangeRateToBase ?: dash_text }}</dd>
-                    </div>
-                    <div class="text-muted">
-                        <dt>{{ 'admin.order.fields.total_base'|trans }}</dt>
-                        <dd>{{ entity.totalAmountBase|money }}</dd>
-                    </div>
-                </dl>
-            </section>
+	                <dl class="order-show-money-list order-show-payment-breakdown">
+	                    <div>
+	                        <dt>{{ 'admin.order.payment.goods'|trans({'%count%': entity.orderEntries|length}) }}</dt>
+	                        <dd>{{ goods_total|money }} {{ payment_currency_code }}</dd>
+	                    </div>
+	                    {% if show_discount %}
+	                        <div>
+	                            <dt>{{ 'admin.order.fields.discount'|trans }}</dt>
+	                            <dd>{{ entity.discountAmount|money }} {{ payment_currency_code }}</dd>
+	                        </div>
+	                    {% endif %}
+	                    <div>
+	                        <dt>{{ 'delivery.cost.total'|trans }}</dt>
+	                        <dd>{{ delivery_cost|money }} {{ payment_currency_code }}</dd>
+	                    </div>
+	                    {% if show_cod_fee %}
+	                        <div>
+	                            <dt>{{ 'delivery.cost.cod_fee'|trans }}</dt>
+	                            <dd>{{ cod_fee|money }} {{ payment_currency_code }}</dd>
+	                        </div>
+	                    {% endif %}
+	                    <div class="order-show-money-list__total">
+	                        <dt>{{ 'admin.order.fields.amount_to_pay'|trans }}</dt>
+	                        <dd>{{ customer_total|money }} {{ payment_currency_code }}</dd>
+	                    </div>
+	                    <div>
+	                        <dt>{{ 'admin.order.fields.paid_amount'|trans }}</dt>
+	                        <dd>{{ paid_amount|money }} {{ payment_currency_code }}</dd>
+	                    </div>
+	                    <div class="order-show-money-list__balance">
+	                        <dt>{{ 'admin.order.fields.remaining'|trans }}</dt>
+	                        <dd>{{ customer_balance|money }} {{ payment_currency_code }}</dd>
+	                    </div>
+	                    <div>
+	                        <dt>{{ 'admin.order.fields.paid_at'|trans }}</dt>
+	                        <dd>{{ entity.paidAt ? entity.paidAt|date('d.m.Y H:i') : dash_text }}</dd>
+	                    </div>
+	                </dl>
+	                <div class="order-show-payment-meta">
+	                    <span>{{ 'admin.common.currency'|trans }} {{ payment_currency_code }} · {{ 'admin.order.fields.exchange_rate'|trans }} {{ exchange_rate ?: dash_text }}</span>
+	                    <details class="order-show-base-money" {% if show_base_currency_rows %}open{% endif %}>
+	                        <summary>{{ 'admin.order.actions.show_base_currency'|trans }}</summary>
+	                        <dl class="order-show-money-list">
+	                            <div>
+	                                <dt>{{ 'admin.order.fields.amount_due_base'|trans }}</dt>
+	                                <dd>{{ customer_total_base|money }} {{ base_currency_code }}</dd>
+	                            </div>
+	                            <div>
+	                                <dt>{{ 'admin.order.fields.paid_amount_base'|trans }}</dt>
+	                                <dd>{{ paid_amount_base|money }} {{ base_currency_code }}</dd>
+	                            </div>
+	                            <div>
+	                                <dt>{{ 'admin.order.fields.remaining_base'|trans }}</dt>
+	                                <dd>{{ customer_balance_base|money }} {{ base_currency_code }}</dd>
+	                            </div>
+	                            <div>
+	                                <dt>{{ 'admin.order.fields.total_base'|trans }}</dt>
+	                                <dd>{{ goods_total_base|money }} {{ base_currency_code }}</dd>
+	                            </div>
+	                            <div>
+	                                <dt>{{ 'delivery.cost.total'|trans }}</dt>
+	                                <dd>{{ delivery_cost_base|money }} {{ base_currency_code }}</dd>
+	                            </div>
+	                            {% if show_cod_fee %}
+	                                <div>
+	                                    <dt>{{ 'delivery.cost.cod_fee'|trans }}</dt>
+	                                    <dd>{{ cod_fee_base|money }} {{ base_currency_code }}</dd>
+	                                </div>
+	                            {% endif %}
+	                        </dl>
+	                    </details>
+	                </div>
+	            </section>
 
-            <section class="order-show-section">
-                <h6>{{ 'admin.order.sections.delivery'|trans }}</h6>
-                <p class="mb-1">{{ delivery_address is not empty ? delivery_address : empty_text }}</p>
-                <div class="d-flex align-items-center justify-content-between gap-2">
-                    <span class="text-muted">{{ 'delivery.cost.total'|trans }}</span>
-                    <strong>{{ entity.deliveryCost is not null ? entity.deliveryCost|money ~ ' ' ~ currency_code : dash_text }}</strong>
-                </div>
-            </section>
+	            <section class="order-show-section">
+	                <h6>{{ 'admin.order.sections.delivery'|trans }}</h6>
+	                {% set delivery_type_label = {
+	                    warehouse: 'delivery.address.type_warehouse',
+	                    postomat: 'delivery.address.type_postomat',
+	                    courier: 'delivery.address.type_courier',
+	                    manual: 'delivery.address.manual'
+	                }[entity.deliveryType ? entity.deliveryType.value : '']|default(null) %}
+	                <div class="order-show-delivery-chips">
+	                    {% if entity.deliveryCarrier %}
+	                        <span class="order-summary-chip">{{ entity.deliveryCarrier.name }}</span>
+	                    {% endif %}
+	                    {% if delivery_type_label %}
+	                        <span class="order-summary-chip">{{ delivery_type_label|trans }}</span>
+	                    {% endif %}
+	                    <span class="order-summary-chip">
+	                        {{ 'delivery.address.preview_payer'|trans }}:
+	                        <strong>{{ entity.deliveryPayerType ? entity.deliveryPayerType.labelKey|trans : 'delivery.address.payer_default'|trans }}</strong>
+	                    </span>
+	                    {% if entity.codEnabled %}
+	                        <span class="order-summary-chip order-summary-chip--success">
+	                            <i class="fa-solid fa-check" aria-hidden="true"></i>
+	                            {{ 'delivery.address.preview_cod'|trans }}
+	                        </span>
+	                    {% endif %}
+	                </div>
+	                <p class="mb-1">{{ delivery_address is not empty ? delivery_address : empty_text }}</p>
+	                <div class="d-flex align-items-center justify-content-between gap-2">
+	                    <span class="text-muted">{{ 'delivery.cost.total'|trans }}</span>
+	                    <strong>{{ entity.deliveryCost is not null ? entity.deliveryCost|money ~ ' ' ~ currency_code : dash_text }}</strong>
+	                </div>
+	            </section>
 
             <section class="order-show-section order-show-section-wide">
                 <h6>{{ 'admin.order.sections.products'|trans }}</h6>

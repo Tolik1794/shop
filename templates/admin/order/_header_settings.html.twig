@@ -136,8 +136,8 @@
 
                     <section class="order-delivery-section order-delivery-section--compact">
                         <div class="order-delivery-section__title">{{ 'delivery.address.section_payment'|trans }}</div>
-                        <div class="row g-2 align-items-start">
-                            <div class="col-12 col-sm-7">
+                        <div class="order-delivery-payment">
+                            <div>
                                 <label class="form-label mb-1">{{ 'delivery.address.payer'|trans }}</label>
                                 {% if form.deliveryPayerType is defined %}
                                     {{ form_widget(form.deliveryPayerType, {attr: {form: order_form_id, class: 'form-select', 'data-delivery-address-target': 'payer', 'data-action': 'change->delivery-address#paymentChanged'}}) }}
@@ -147,12 +147,12 @@
                                     <input type="text" class="form-control" readonly value="{{ effective_payer ? effective_payer.labelKey|trans : 'delivery.address.payer_default'|trans }}" data-delivery-address-target="payerReadonly">
                                 {% endif %}
                             </div>
-                            <div class="col-12 col-sm-5">
-                                <div class="form-check order-delivery-cod-toggle">
+                            <div class="order-delivery-payment__cod">
+                                <div class="form-check order-delivery-cod-toggle mb-0">
                                     {{ form_widget(form.codEnabled, {attr: {form: order_form_id, class: 'form-check-input', 'data-delivery-address-target': 'codToggle', 'data-action': 'change->delivery-address#paymentChanged'}}) }}
                                     {{ form_errors(form.codEnabled) }}
                                 </div>
-                                <div class="order-delivery-cod-details mt-1" data-delivery-address-target="codDetails" hidden>
+                                <div class="order-delivery-cod-details" data-delivery-address-target="codDetails" hidden>
                                     {{ 'delivery.address.cod_hint'|trans }}
                                 </div>
                             </div>
