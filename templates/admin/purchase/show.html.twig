@@ -149,22 +149,24 @@
 						<dt>{{ 'admin.common.currency'|trans }}</dt>
 						<dd>{{ currency_code }}</dd>
 					</div>
-					<div>
-						<dt>{{ 'admin.purchase.fields.exchange_rate'|trans }}</dt>
-						<dd>{{ entity.exchangeRateToBase ?: dash_text }}</dd>
-					</div>
-					<div>
-						<dt>{{ 'Amount'|trans }}</dt>
-						<dd>{{ entity.totalAmount|money }} {{ currency_code }}</dd>
-					</div>
-					<div>
-						<dt>{{ 'Amount base'|trans }}</dt>
-						<dd>{{ entity.totalAmountBase|money }} {{ base_currency_code }}</dd>
-					</div>
-					<div>
-						<dt>{{ 'Paid amount base'|trans }}</dt>
-						<dd>{{ entity.paidAmountBase|money }} {{ base_currency_code }}</dd>
-					</div>
+					{% if is_multi_currency|default(false) %}
+						<div>
+							<dt>{{ 'admin.purchase.fields.exchange_rate'|trans }}</dt>
+							<dd>{{ entity.exchangeRateToBase ?: dash_text }}</dd>
+						</div>
+						<div>
+							<dt>{{ 'Amount'|trans }}</dt>
+							<dd>{{ entity.totalAmount|money }} {{ currency_code }}</dd>
+						</div>
+						<div>
+							<dt>{{ 'Amount base'|trans }}</dt>
+							<dd>{{ entity.totalAmountBase|money }} {{ base_currency_code }}</dd>
+						</div>
+						<div>
+							<dt>{{ 'Paid amount base'|trans }}</dt>
+							<dd>{{ entity.paidAmountBase|money }} {{ base_currency_code }}</dd>
+						</div>
+					{% endif %}
 					<div>
 						<dt>{{ 'Paid at'|trans }}</dt>
 						<dd>{{ entity.paidAt ? entity.paidAt|date('d.m.Y H:i') : dash_text }}</dd>

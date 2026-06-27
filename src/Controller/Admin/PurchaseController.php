@@ -218,6 +218,7 @@ class PurchaseController extends AbstractAdvancedController
 			'entity' => $purchase,
 			'query_params' => $request->query->all(),
 			'can_receive' => $this->purchaseReceiptUseCase->hasReceivableLines($purchase),
+			'is_multi_currency' => $this->isMultiCurrency($purchase),
 		]);
 	}
 
@@ -453,6 +454,29 @@ class PurchaseController extends AbstractAdvancedController
 		]);
 	}
 
+	private function isMultiCurrency(Purchase $purchase): bool
+	{
+		$currencyCode = $purchase->getCurrency()?->getCode();
+		$baseCurrencyCode = $purchase->getStore()->getBaseCurrency()?->getCode();
+
+		if ($currencyCode !== null && $baseCurrencyCode !== null && $currencyCode !== $baseCurrencyCode) {
+			return true;
+		}
+
+		return !$this->isDecimalOne($purchase->getExchangeRateToBase());
+	}
+
+	private function isDecimalOne(?string $value): bool
+	{
+		if ($value === null) {
+			return false;
+		}
+
+		$normalized = trim(str_replace(',', '.', $value));
+
+		return preg_match('/^0*1(?:\.0*)?$/', $normalized) === 1;
+	}
+
 	private function quickActionResponse(Request $request, Store $store, Purchase $purchase, int $status = Response::HTTP_OK): Response
 	{
 		if (!$this->wantsQuickActionJson($request)) {
@@ -464,6 +488,7 @@ class PurchaseController extends AbstractAdvancedController
 				'entity' => $purchase,
 				'query_params' => $request->query->all(),
 				'can_receive' => $this->purchaseReceiptUseCase->hasReceivableLines($purchase),
+				'is_multi_currency' => $this->isMultiCurrency($purchase),
 			]),
 			'history' => $this->renderView('admin/purchase/history.html.twig', [
 				'entity' => $purchase,
