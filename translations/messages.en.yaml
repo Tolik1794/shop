@@ -182,7 +182,9 @@ admin:
     empty_status: 'No status history yet.'
   document_list:
     products_count: '%count% products'
-    more_items: '+ %count% more products'
+    more_items_one: '+ %count% more product'
+    more_items_few: '+ %count% more products'
+    more_items_many: '+ %count% more products'
   customer:
     fields:
       labels: 'Labels'

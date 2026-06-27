@@ -1533,7 +1533,7 @@
 	padding: .85rem .9rem;
 
 	.order-show-summary__label {
-		color: $gray-500;
+		color: $gray-600;
 		font-size: .74rem;
 		font-weight: 600;
 		letter-spacing: 0;
@@ -1559,7 +1559,7 @@
 	.purchase-show-summary__date {
 		display: block;
 		margin-top: .15rem;
-		color: $text-muted;
+		color: $gray-600;
 		font-size: .75rem;
 		font-weight: 500;
 		line-height: 1.2;
@@ -1616,11 +1616,11 @@
 }
 
 .order-show-section {
-	padding-bottom: 1rem;
-	border-bottom: 1px solid $gray-200;
+	padding-bottom: 1.15rem;
+	border-bottom: 1px solid rgba($gray-300, .55);
 
 	h6 {
-		margin-bottom: .75rem;
+		margin-bottom: .85rem;
 		font-weight: 600;
 	}
 
@@ -1661,8 +1661,8 @@
 	}
 
 	dt {
-		color: $text-muted;
-		font-weight: 500;
+		color: $gray-600;
+		font-weight: 600;
 	}
 
 	dd {
@@ -1777,9 +1777,9 @@
 	background: mix($success, $white, 5%);
 
 	span {
-		color: $text-muted;
+		color: $gray-600;
 		font-size: $font-size-sm;
-		font-weight: 500;
+		font-weight: 600;
 	}
 
 	strong {
@@ -1822,7 +1822,7 @@
 }
 
 .order-show-payment-meta {
-	color: $text-muted;
+	color: $gray-600;
 	font-size: $font-size-sm;
 }
 
@@ -1907,7 +1907,7 @@
 	}
 
 	thead th {
-		color: $text-muted;
+		color: $gray-600;
 		font-size: .6875rem;
 		font-weight: 600;
 		line-height: 1.2;
@@ -1960,7 +1960,7 @@
 
 .purchase-show-products-table__sku {
 	margin-top: .1rem;
-	color: $text-muted;
+	color: $gray-600;
 	font-size: .6875rem;
 	line-height: 1.2;
 	overflow-wrap: anywhere;

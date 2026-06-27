@@ -189,7 +189,9 @@ admin:
     empty_status: 'Історії статусів ще немає.'
   document_list:
     products_count: '%count% товари'
-    more_items: '+ ще %count% товарів'
+    more_items_one: '+ ще %count% товар'
+    more_items_few: '+ ще %count% товари'
+    more_items_many: '+ ще %count% товарів'
   customer:
     fields:
       labels: 'Лейбли'

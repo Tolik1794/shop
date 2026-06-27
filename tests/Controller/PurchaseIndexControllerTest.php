@@ -261,6 +261,7 @@ class PurchaseIndexControllerTest extends WebTestCase
 		$store = $this->createStore('purchase-show-polish-store-' . uniqid());
 		$purchase = $this->createPurchase($store, 'PO-show-polish-' . uniqid(), 'Long Supplier Materials Company');
 		$paidPurchase = $this->createPurchase($store, 'PO-show-paid-' . uniqid(), 'Paid Supplier', PurchaseStatus::COMPLETED, PaymentStatusEnum::PAID);
+		$multiEntryPurchase = $this->createPurchase($store, 'PO-show-more-items-' . uniqid(), 'Multi Entry Supplier', entryCount: 4);
 
 		$this->client->request('GET', sprintf('/admin/store/%d/purchase/?id=%d', $store->getId(), $purchase->getId()));
 
@@ -304,6 +305,11 @@ class PurchaseIndexControllerTest extends WebTestCase
 		self::assertSelectorExists('.purchase-show-payment-totals--paid');
 		self::assertSelectorTextContains('.order-show-payment-total--due', '0.00 UAH');
 		self::assertSelectorTextContains('.order-show-payment-total--paid', '100.00 UAH');
+
+		$this->client->request('GET', sprintf('/admin/store/%d/purchase/?id=%d', $store->getId(), $multiEntryPurchase->getId()));
+
+		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('.document-list-card__item-more', '+ 1 more product');
 	}
 
 	private function createUser(string $email): User
@@ -344,8 +350,10 @@ class PurchaseIndexControllerTest extends WebTestCase
 		string $supplierName,
 		PurchaseStatus $status = PurchaseStatus::DRAFT,
 		PaymentStatusEnum $paymentStatus = PaymentStatusEnum::UNPAID,
+		int $entryCount = 1,
 	): Purchase {
 		[$warehouse, $product] = $this->createWarehouseAndProduct($store, $number);
+		$totalAmount = number_format(100 * $entryCount, 4, '.', '');
 		$paidAmountBase = match ($paymentStatus) {
 			PaymentStatusEnum::UNPAID => '0.0000',
 			PaymentStatusEnum::PARTIALLY_PAID => '25.0000',
@@ -360,27 +368,32 @@ class PurchaseIndexControllerTest extends WebTestCase
 			->setSupplierNameSnapshot($supplierName)
 			->setSupplierPhoneSnapshot('+380000000001')
 			->setSupplierEmailSnapshot('supplier-' . substr(md5($number), 0, 8) . '@example.com')
-			->setTotalAmount('100.0000')
-			->setTotalAmountBase('100.0000')
+			->setTotalAmount($totalAmount)
+			->setTotalAmountBase($totalAmount)
 			->setPaidAmountBase($paidAmountBase)
 			->setPaymentStatus($paymentStatus);
-		$entry = (new PurchaseEntry())
-			->setPurchase($purchase)
-			->setProduct($product)
-			->setWarehouse($warehouse)
-			->setQuantity('2.0000')
-			->setUnitCost('50.0000')
-			->setUnitCostBase('50.0000')
-			->setTotalCost('100.0000')
-			->setTotalCostBase('100.0000')
-			->setProductNameSnapshot((string) $product->getName())
-			->setProductCodeSnapshot((string) $product->getCode())
-			->setUnitCodeSnapshot('pc')
-			->setUnitNameSnapshot('Piece');
 
-		$purchase->addPurchaseEntry($entry);
 		$this->entityManager->persist($purchase);
-		$this->entityManager->persist($entry);
+
+		for ($index = 1; $index <= $entryCount; ++$index) {
+			$entry = (new PurchaseEntry())
+				->setPurchase($purchase)
+				->setProduct($product)
+				->setWarehouse($warehouse)
+				->setQuantity('2.0000')
+				->setUnitCost('50.0000')
+				->setUnitCostBase('50.0000')
+				->setTotalCost('100.0000')
+				->setTotalCostBase('100.0000')
+				->setProductNameSnapshot((string) $product->getName())
+				->setProductCodeSnapshot((string) $product->getCode() . '-' . $index)
+				->setUnitCodeSnapshot('pc')
+				->setUnitNameSnapshot('Piece');
+
+			$purchase->addPurchaseEntry($entry);
+			$this->entityManager->persist($entry);
+		}
+
 		$this->entityManager->flush();
 
 		return $purchase;

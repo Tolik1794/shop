@@ -25,9 +25,16 @@
 				}) }}
 			{% endfor %}
 			{% if entry_count > 3 %}
+				{% set remaining_count = entry_count - 3 %}
+				{% set more_items_key = remaining_count == 1
+					? 'admin.document_list.more_items_one'
+					: (remaining_count % 10 in [2, 3, 4] and remaining_count % 100 not in [12, 13, 14]
+						? 'admin.document_list.more_items_few'
+						: 'admin.document_list.more_items_many')
+				%}
 				<div class="document-list-card__item document-list-card__item-more">
 					<div class="document-list-card__item-main">
-						<span class="document-list-card__item-quantity">{{ 'admin.document_list.more_items'|trans({'%count%': entry_count - 3}) }}</span>
+						<span class="document-list-card__item-quantity">{{ more_items_key|trans({'%count%': remaining_count}) }}</span>
 					</div>
 				</div>
 			{% endif %}
