@@ -40,6 +40,26 @@
     color: $card-title-color;
   }
 
+  .nav-tabs .nav-link.tab-card__nav-link--labeled {
+    width: auto;
+    min-width: var(--tab-card-tab-size);
+    padding: 0 .875rem;
+  }
+
+  .tab-card__icon-label {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    min-width: 0;
+  }
+
+  .tab-card__active-label {
+    font-size: .8125rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
   .nav-tabs .tab-search-link {
     color: $gray-600;
     height: calc(var(--tab-card-tab-size) * 2);

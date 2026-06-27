@@ -1515,6 +1515,13 @@
 	justify-content: flex-end;
 	margin-bottom: .75rem;
 
+	.purchase-show-action,
+	.order-primary-action {
+		display: inline-flex;
+		align-items: center;
+		white-space: nowrap;
+	}
+
 	.dropdown-menu form {
 		margin: 0;
 	}
@@ -1545,7 +1552,17 @@
 	}
 
 	.purchase-show-summary__number strong {
+		display: block;
 		font-size: 1rem;
+	}
+
+	.purchase-show-summary__date {
+		display: block;
+		margin-top: .15rem;
+		color: $text-muted;
+		font-size: .75rem;
+		font-weight: 500;
+		line-height: 1.2;
 	}
 
 	.purchase-show-summary__statuses,

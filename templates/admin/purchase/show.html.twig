@@ -12,9 +12,14 @@
 
 {% set primary_action %}
 	{% if entity.status.value == 'draft' %}
+		<a class="btn btn-light btn-sm purchase-show-action" href="{{ path('app_admin_purchase_edit', query_params|default({})|merge({store_id: app.request.attributes.get('store_id'), id: entity.id})) }}">
+			<i class="fa-solid fa-pen me-1"></i>{{ 'Edit'|trans }}
+		</a>
 		<form method="post" action="{{ path('app_admin_purchase_order', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}" class="d-inline" data-action="submit->reload-card#submitQuickAction">
 			<input type="hidden" name="_token" value="{{ csrf_token('order_purchase_' ~ entity.id) }}">
-			<button class="btn btn-success btn-sm order-primary-action" type="submit" {{ entity.purchaseEntries|length == 0 ? 'disabled' : '' }}>{{ 'Order'|trans }}</button>
+			<button class="btn btn-success btn-sm order-primary-action" type="submit" {{ entity.purchaseEntries|length == 0 ? 'disabled' : '' }}>
+				<i class="fa-solid fa-paper-plane me-1"></i>{{ 'Order'|trans }}
+			</button>
 		</form>
 	{% endif %}
 
@@ -28,27 +33,23 @@
 	{% if entity.status.value == 'received' %}
 		<form method="post" action="{{ path('app_admin_purchase_complete', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}" class="d-inline" data-action="submit->reload-card#submitQuickAction" data-confirm-message="{{ 'Complete purchase?'|trans }}">
 			<input type="hidden" name="_token" value="{{ csrf_token('complete_purchase_' ~ entity.id) }}">
-			<button class="btn btn-success btn-sm order-primary-action" type="submit">{{ 'Complete'|trans }}</button>
+			<button class="btn btn-success btn-sm order-primary-action" type="submit"><i class="fa-solid fa-check me-1"></i>{{ 'Complete'|trans }}</button>
 		</form>
 	{% endif %}
 {% endset %}
 
 {% set secondary_actions %}
-	{% if entity.status.value == 'draft' %}
-		<a class="dropdown-item" href="{{ path('app_admin_purchase_edit', query_params|default({})|merge({store_id: app.request.attributes.get('store_id'), id: entity.id})) }}"><i class="fa-solid fa-pen me-1"></i>{{ 'Edit'|trans }}</a>
-	{% endif %}
-
 	{% if entity.status.value == 'ordered' %}
 		<form method="post" action="{{ path('app_admin_purchase_return_to_draft', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}" class="m-0" data-action="submit->reload-card#submitQuickAction" data-confirm-message="{{ 'Return purchase to draft?'|trans }}">
 			<input type="hidden" name="_token" value="{{ csrf_token('return_to_draft_purchase_' ~ entity.id) }}">
-			<button class="dropdown-item" type="submit">{{ 'Return to draft'|trans }}</button>
+			<button class="dropdown-item" type="submit"><i class="fa-solid fa-rotate-left me-1"></i>{{ 'Return to draft'|trans }}</button>
 		</form>
 	{% endif %}
 
 	{% if entity.status.value in ['draft', 'ordered'] %}
 		<form method="post" action="{{ path('app_admin_purchase_cancel', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}" class="m-0" data-action="submit->reload-card#submitQuickAction" data-confirm-message="{{ 'Cancel purchase?'|trans }}">
 			<input type="hidden" name="_token" value="{{ csrf_token('cancel_purchase_' ~ entity.id) }}">
-			<button class="dropdown-item text-danger" type="submit">{{ 'Cancel'|trans }}</button>
+			<button class="dropdown-item text-danger" type="submit"><i class="fa-solid fa-ban me-1"></i>{{ 'Cancel'|trans }}</button>
 		</form>
 	{% endif %}
 {% endset %}
@@ -81,6 +82,9 @@
 			<div class="order-show-summary__item order-show-summary__item--identity purchase-show-summary__number">
 				<span class="order-show-summary__label">{{ 'admin.purchase.summary.number'|trans }}</span>
 				<strong>{{ entity.number }}</strong>
+				<span class="purchase-show-summary__date">
+					{{ 'Document date'|trans }}: {{ entity.documentDate ? entity.documentDate|date('d.m.Y') : dash_text }}
+				</span>
 			</div>
 			<div class="order-show-summary__item order-show-summary__item--statuses purchase-show-summary__statuses">
 				<span class="order-show-summary__label">{{ 'admin.purchase.summary.statuses'|trans }}</span>
@@ -118,10 +122,6 @@
 					<div>
 						<dt>{{ 'Invoice'|trans }}</dt>
 						<dd>{{ invoice_number is not empty ? invoice_number : empty_text }}</dd>
-					</div>
-					<div>
-						<dt>{{ 'Document date'|trans }}</dt>
-						<dd>{{ entity.documentDate ? entity.documentDate|date('d.m.Y') : dash_text }}</dd>
 					</div>
 					{% if comment_text is not empty %}
 						<div>

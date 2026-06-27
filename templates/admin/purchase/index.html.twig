@@ -168,12 +168,25 @@
 					{{ include('admin/_components/card/_tab_card.html.twig', {
 						active_tab_key: active_purchase_tab_key,
 						tab_keys: purchase_tab_keys,
+						tab_labels: [
+							'Document'|trans,
+							'Payments'|trans,
+							'History'|trans,
+						],
 						tab_head: [
-							include('admin/_components/tab_icon/_show.html.twig'),
-							include('admin/_components/tab_icon/_payment.html.twig', {
-								is_paid: first_entity and first_entity.paymentStatus.value in ['paid', 'overpaid']
+							include('admin/_components/tab_icon/_show.html.twig', {
+								is_active: active_purchase_tab_key == 0,
+								label: 'Document'|trans
 							}),
-							include('admin/_components/tab_icon/_history.html.twig'),
+							include('admin/_components/tab_icon/_payment.html.twig', {
+								is_paid: first_entity and first_entity.paymentStatus.value in ['paid', 'overpaid'],
+								is_active: active_purchase_tab_key == 1,
+								label: 'Payments'|trans
+							}),
+							include('admin/_components/tab_icon/_history.html.twig', {
+								is_active: active_purchase_tab_key == 2,
+								label: 'History'|trans
+							}),
 						],
 						tab_body: [
 							first_entity ? render(controller(

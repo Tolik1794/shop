@@ -1,1 +1,8 @@
-<i class="fa-solid fa-clock-rotate-left"></i>
+{% set is_active = is_active|default(false) %}
+{% set label = label|default('History'|trans) %}
+<span class="tab-card__icon-label">
+	<i class="fa-solid fa-clock-rotate-left"></i>
+	{% if is_active %}
+		<span class="tab-card__active-label">{{ label }}</span>
+	{% endif %}
+</span>

@@ -1,1 +1,8 @@
-<i class="fa-solid fa-file-contract"></i>
+{% set is_active = is_active|default(false) %}
+{% set label = label|default('Document'|trans) %}
+<span class="tab-card__icon-label">
+	<i class="fa-solid fa-file-contract"></i>
+	{% if is_active %}
+		<span class="tab-card__active-label">{{ label }}</span>
+	{% endif %}
+</span>

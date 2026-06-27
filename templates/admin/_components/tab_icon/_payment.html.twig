@@ -1,4 +1,12 @@
+{% set is_active = is_active|default(false) %}
+{% set label = label|default('Payments'|trans) %}
+{% set is_paid = is_paid|default(false) %}
+<span class="tab-card__icon-label">
 <i
 	class="fa-solid fa-money-bill-wave {{ is_paid ? 'text-success' : 'text-danger' }}"
 	{{ stimulus_target('reload-card', 'paymentTabIcon') }}
 ></i>
+	{% if is_active %}
+		<span class="tab-card__active-label">{{ label }}</span>
+	{% endif %}
+</span>
