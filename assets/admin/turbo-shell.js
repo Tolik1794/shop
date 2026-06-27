@@ -92,6 +92,34 @@ const syncShell = newBody => {
     syncInnerHtml('#admin-navbar-locale', newBody)
 }
 
+const rerunInlineScripts = root => {
+    root.querySelectorAll('script').forEach(script => {
+        const newScript = document.createElement('script')
+
+        Array.from(script.attributes).forEach(attribute => {
+            newScript.setAttribute(attribute.name, attribute.value)
+        })
+
+        newScript.textContent = script.textContent
+        script.replaceWith(newScript)
+    })
+}
+
+const syncWebDebugToolbar = newBody => {
+    const newToolbar = newBody.querySelector('.sf-toolbar[aria-label="Symfony Web Debug Toolbar"], .sf-toolbar')
+
+    document.querySelectorAll('.sf-toolbar').forEach(toolbar => toolbar.remove())
+
+    if (!newToolbar) {
+        return
+    }
+
+    const toolbarClone = newToolbar.cloneNode(true)
+
+    document.body.appendChild(toolbarClone)
+    rerunInlineScripts(toolbarClone)
+}
+
 const renderAdminShell = (currentBody, newBody) => {
     const currentContent = currentBody.querySelector('#admin-main-content')
     const newContent = newBody.querySelector('#admin-main-content')
@@ -103,6 +131,7 @@ const renderAdminShell = (currentBody, newBody) => {
 
     syncShell(newBody)
     currentContent.replaceWith(newContent)
+    syncWebDebugToolbar(newBody)
     document.dispatchEvent(new CustomEvent('admin:shell-refreshed'))
 }
 
