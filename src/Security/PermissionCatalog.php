@@ -93,6 +93,7 @@ final class PermissionCatalog
 		'delivery.declaration.view' => ['Delivery', 'View shipping declarations', 'Can view generated shipping declarations (waybills).'],
 		'delivery.declaration.create' => ['Delivery', 'Generate shipping declarations', 'Can generate shipping declarations for shipment documents, individually or in bulk.'],
 		'delivery.declaration.cancel' => ['Delivery', 'Cancel shipping declarations', 'Can cancel generated shipping declarations.'],
+		'documentation.view' => ['Help', 'View documentation', 'Can open the admin documentation page and contextual help.'],
 	];
 
 	private const array GROUP_PERMISSIONS = [
@@ -112,6 +113,7 @@ final class PermissionCatalog
 			'production_recipe.view', 'production_recipe.manage', 'production_order.view', 'production_order.create', 'production_order.edit', 'production_order.plan', 'production_order.reserve_materials', 'production_order.start', 'production_order.complete', 'production_order.cancel',
 			'tax.view', 'tax.income.manage', 'tax.reports.manage', 'tax.settings.manage',
 			'delivery.carrier.view', 'delivery.carrier.manage', 'delivery.carrier.credentials', 'delivery.dispatch.operate_all', 'delivery.declaration.view', 'delivery.declaration.create', 'delivery.declaration.cancel',
+			'documentation.view',
 		],
 		'store_admin' => [
 			'user.view', 'user.edit',
@@ -128,6 +130,7 @@ final class PermissionCatalog
 			'production_recipe.view', 'production_recipe.manage', 'production_order.view', 'production_order.create', 'production_order.edit', 'production_order.plan', 'production_order.reserve_materials', 'production_order.start', 'production_order.complete', 'production_order.cancel',
 			'tax.view', 'tax.income.manage', 'tax.reports.manage', 'tax.settings.manage',
 			'delivery.carrier.view', 'delivery.carrier.manage', 'delivery.carrier.credentials', 'delivery.dispatch.operate_all', 'delivery.declaration.view', 'delivery.declaration.create', 'delivery.declaration.cancel',
+			'documentation.view',
 		],
 		'manager' => [
 			'store.view', 'dashboard.view',
@@ -139,6 +142,7 @@ final class PermissionCatalog
 			'product.view',
 			'production_recipe.view', 'production_order.view', 'production_order.create', 'production_order.edit', 'production_order.plan',
 			'delivery.declaration.view',
+			'documentation.view',
 		],
 		'stockkeeper' => [
 			'store.view', 'dashboard.view',
@@ -149,8 +153,9 @@ final class PermissionCatalog
 			'product.view',
 			'production_recipe.view', 'production_order.view', 'production_order.reserve_materials', 'production_order.start', 'production_order.complete',
 			'delivery.carrier.view', 'delivery.declaration.view', 'delivery.declaration.create', 'delivery.declaration.cancel',
+			'documentation.view',
 		],
-		'user' => ['store.view', 'dashboard.view'],
+		'user' => ['store.view', 'dashboard.view', 'documentation.view'],
 	];
 
 	public const array GROUPS = [

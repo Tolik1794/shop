@@ -101,6 +101,11 @@
             {% endblock main %}
 
         </div>
+        {{ include('admin/_components/modal/_modal.html.twig', {
+            modal_id: 'help-modal',
+            title: 'admin.help.title'|trans,
+            size: 'lg',
+        }) }}
         {#        <div class="position-fixed flash"> #}
         {#            {% block flash_messages %} #}
         {#                {{ include('component/flash_messages.html.twig') }} #}

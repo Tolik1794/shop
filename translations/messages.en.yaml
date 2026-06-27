@@ -42,6 +42,15 @@ admin:
     tax_income: 'Tax income'
     profile: 'Profile'
     logout: 'Log out'
+    help: 'Documentation'
+  help:
+    title: 'Help'
+    open: 'Open help'
+    open_full: 'Open full documentation'
+  documentation:
+    title: 'Documentation'
+    subtitle: 'Manager guide for the admin panel'
+    toc: 'Contents'
   common:
     actions: 'Actions'
     add: 'Add'

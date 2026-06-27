@@ -6,9 +6,10 @@
     - body (html, required): section content (e.g. a .detail-list).
     - hint (string, optional): muted helper line under the title.
     - variant (string, optional): visual modifier, adds `detail-section--{variant}`.
+    - help_topic (string, optional): guide section slug; renders a contextual help button next to the title.
 #}
 <section class="detail-section{{ variant|default('') ? ' detail-section--' ~ variant : '' }}">
-    <h6 class="detail-section__title">{{ title }}</h6>
+    <h6 class="detail-section__title">{{ title }}{% if help_topic|default('')|trim %}{{ include('admin/_components/help/_button.html.twig', {topic: help_topic}) }}{% endif %}</h6>
     {% if hint|default('')|trim %}
         <p class="detail-section__hint">{{ hint }}</p>
     {% endif %}

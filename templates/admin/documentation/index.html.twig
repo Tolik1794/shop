@@ -1,0 +1,42 @@
+{% extends 'admin/layout.html.twig' %}
+
+{% block title %}{{ 'admin.documentation.title'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+    {{ include('admin/_components/_navbar_header.html.twig', {
+        title: 'admin.documentation.title'|trans,
+        subtitle: 'admin.documentation.subtitle'|trans,
+    }) }}
+{% endblock %}
+
+{% block main_content %}
+    <main class="content">
+        <div class="container-fluid p-0">
+            <div class="row help-layout">
+                <div class="col-12 col-lg-3 d-none d-lg-block">
+                    <div class="card help-toc">
+                        <div class="card-header">
+                            <h5 class="card-title mb-0">{{ 'admin.documentation.toc'|trans }}</h5>
+                        </div>
+                        <div class="card-body">
+                            <nav class="help-toc__nav">
+                                {% for item in toc|filter(item => item.level >= 2 and item.level <= 3) %}
+                                    <a class="help-toc__link help-toc__link--h{{ item.level }}" href="#{{ item.slug }}">{{ item.text }}</a>
+                                {% endfor %}
+                            </nav>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-lg-9">
+                    <div class="card">
+                        <div class="card-body">
+                            <article class="help-markdown">
+                                {{ doc_html|raw }}
+                            </article>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+{% endblock %}

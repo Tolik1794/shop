@@ -40,7 +40,7 @@
 				</div>
 			</dl>
 		{% endset %}
-		{{ include('admin/_components/detail/_section.html.twig', {title: 'admin.payment.sections.main'|trans, body: main_fields}) }}
+		{{ include('admin/_components/detail/_section.html.twig', {title: 'admin.payment.sections.main'|trans, body: main_fields, help_topic: 'payments'}) }}
 
 		{% set additional_fields %}
 			<dl class="detail-list">

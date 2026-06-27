@@ -11,7 +11,7 @@
 		}) }}
 	{% endset %}
 	{{ include('admin/_components/_navbar_header.html.twig', {
-		title: 'delivery.carrier.title'|trans,
+		title: 'delivery.carrier.title'|trans, help_topic: 'delivery-carriers',
 		subtitle: 'delivery.carrier.subtitle'|trans,
 		breadcrumb: page_breadcrumb
 	}) }}
@@ -77,7 +77,7 @@
 				</div>
 				<div class="col-12 col-xl-7 col-lg-7 order-first">
 					{{ include('admin/_components/card/_table_card.html.twig', {
-						table_title: 'delivery.carrier.title'|trans,
+						table_title: 'delivery.carrier.title'|trans, help_topic: 'delivery-carriers',
 						table_head: table_head,
 						table_body: table_body
 					}) }}

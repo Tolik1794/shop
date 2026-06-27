@@ -42,6 +42,15 @@ admin:
     tax_income: 'Податковий дохід'
     profile: 'Профіль'
     logout: 'Вийти'
+    help: 'Документація'
+  help:
+    title: 'Довідка'
+    open: 'Відкрити довідку'
+    open_full: 'Відкрити повну документацію'
+  documentation:
+    title: 'Документація'
+    subtitle: 'Довідник для менеджерів адміністративної частини'
+    toc: 'Зміст'
   common:
     actions: 'Дії'
     no_records: 'Записів немає'

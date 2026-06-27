@@ -10,7 +10,7 @@
         current_label: first_entity ? first_entity.number : ''
     }) }}
     {% endset %}
-    {{ include('admin/_components/_navbar_header.html.twig', {title: 'Orders'|trans, breadcrumb: page_breadcrumb}) }}
+    {{ include('admin/_components/_navbar_header.html.twig', {title: 'Orders'|trans, breadcrumb: page_breadcrumb, help_topic: 'orders'}) }}
 {% endblock %}
 
 {% set table_actions %}

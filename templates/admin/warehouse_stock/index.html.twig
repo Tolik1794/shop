@@ -20,7 +20,7 @@
         current_label: first_entity ? first_entity.product.name : ''
     }) }}
     {% endset %}
-    {{ include('admin/_components/_navbar_header.html.twig', {title: 'Stock'|trans, breadcrumb: page_breadcrumb}) }}
+    {{ include('admin/_components/_navbar_header.html.twig', {title: 'Stock'|trans, breadcrumb: page_breadcrumb, help_topic: 'warehouses'}) }}
 {% endblock %}
 
 {% set table_actions %}

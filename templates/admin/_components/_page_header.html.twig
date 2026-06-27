@@ -5,10 +5,11 @@
     - title (string, required): page title.
     - subtitle (string, optional): short description under the title.
     - actions (html, optional): right-aligned action slot (e.g. primary create button).
+    - help_topic (string, optional): guide section slug; renders a contextual help button next to the title.
 #}
 <div class="page-header">
     <div class="page-header__main">
-        <h1 class="page-header__title">{{ title }}</h1>
+        <h1 class="page-header__title">{{ title }}{% if help_topic|default('')|trim %}{{ include('admin/_components/help/_button.html.twig', {topic: help_topic}) }}{% endif %}</h1>
         {% if subtitle|default('')|trim %}
             <p class="page-header__subtitle">{{ subtitle }}</p>
         {% endif %}

@@ -28,5 +28,6 @@ Symfony integration:
 - Manual order discounts and below-cost discounted order lines require `order.discount.override`; normal order editors can only use configured product/category discount rules.
 - Tax module pages (income control, accruals, declaration drafts) require `tax.view` to read. Write actions are split: `tax.income.manage` for manual income entry, reclassification and accrual payment; `tax.reports.manage` for generating declarations and managing period lifecycle; `tax.settings.manage` for legal entities and rate sets.
 - External integration diagnostics are protected by `external_api_request.view`, which grants read-only access to the outbound API request history page.
+- The in-admin documentation page and contextual help modals are protected by `documentation.view`, granted to every default group so all staff can read the manager guide.
 
 The legacy `users.roles` JSON column remains only for compatibility with existing data and tests. New authorization decisions should use permission codes and groups.

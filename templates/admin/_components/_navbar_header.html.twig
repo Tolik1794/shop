@@ -6,10 +6,11 @@
     - title (string, required): page title.
     - subtitle (string, optional): short description under the title.
     - breadcrumb (html, optional): breadcrumb markup, placed on the right.
+    - help_topic (string, optional): guide section slug; renders a contextual help button next to the title.
 #}
 <div class="navbar-page-header">
     <div class="navbar-page-header__main">
-        <span class="navbar-page-header__title">{{ title }}</span>
+        <span class="navbar-page-header__title">{{ title }}{% if help_topic|default('')|trim %}{{ include('admin/_components/help/_button.html.twig', {topic: help_topic}) }}{% endif %}</span>
         {% if subtitle|default('')|trim %}
             <span class="navbar-page-header__subtitle">{{ subtitle }}</span>
         {% endif %}

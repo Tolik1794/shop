@@ -1,0 +1,20 @@
+{#
+    Contextual help trigger. Opens the shared #help-modal with the guide section
+    identified by `topic` (a slug from docs/admin-user-guide.md headings).
+
+    Params:
+    - topic (string, required): help section slug, e.g. 'orders'.
+    - title (string, optional): modal title override; defaults to the section heading.
+#}
+{% if topic|default('')|trim %}
+    <button type="button"
+            class="btn btn-link btn-sm p-0 ms-1 align-baseline help-info-btn"
+            data-controller="help"
+            data-action="help#open"
+            data-help-url-value="{{ path('admin_documentation_section', {slug: topic}) }}"
+            data-help-title-value="{{ (title|default(''))|trim }}"
+            aria-label="{{ 'admin.help.open'|trans }}"
+            title="{{ 'admin.help.open'|trans }}">
+        <i class="fa-solid fa-circle-info"></i>
+    </button>
+{% endif %}

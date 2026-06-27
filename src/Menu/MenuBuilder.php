@@ -35,6 +35,7 @@ final class MenuBuilder
 		$this->addSidebarLink($menu, 'tax.view', 'admin.menu.tax_accruals', 'admin_tax_accrual_index', $this->routeParameters(), 'fa-calendar-check');
 		$this->addSidebarLink($menu, 'tax.view', 'admin.menu.tax_reports', 'admin_tax_report_index', $this->routeParameters(), 'fa-file-lines');
 		$this->addSidebarLink($menu, 'tax.view', 'admin.menu.tax_income', 'admin_tax_income_index', $this->routeParameters(), 'fa-coins');
+		$this->addSidebarLink($menu, 'documentation.view', 'admin.menu.help', 'admin_documentation_index', $this->routeParameters(), 'fa-book');
 
 		return $menu;
 	}
@@ -87,6 +88,7 @@ final class MenuBuilder
 		$this->addSidebarLink($system, 'storefront.integration.view', 'admin.menu.storefront_integrations', 'app_admin_storefront_integration_index', $routeParameters, 'fa-link');
 		$this->addSidebarLink($system, 'exchange_rate.manage', 'admin.menu.exchange_rates', 'app_admin_exchange_rate_index', $routeParameters, 'fa-money-bill-transfer');
 		$this->addSidebarLink($system, 'external_api_request.view', 'admin.menu.external_api_requests', 'app_admin_external_api_request_index', $routeParameters, 'fa-plug-circle-bolt');
+		$this->addSidebarLink($system, 'documentation.view', 'admin.menu.help', 'admin_documentation_index', $this->routeParameters(), 'fa-book');
 		$this->addSidebarGroup($menu, $system);
 
 		return $menu;

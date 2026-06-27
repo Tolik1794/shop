@@ -10,7 +10,7 @@
 		current_label: first_entity ? first_entity.number : ''
 	}) }}
 	{% endset %}
-	{{ include('admin/_components/_navbar_header.html.twig', {title: 'Inventory documents'|trans, breadcrumb: page_breadcrumb}) }}
+	{{ include('admin/_components/_navbar_header.html.twig', {title: 'Inventory documents'|trans, breadcrumb: page_breadcrumb, help_topic: 'inventory-documents'}) }}
 {% endblock %}
 
 {% set table_actions %}
