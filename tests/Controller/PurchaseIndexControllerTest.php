@@ -277,10 +277,15 @@ class PurchaseIndexControllerTest extends WebTestCase
 		self::assertSelectorTextContains('.order-show-payment-total--due', '100.00 UAH');
 		self::assertSelectorTextContains('.order-show-payment-total--paid', '0.00 UAH');
 		self::assertSelectorNotExists('.purchase-show-payment-totals--paid');
-		self::assertSelectorTextContains('.order-show-money-list', '100.00 UAH');
-		self::assertSelectorTextContains('.order-show-money-list', '0.00 UAH');
+		self::assertSelectorTextContains('.order-show-payment-meta', 'Currency');
+		self::assertSelectorTextContains('.order-show-payment-meta', 'UAH');
 		self::assertSelectorTextContains('body', 'Delivery cost');
-		self::assertSelectorTextContains('.purchase-show-product-total', '100.00 UAH');
+		self::assertSelectorExists('.purchase-show-products-table');
+		self::assertSelectorTextContains('.purchase-show-products-table', 'Purchase unit price');
+		self::assertSelectorTextContains('.purchase-show-products-table', 'Delivery (allocated)');
+		self::assertSelectorTextContains('.purchase-show-products-table tfoot', '100.00 UAH');
+		self::assertSelectorTextContains('.purchase-show-products-table__line-total', '100.00 UAH');
+		self::assertSelectorTextContains('.purchase-show-product-card .purchase-show-product-total', '100.00 UAH');
 		self::assertSelectorTextContains('.purchase-show-product-sku', 'purchase-product-');
 
 		$this->client->request('GET', sprintf('/admin/store/%d/purchase/?id=%d', $store->getId(), $paidPurchase->getId()));

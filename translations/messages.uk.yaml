@@ -774,13 +774,19 @@ admin:
         completed: 'Завершені'
     fields:
       amount_to_pay: 'До сплати'
+      allocated_delivery: 'Доставка (розподілено)'
       delivery_cost: 'Вартість доставки'
       exchange_rate: 'Курс обміну'
       invoice_number: 'Номер рахунку / інвойсу'
+      line_total: 'Сума'
       paid_amount: 'Сплачено'
+      product: 'Товар'
+      purchase_unit_price: 'Закупівельна ціна од.'
+      quantity: 'К-сть'
       per_unit: 'од.'
       unit: 'Одиниця'
       unit_cost_short: 'Собівартість'
+      warehouse: 'Склад'
     actions:
       add_entry: 'Додати товар'
     empty:

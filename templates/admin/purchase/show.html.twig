@@ -188,6 +188,47 @@
 				<h6>{{ 'admin.purchase.sections.products'|trans }}</h6>
 				{% if entity.purchaseEntries|length > 0 %}
 					<div class="order-show-products">
+						<div class="purchase-show-products-table-wrap">
+							<table class="purchase-show-products-table">
+								<thead>
+									<tr>
+										<th scope="col">{{ 'admin.purchase.fields.product'|trans }}</th>
+										<th scope="col">{{ 'admin.purchase.fields.warehouse'|trans }}</th>
+										<th scope="col" class="purchase-show-products-table__number">{{ 'admin.purchase.fields.quantity'|trans }}</th>
+										<th scope="col" class="purchase-show-products-table__number">{{ 'admin.purchase.fields.purchase_unit_price'|trans }}</th>
+										<th scope="col" class="purchase-show-products-table__number">{{ 'admin.purchase.fields.allocated_delivery'|trans }}</th>
+										<th scope="col" class="purchase-show-products-table__number">{{ 'admin.purchase.fields.line_total'|trans }}</th>
+									</tr>
+								</thead>
+								<tbody>
+									{% for entry in entity.purchaseEntries %}
+										{% set product_name = entry.productNameSnapshot|default('')|trim %}
+										{% set product_code = entry.productCodeSnapshot|default('')|trim %}
+										{% set unit_code = entry.unitCodeSnapshot|default('')|trim %}
+										{% set quantity_label = entry.quantity|quantity(entry.product) %}
+										<tr>
+											<td>
+												<strong class="purchase-show-products-table__product">{{ product_name is not empty ? product_name : empty_text }}</strong>
+												{% if product_code is not empty %}
+													<div class="purchase-show-products-table__sku">{{ product_code }}</div>
+												{% endif %}
+											</td>
+											<td>{{ entry.warehouse ? entry.warehouse.name : empty_text }}</td>
+											<td class="purchase-show-products-table__number">{{ quantity_label }}{{ unit_code is not empty ? ' ' ~ unit_code : '' }}</td>
+											<td class="purchase-show-products-table__number">{{ entry.unitCost|money }} {{ currency_code }}</td>
+											<td class="purchase-show-products-table__number">{{ entry.deliveryCost is not null ? entry.deliveryCost|money ~ ' ' ~ currency_code : dash_text }}</td>
+											<td class="purchase-show-products-table__number purchase-show-products-table__line-total">{{ entry.totalCost|money }} {{ currency_code }}</td>
+										</tr>
+									{% endfor %}
+								</tbody>
+								<tfoot>
+									<tr>
+										<th scope="row" colspan="5">{{ 'admin.purchase.summary.total'|trans }}</th>
+										<td class="purchase-show-products-table__number purchase-show-products-table__total">{{ entity.totalAmount|money }} {{ currency_code }}</td>
+									</tr>
+								</tfoot>
+							</table>
+						</div>
 						{% for entry in entity.purchaseEntries %}
 							{% set product_name = entry.productNameSnapshot|default('')|trim %}
 							{% set product_code = entry.productCodeSnapshot|default('')|trim %}
@@ -215,11 +256,11 @@
 										<dd>{{ quantity_label }}{{ unit_code is not empty ? ' ' ~ unit_code : '' }}</dd>
 									</div>
 									<div>
-										<dt>{{ 'Unit cost'|trans }}</dt>
+										<dt>{{ 'admin.purchase.fields.purchase_unit_price'|trans }}</dt>
 										<dd>{{ entry.unitCost|money }} {{ currency_code }}</dd>
 									</div>
 									<div>
-										<dt>{{ 'Delivery'|trans }}</dt>
+										<dt>{{ 'admin.purchase.fields.allocated_delivery'|trans }}</dt>
 										<dd>{{ entry.deliveryCost is not null ? entry.deliveryCost|money ~ ' ' ~ currency_code : dash_text }}</dd>
 									</div>
 								</dl>

@@ -739,13 +739,19 @@ admin:
         completed: 'Completed'
     fields:
       amount_to_pay: 'Amount to pay'
+      allocated_delivery: 'Delivery (allocated)'
       delivery_cost: 'Delivery cost'
       exchange_rate: 'Exchange rate'
       invoice_number: 'Invoice number'
+      line_total: 'Amount'
       paid_amount: 'Paid'
+      product: 'Product'
+      purchase_unit_price: 'Purchase unit price'
+      quantity: 'Qty'
       per_unit: 'unit'
       unit: 'Unit'
       unit_cost_short: 'Unit cost'
+      warehouse: 'Warehouse'
     actions:
       add_entry: 'Add product'
     empty:
