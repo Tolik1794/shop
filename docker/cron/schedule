@@ -1,0 +1,23 @@
+# Storefront background schedule (busybox crond, user-crontab format: 5 time fields + command).
+# This file holds only the schedule; docker/php/cron-entrypoint.sh prepends the container
+# environment as crontab env-lines so the console commands see DB/Redis/secret.
+# Each job is wrapped in flock to skip overlapping runs and writes output to PID 1 (docker logs).
+
+# Storefront catalog-change webhook delivery (claim-lease prevents double delivery).
+* * * * * /usr/bin/flock -n /tmp/cron-webhook.lock /usr/local/bin/php /var/www/shop/bin/console app:storefront:webhook:deliver --no-interaction >> /proc/1/fd/1 2>&1
+# Storefront backlog / sync-lag / webhook-failure monitor (non-zero exit + logs on breach).
+*/5 * * * * /usr/bin/flock -n /tmp/cron-sfhealth.lock /usr/local/bin/php /var/www/shop/bin/console app:storefront:health --no-interaction >> /proc/1/fd/1 2>&1
+# Carrier-side shipping status refresh for trackable declarations.
+*/15 * * * * /usr/bin/flock -n /tmp/cron-shipstat.lock /usr/local/bin/php /var/www/shop/bin/console app:delivery:refresh-statuses --no-interaction >> /proc/1/fd/1 2>&1
+# Stale stock-reservation drift — REPORT ONLY (add --apply to auto-repair).
+*/30 * * * * /usr/bin/flock -n /tmp/cron-resv.lock /usr/local/bin/php /var/www/shop/bin/console app:stock-reservations:reconcile --no-interaction >> /proc/1/fd/1 2>&1
+# Warehouse stock / movement / batch drift — REPORT ONLY (add --apply to auto-repair).
+15 * * * * /usr/bin/flock -n /tmp/cron-stock.lock /usr/local/bin/php /var/www/shop/bin/console app:warehouse-stock:reconcile --no-interaction >> /proc/1/fd/1 2>&1
+# Official NBU exchange rates for tax income recognition.
+30 6 * * * /usr/bin/flock -n /tmp/cron-nbu.lock /usr/local/bin/php /var/www/shop/bin/console app:tax:nbu-rates-sync --no-interaction >> /proc/1/fd/1 2>&1
+# Tax accruals — DRY-RUN report only (add --apply to write accruals).
+0 2 * * * /usr/bin/flock -n /tmp/cron-tax.lock /usr/local/bin/php /var/www/shop/bin/console app:tax:generate-accruals --no-interaction >> /proc/1/fd/1 2>&1
+# Carrier city/warehouse reference directories (slow-changing).
+0 3 * * 0 /usr/bin/flock -n /tmp/cron-refs.lock /usr/local/bin/php /var/www/shop/bin/console app:delivery:sync-references --no-interaction >> /proc/1/fd/1 2>&1
+# Prune storefront outbox events past the retention period.
+0 4 * * * /usr/bin/flock -n /tmp/cron-prune.lock /usr/local/bin/php /var/www/shop/bin/console app:storefront:outbox:prune --no-interaction >> /proc/1/fd/1 2>&1

@@ -14,8 +14,8 @@ COMPOSE="docker compose --env-file $ENV_FILE -f docker-compose.prod.yml"
 APP_VOLUME="shop_shop_app"           # <project>_<volume>
 CACHE_VOLUME="shop_shop_var_cache"
 
-echo "==> [1/6] Build the new prod image"
-$COMPOSE build php
+echo "==> [1/6] Build the new prod images"
+$COMPOSE build
 
 echo "==> [2/6] Start the database"
 $COMPOSE up -d postgres
@@ -29,7 +29,7 @@ echo "==> [3/6] Back up the database (pre-migration)"
 echo "==> [4/6] Drop stale baked volumes so new code/assets are used"
 # Named volumes are only auto-populated while empty; remove the app + cache volumes
 # (containers must be gone first to release them). DB/log/redis volumes are kept.
-$COMPOSE rm -sf php nginx
+$COMPOSE rm -sf php nginx cron
 docker volume rm "$APP_VOLUME" "$CACHE_VOLUME" 2>/dev/null || true
 
 echo "==> [5/6] Run database migrations (repopulates the app volume from the new image)"

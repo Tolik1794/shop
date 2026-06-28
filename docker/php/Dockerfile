@@ -69,7 +69,8 @@ RUN --mount=type=cache,target=/tmp/composer-cache \
     && chown -R www-data:www-data var
 
 COPY docker/php/prod-entrypoint.sh /usr/local/bin/prod-entrypoint.sh
-RUN chmod +x /usr/local/bin/prod-entrypoint.sh
+COPY docker/php/cron-entrypoint.sh /usr/local/bin/cron-entrypoint.sh
+RUN chmod +x /usr/local/bin/prod-entrypoint.sh /usr/local/bin/cron-entrypoint.sh
 
 ENTRYPOINT ["prod-entrypoint.sh"]
 CMD ["php-fpm"]
