@@ -13,6 +13,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: PurchaseRepository::class)]
+#[ORM\Index(name: 'idx_purchase_store_created_at', columns: ['store_id', 'created_at'])]
 class Purchase implements WorkflowSubjectInterface
 {
     #[ORM\Id]

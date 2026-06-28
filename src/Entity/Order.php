@@ -21,6 +21,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uniq_order_public_id', columns: ['public_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_order_integration_client_id', columns: ['storefront_integration_id', 'client_order_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_order_integration_idempotency', columns: ['storefront_integration_id', 'idempotency_key_hash'])]
+#[ORM\Index(name: 'idx_order_store_created_at', columns: ['store_id', 'created_at'])]
 class Order implements WorkflowSubjectInterface
 {
 	#[ORM\Id]

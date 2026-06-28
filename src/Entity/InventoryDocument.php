@@ -19,6 +19,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_inventory_document_store_status', columns: ['store_id', 'status'])]
 #[ORM\Index(name: 'idx_inventory_document_store_type', columns: ['store_id', 'type'])]
 #[ORM\Index(name: 'idx_inventory_document_document_date', columns: ['document_date'])]
+#[ORM\Index(name: 'idx_inventory_document_store_document_date', columns: ['store_id', 'document_date'])]
 class InventoryDocument implements WorkflowSubjectInterface
 {
 	#[ORM\Id]
