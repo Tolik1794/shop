@@ -99,6 +99,41 @@ class IncomeRecognitionServiceTest extends KernelTestCase
 		);
 	}
 
+	public function testDirectOutgoingRefundOnOrderCreatesRefundRecord(): void
+	{
+		$uah = $this->persistUah();
+		$legalEntity = $this->persistLegalEntity();
+		$store = $this->persistStore('income-direct-refund-' . uniqid(), $uah, $legalEntity);
+		$order = $this->persistOrder($store, $uah, '100.0000');
+
+		$payment = $this->paymentManager->createForStore($store)
+			->setCurrency($uah)
+			->setOrder($order)
+			->setDirection(PaymentDirectionEnum::INCOMING)
+			->setAmount('100.0000')
+			->setPaidAt(new DateTimeImmutable('2026-01-15 09:00:00'));
+		$this->paymentManager->savePayment($payment);
+
+		// A direct outgoing refund (not a reversal) must also reduce recognized
+		// income, symmetrically with a reversal-based refund.
+		$refund = $this->paymentManager->createForStore($store)
+			->setCurrency($uah)
+			->setOrder($order)
+			->setDirection(PaymentDirectionEnum::OUTGOING)
+			->setAmount('100.0000')
+			->setPaidAt(new DateTimeImmutable('2026-02-20 09:00:00'));
+		$this->paymentManager->savePayment($refund);
+
+		$refundRecord = $this->findRecordForPayment($refund);
+
+		self::assertInstanceOf(IncomeRecord::class, $refundRecord);
+		self::assertSame(IncomeClassificationEnum::REFUND, $refundRecord->getClassification());
+		self::assertSame('100.0000', $refundRecord->getAmountUah());
+		// Direct refund has no reversal link, but still nets against income by classification.
+		self::assertNull($refundRecord->getRefundOfIncomeRecord());
+		self::assertSame('2026-02-20', $refundRecord->getRecognizedAt()?->format('Y-m-d'));
+	}
+
 	public function testPaymentForStoreWithoutLegalEntityIsSavedWithoutIncomeRecord(): void
 	{
 		$uah = $this->persistUah();

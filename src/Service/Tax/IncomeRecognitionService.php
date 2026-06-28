@@ -124,6 +124,13 @@ class IncomeRecognitionService
 			return IncomeClassificationEnum::REFUND;
 		}
 
+		if ($payment->getOrder() !== null) {
+			// Direct outgoing refund on a sales order (no reversal link) still
+			// reduces recognized income, symmetrically with a reversal-based refund.
+			return IncomeClassificationEnum::REFUND;
+		}
+
+		// Regular outgoing payment for a purchase (paying a supplier): not income.
 		return null;
 	}
 
