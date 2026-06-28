@@ -2,13 +2,15 @@
 # Secrets live in .env.prod.local on the host (gitignored). Copy the template first:
 #   cp .env.prod.local.dist .env.prod.local   # then fill in real values
 #
-# Build & run (the --env-file is required for ${...} interpolation below):
+# Deploy/redeploy with the helper script (handles backup, migrations and the app-volume
+# refresh): ./bin/deploy.sh
+#
+# Manual build & run:
 #   docker compose --env-file .env.prod.local -f docker-compose.prod.yml up -d --build
 #
-# Code and built assets are baked into the prod image; nginx serves them via the
-# shared `shop_app` volume. NOTE: a named volume is only auto-populated while empty,
-# so on a redeploy with new code recreate it (the CS-3 deploy script will automate this):
-#   docker compose -f docker-compose.prod.yml down && docker volume rm shop_shop_app
+# Code and built assets are baked into the prod image; nginx serves them via the shared
+# `shop_app` volume. A named volume is only auto-populated while empty, so bin/deploy.sh
+# drops shop_app / shop_var_cache on redeploy to propagate fresh code and assets.
 name: shop
 
 services:
@@ -34,6 +36,11 @@ services:
       redis:
         condition: service_started
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "php -v >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     networks:
       - shop
 
@@ -48,6 +55,13 @@ services:
       - shop_app:/var/www/shop:ro
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     restart: unless-stopped
+    healthcheck:
+      # 127.0.0.1 (not localhost): busybox wget resolves localhost to ::1 first and
+      # nginx listens on IPv4 only, which would make the probe fail permanently.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks:
       - shop
 
