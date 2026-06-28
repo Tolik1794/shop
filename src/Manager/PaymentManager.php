@@ -96,6 +96,7 @@ class PaymentManager extends AbstractManager
 
 			$this->assertValidTarget($payment);
 			$this->concurrencyGuard->lockAll($this->documentsToRecalculate($payment, $previousOrder, $previousPurchase));
+			$this->assertNotDuplicate($payment);
 			$this->assertOrderPaymentAllowed($payment);
 			$this->preparePayment($payment);
 			$this->paymentAmountLimitService->assertWithinLimits($payment, true);
@@ -241,6 +242,21 @@ class PaymentManager extends AbstractManager
 
 		if ($violation !== null) {
 			throw new RuntimeException($violation);
+		}
+	}
+
+	private function assertNotDuplicate(Payment $payment): void
+	{
+		$key = $payment->getIdempotencyKey();
+		if ($key === null) {
+			return;
+		}
+
+		// Document rows are already locked above, so a concurrent identical submit is
+		// serialized and sees the committed row here; the partial unique index on
+		// idempotency_key is the final safety net against duplicate payments.
+		if ($this->getRepository()->findOneBy(['idempotencyKey' => $key]) instanceof Payment) {
+			throw new RuntimeException('This payment has already been recorded.');
 		}
 	}
 

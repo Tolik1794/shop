@@ -36,6 +36,7 @@ entity Payment {
     * paidAt: DateTimeImmutable
     comment: text?
     externalReference: string(255)?
+    idempotencyKey: string(64)?
     * currency: Currency
     * exchangeRateToBase: decimal(18, 8)
     * store: Store

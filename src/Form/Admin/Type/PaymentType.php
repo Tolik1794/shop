@@ -16,6 +16,7 @@ use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\DateTimeType;
 use Symfony\Component\Form\Extension\Core\Type\EnumType;
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
@@ -108,12 +109,23 @@ class PaymentType extends AbstractType
 			->add('externalReference', TextType::class, [
 				'required' => false,
 			])
+			->add('idempotencyKey', HiddenType::class, [
+				'required' => false,
+			])
 			->add('comment', TextareaType::class, [
 				'required' => false,
 			]);
 
 		$this->addOrderField($builder, $options, $payment instanceof Payment ? $payment->getOrder() : null);
 		$this->addPurchaseField($builder, $options, $payment instanceof Payment ? $payment->getPurchase() : null);
+
+		$builder->addEventListener(FormEvents::PRE_SET_DATA, static function (FormEvent $event): void {
+			$payment = $event->getData();
+			if ($payment instanceof Payment && $payment->getId() === null && $payment->getIdempotencyKey() === null) {
+				// Stable per-render token so a double submit of the same form dedups to one payment.
+				$payment->setIdempotencyKey(bin2hex(random_bytes(16)));
+			}
+		});
 
 		$builder->addEventListener(FormEvents::PRE_SUBMIT, function (FormEvent $event) use ($options): void {
 			$data = $event->getData();

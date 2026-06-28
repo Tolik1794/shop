@@ -405,6 +405,39 @@ class PaymentManagerTest extends KernelTestCase
 		$this->paymentManager->savePayment($payment);
 	}
 
+	public function testDuplicateIdempotencyKeyIsRejected(): void
+	{
+		$currency = $this->persistCurrency('Y' . substr(uniqid(), -2), 'Idempotency currency');
+		$store = $this->persistStore('payment-idempotency-' . uniqid(), $currency);
+		$order = $this->persistOrder($store, $currency, '100.0000')
+			->setStatus(OrderStatus::CONFIRMED);
+		$this->entityManager->flush();
+
+		$key = bin2hex(random_bytes(16));
+
+		$first = $this->paymentManager->createForStore($store)
+			->setOrder($order)
+			->setDirection(PaymentDirectionEnum::INCOMING)
+			->setType(PaymentTypeEnum::CASH)
+			->setAmount('10.0000')
+			->setIdempotencyKey($key);
+		$this->paymentManager->savePayment($first);
+		self::assertNotNull($first->getId());
+
+		// A second submit carrying the same per-render token must not create a duplicate.
+		$duplicate = $this->paymentManager->createForStore($store)
+			->setOrder($order)
+			->setDirection(PaymentDirectionEnum::INCOMING)
+			->setType(PaymentTypeEnum::CASH)
+			->setAmount('10.0000')
+			->setIdempotencyKey($key);
+
+		$this->expectException(RuntimeException::class);
+		$this->expectExceptionMessage('This payment has already been recorded.');
+
+		$this->paymentManager->savePayment($duplicate);
+	}
+
 	private function persistCurrency(string $code, string $name): Currency
 	{
 		$currency = $this->entityManager->getRepository(Currency::class)->find($code);

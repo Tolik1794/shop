@@ -98,6 +98,7 @@
 			{{ form_row(payment_form.currency) }}
 			{{ form_row(payment_form.externalReference) }}
 			{{ form_row(payment_form.comment) }}
+			{{ form_widget(payment_form.idempotencyKey) }}
 
 			<button type="submit" class="btn btn-primary btn-sm">
 				<i class="fa-solid fa-plus me-1"></i>Add payment

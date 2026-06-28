@@ -13,6 +13,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(repositoryClass: PaymentRepository::class)]
 #[ORM\Index(name: 'idx_payment_store_paid_at', columns: ['store_id', 'paid_at'])]
 #[ORM\Index(name: 'idx_payment_store_direction_paid_at', columns: ['store_id', 'direction', 'paid_at'])]
+#[ORM\UniqueConstraint(name: 'uniq_payment_idempotency_key', columns: ['idempotency_key'], options: ['where' => '(idempotency_key IS NOT NULL)'])]
+#[ORM\UniqueConstraint(name: 'uniq_payment_store_external_reference', columns: ['store_id', 'external_reference'], options: ['where' => '(external_reference IS NOT NULL)'])]
 class Payment
 {
 	#[ORM\Id]
@@ -44,6 +46,9 @@ class Payment
 
 	#[ORM\Column(length: 255, nullable: true)]
 	private ?string $externalReference = null;
+
+	#[ORM\Column(length: 64, nullable: true)]
+	private ?string $idempotencyKey = null;
 
 	#[ORM\ManyToOne(inversedBy: 'payments')]
 	#[ORM\JoinColumn(name: 'currency_code', referencedColumnName: 'code', nullable: false)]
@@ -108,6 +113,8 @@ class Payment
 	public function setComment(?string $comment): self { $this->comment = $comment; return $this; }
 	public function getExternalReference(): ?string { return $this->externalReference; }
 	public function setExternalReference(?string $externalReference): self { $this->externalReference = $externalReference; return $this; }
+	public function getIdempotencyKey(): ?string { return $this->idempotencyKey; }
+	public function setIdempotencyKey(?string $idempotencyKey): self { $this->idempotencyKey = $idempotencyKey; return $this; }
 	public function getCurrency(): ?Currency { return $this->currency; }
 	public function setCurrency(?Currency $currency): self { $this->currency = $currency; return $this; }
 	public function getExchangeRateToBase(): ?string { return $this->exchangeRateToBase; }

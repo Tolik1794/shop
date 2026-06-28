@@ -134,6 +134,8 @@ note bottom
   - refund/reversal payments intentionally use the opposite direction.
   - Order/Purchase paidAmountBase and paymentStatus are cache fields.
   - Source of truth is sum(Payment.amountBase) against document totalAmountBase.
+  - idempotency_key is unique (partial index WHERE NOT NULL): a re-submitted payment form dedups to one row.
+  - (store_id, external_reference) is unique (partial index WHERE NOT NULL): guards against duplicate external imports.
   - unpaid: paidAmountBase = 0.
   - partially_paid: 0 < paidAmountBase < totalAmountBase.
   - paid: paidAmountBase = totalAmountBase.
@@ -271,6 +273,8 @@ note bottom
   Payment(store_id, direction, paid_at)
   Payment(created_by_id)
   Payment(updated_by_id)
+  Payment(idempotency_key) UNIQUE WHERE NOT NULL
+  Payment(store_id, external_reference) UNIQUE WHERE NOT NULL
   PaymentHistory(store_id, document_type, document_id, occurred_at)
   PaymentHistory(store_id, occurred_at)
   PaymentHistory(payment_id)

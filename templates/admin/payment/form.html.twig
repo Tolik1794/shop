@@ -54,6 +54,7 @@
 							</div>
 						</div>
 
+						{{ form_widget(form.idempotencyKey) }}
 						{% if form._token is defined %}
 							{{ form_widget(form._token) }}
 						{% endif %}
