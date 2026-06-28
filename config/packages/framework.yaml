@@ -4,6 +4,13 @@ framework:
     #csrf_protection: true
     http_method_override: false
 
+    # App runs behind nginx (+ an upstream TLS terminator). Trust forwarded headers so
+    # X-Forwarded-Proto drives secure cookies and the real client IP is honoured.
+    # Empty in dev (default:: → null); set TRUSTED_PROXIES / TRUSTED_HOSTS in prod.
+    trusted_proxies: '%env(default::TRUSTED_PROXIES)%'
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port']
+    trusted_hosts: '%env(default::TRUSTED_HOSTS)%'
+
     # Enables session support. Note that the session will ONLY be started if you read or write from it.
     # Remove or comment this section to explicitly disable session support.
     session:
