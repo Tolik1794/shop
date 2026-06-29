@@ -48,6 +48,8 @@ security:
     access_control:
          # Valid token but inactive integration authenticates without this role -> 403.
          - { path: ^/(uk/)?api/storefront/v1, roles: ROLE_STOREFRONT_ACTIVE }
+         # Defence-in-depth: admin AJAX/API stays behind full auth even if a controller-level IsGranted is ever missed.
+         - { path: ^/(uk/)?api/admin, roles: IS_AUTHENTICATED_FULLY }
          - { path: ^/uk/admin, roles: IS_AUTHENTICATED_FULLY }
          - { path: ^/admin, roles: IS_AUTHENTICATED_FULLY }
          - { path: ^/uk/profile, roles: IS_AUTHENTICATED_FULLY }

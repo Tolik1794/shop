@@ -49,8 +49,9 @@ when@prod:
             # so serious failures survive even if the stderr stream is not retained. Direct handler
             # (not buffered by fingers_crossed) so error+ records are always written.
             critical_file:
-                type: stream
+                type: rotating_file
                 path: "%kernel.logs_dir%/prod.log"
+                max_files: 14
                 level: error
                 channels: ["!deprecation", "!storefront", "!event"]
                 formatter: monolog.formatter.json

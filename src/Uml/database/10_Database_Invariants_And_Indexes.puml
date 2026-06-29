@@ -73,7 +73,7 @@ note bottom
   - quantityChange is immutable stock history; balanceAfter and aggregate stock can be reconciled from ordered movements.
 
   StockReservation:
-  - quantity > 0.
+  - quantity > 0 (enforced by DB CHECK chk_stock_reservation_quantity).
   - active reservations must not exceed available stock: quantityOnHand - reservedQuantity.
   - warehouseStockBatch, when filled, must belong to the same WarehouseStock.
   - active batch reservations must not exceed WarehouseStockBatch.remainingQuantity.

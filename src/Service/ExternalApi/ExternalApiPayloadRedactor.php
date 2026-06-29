@@ -23,6 +23,7 @@ final class ExternalApiPayloadRedactor
 		'counterparty-token',
 		'password',
 		'secret',
+		'signature',
 		'token',
 		'x-api-key',
 	];
