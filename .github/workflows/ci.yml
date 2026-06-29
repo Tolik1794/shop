@@ -97,8 +97,7 @@ jobs:
       - name: Run PHPUnit
         run: vendor/bin/phpunit
 
-      # Informational: there is a known Twig <3.26 advisory (CVE-2026-46634) that needs a separate,
-      # approved dependency bump, so the audit must not block the gate yet.
-      - name: Composer security audit (informational)
+      # Dependencies are advisory-clean (Twig and the 7.4.x Symfony CVEs were patched). The gate is
+      # blocking so any newly disclosed advisory fails CI and forces a triaged, approved bump.
+      - name: Composer security audit
         run: composer audit --no-interaction
-        continue-on-error: true
