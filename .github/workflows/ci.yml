@@ -64,7 +64,8 @@ jobs:
           tools: composer:v2
 
       - name: Validate composer files
-        run: composer validate --strict
+        # --no-check-publish: this is a type:project app (no name/description), not a published package.
+        run: composer validate --strict --no-check-publish
 
       - name: Install PHP dependencies
         run: composer install --no-interaction --no-progress --prefer-dist

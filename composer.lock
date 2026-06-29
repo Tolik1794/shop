@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b1db3f6ab8e4f315298790b0b0c186a1",
+    "content-hash": "a899422b35654f5dce0e3867457a8e7f",
     "packages": [
         {
             "name": "dflydev/dot-access-data",
@@ -11465,6 +11465,7 @@
     "prefer-lowest": false,
     "platform": {
         "php": ">=8.4",
+        "ext-bcmath": "*",
         "ext-ctype": "*",
         "ext-iconv": "*"
     },
