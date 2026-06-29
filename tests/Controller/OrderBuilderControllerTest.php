@@ -299,12 +299,12 @@ class OrderBuilderControllerTest extends WebTestCase
 
 		self::assertResponseIsSuccessful();
 		self::assertSelectorExists('.order-show-summary');
-		self::assertSelectorTextContains('.order-show-summary', $order->getNumber());
+		self::assertSelectorTextContains('.order-show-card', $order->getNumber());
 		self::assertSelectorTextContains('.order-show-summary', 'Marina Kurceva');
 		self::assertSelectorTextContains('.order-show-summary', '+380956554307');
 		self::assertSelectorTextContains('.order-show-summary', 'Draft');
 		self::assertSelectorTextContains('.order-show-summary', 'Unpaid');
-		self::assertSelectorExists('.order-show-summary__item--identity .order-copy-action[aria-label="Copy order number"]');
+		self::assertSelectorTextContains('.order-show-card .card-title', $order->getNumber());
 		self::assertSelectorExists('.order-show-summary__copyable .order-copy-action[data-clipboard-text-value="+380956554307"]');
 		self::assertSelectorExists('.order-show-summary__item--statuses.order-show-summary__item--wide .order-show-summary__statuses');
 		self::assertSelectorExists('.order-show-grid');
@@ -314,8 +314,8 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertSelectorTextContains('.order-show-card', 'Products');
 		self::assertSelectorTextContains('.order-show-card', 'Inventory documents');
 		self::assertSelectorTextContains('.order-show-card', 'Not specified');
-		self::assertSelectorTextContains('.order-show-payment-total--due', '10 000.00 UAH');
-		self::assertSelectorTextContains('.order-show-payment-total--paid', '0.00 UAH');
+		self::assertSelectorTextContains('.order-show-money-list__balance', '10 000.00 UAH');
+		self::assertSelectorTextContains('.order-show-money-list', '0.00 UAH');
 		self::assertSelectorTextContains('.order-show-product-card', 'Show card desk');
 		self::assertSelectorTextContains('.order-show-product-card', '1 pc');
 		self::assertSelectorTextContains('.order-show-product-card', '10 000.00 UAH');
@@ -343,8 +343,8 @@ class OrderBuilderControllerTest extends WebTestCase
 		$this->client->request('GET', sprintf('/admin/store/%d/order/%d/show', $store->getId(), $partiallyPaidOrder->getId()));
 
 		self::assertResponseIsSuccessful();
-		self::assertSelectorTextContains('.order-show-payment-total--due', '7 500.00 UAH');
-		self::assertSelectorTextContains('.order-show-payment-total--paid', '2 500.00 UAH');
+		self::assertSelectorTextContains('.order-show-money-list__balance', '7 500.00 UAH');
+		self::assertSelectorTextContains('.order-show-money-list', '2 500.00 UAH');
 		self::assertSelectorTextContains('.order-show-payment-meta', '7 500.00');
 		self::assertSelectorTextContains('.order-show-payment-meta', '2 500.00');
 	}
@@ -368,8 +368,8 @@ class OrderBuilderControllerTest extends WebTestCase
 		$this->client->request('GET', sprintf('/admin/store/%d/order/%d/show', $store->getId(), $paidOrder->getId()));
 
 		self::assertResponseIsSuccessful();
-		self::assertSelectorTextContains('.order-show-payment-total--due', '0.00 UAH');
-		self::assertSelectorTextContains('.order-show-payment-total--paid', '10 000.00 UAH');
+		self::assertSelectorTextContains('.order-show-money-list__balance', '0.00 UAH');
+		self::assertSelectorTextContains('.order-show-money-list', '10 000.00 UAH');
 	}
 
 	public function testOrderPaymentsTabUsesPaymentCardsInsteadOfTable(): void

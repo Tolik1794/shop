@@ -17,6 +17,8 @@ class WorkflowStatusDriftTest extends TestCase
 			'src/DataFixtures/ProductFixtures.php',
 			'src/DataFixtures/StoreFixtures.php',
 			'src/DataFixtures/UnitFixtures.php',
+			// Owns the storefront integration lifecycle status (active/inactive/revoked), not a workflow document.
+			'src/Manager/StorefrontIntegrationManager.php',
 			'src/Manager/TaxAccrualManager.php',
 			'src/Manager/TaxPeriodManager.php',
 			'src/Manager/TaxReportDraftManager.php',

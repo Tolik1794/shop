@@ -13,6 +13,7 @@ use App\Service\Delivery\Provider\NovaPoshta\NovaPoshtaProvider;
 use App\Service\ExternalApi\ExternalApiPayloadFormatter;
 use App\Service\ExternalApi\ExternalApiPayloadRedactor;
 use App\Service\ExternalApi\ExternalApiRequestRecorder;
+use App\Service\Observability\SentryBreadcrumbRecorder;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -335,6 +336,7 @@ class NovaPoshtaProviderTest extends TestCase
 			$this->createMock(EntityManagerInterface::class),
 			new ExternalApiPayloadRedactor(),
 			new ExternalApiPayloadFormatter(),
+			new SentryBreadcrumbRecorder(),
 		);
 	}
 

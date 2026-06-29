@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  tests:
+    name: Tests, lint and schema
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: shop
+          POSTGRES_PASSWORD: shop
+          POSTGRES_DB: shop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shop"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    # The project keeps .env out of git, so the test container needs every env() that has no
+    # committed default explicitly. DATABASE_URL/REDIS_URL point at the service containers above;
+    # the rest are secret-free test stand-ins (Sentry/Mailer disabled). APP_SECRET only guards
+    # against placeholders in prod, so a fixed value is fine here.
+    env:
+      APP_ENV: test
+      APP_SECRET: ci-not-a-secret-test-only
+      DATABASE_URL: "postgresql://shop:shop@127.0.0.1:5432/shop?serverVersion=16&charset=utf8"
+      REDIS_URL: "redis://127.0.0.1:6379"
+      MAILER_DSN: "null://null"
+      SENTRY_DSN: ""
+      SENTRY_ENVIRONMENT: test
+      SENTRY_RELEASE: ""
+      CROWDIN_DSN: ""
+      LOCO_DSN: ""
+      LOKALISE_DSN: ""
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, mbstring, pdo_pgsql, redis, gd, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate composer files
+        run: composer validate --strict
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: yarn
+
+      - name: Install and build front-end assets
+        run: |
+          yarn install --frozen-lockfile
+          yarn dev
+
+      - name: Lint container, YAML and Twig
+        run: |
+          php bin/console lint:container
+          php bin/console lint:yaml config
+          php bin/console lint:twig templates
+
+      - name: Prepare test database
+        run: |
+          php bin/console doctrine:database:create --if-not-exists
+          php bin/console doctrine:migrations:migrate --no-interaction
+
+      - name: Validate Doctrine schema
+        run: php bin/console doctrine:schema:validate
+
+      - name: Run PHPUnit
+        run: vendor/bin/phpunit
+
+      # Informational: there is a known Twig <3.26 advisory (CVE-2026-46634) that needs a separate,
+      # approved dependency bump, so the audit must not block the gate yet.
+      - name: Composer security audit (informational)
+        run: composer audit --no-interaction
+        continue-on-error: true

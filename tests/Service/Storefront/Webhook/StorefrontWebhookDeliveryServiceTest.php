@@ -12,6 +12,7 @@ use App\Repository\StorefrontIntegrationRepository;
 use App\Repository\StorefrontOutboxEventRepository;
 use App\Service\Catalog\PublicIdGenerator;
 use App\Service\ExternalApi\ExternalApiRequestRecorder;
+use App\Service\Observability\SentryBreadcrumbRecorder;
 use App\Service\Storefront\Catalog\CursorCodec;
 use App\Service\Storefront\StorefrontSecretCipher;
 use App\Service\Storefront\StorefrontTokenService;
@@ -88,6 +89,7 @@ class StorefrontWebhookDeliveryServiceTest extends KernelTestCase
 			new PublicIdGenerator(),
 			$container->get(ExternalApiRequestRecorder::class),
 			new NullLogger(),
+			$container->get(SentryBreadcrumbRecorder::class),
 		);
 	}
 
