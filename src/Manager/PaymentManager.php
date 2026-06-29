@@ -12,6 +12,7 @@ use App\Enum\PaymentTypeEnum;
 use App\Repository\PaymentRepository;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\ExchangeRateResolver;
+use App\Service\Money\MoneyCalculator;
 use App\Service\Payment\OrderPaymentEligibilityService;
 use App\Service\Payment\PaymentAmountLimitService;
 use App\Service\Payment\PaymentHistoryRecorder;
@@ -35,6 +36,7 @@ class PaymentManager extends AbstractManager
 		private readonly ConcurrencyGuard $concurrencyGuard,
 		private readonly IncomeRecognitionService $incomeRecognitionService,
 		private readonly SentryBreadcrumbRecorder $breadcrumbRecorder,
+		private readonly MoneyCalculator $money,
 	)
 	{
 	}
@@ -274,7 +276,7 @@ class PaymentManager extends AbstractManager
 
 		$payment
 			->setExchangeRateToBase($exchangeRateToBase)
-			->setAmountBase(number_format((float) $payment->getAmount() * (float) $exchangeRateToBase, 4, '.', ''));
+			->setAmountBase($this->money->money($this->money->mul((string) $payment->getAmount(), (string) $exchangeRateToBase)));
 	}
 
 	private function syncOwningCollections(Payment $payment, ?Order $previousOrder, ?Purchase $previousPurchase): void
@@ -351,22 +353,23 @@ class PaymentManager extends AbstractManager
 
 	private function remainingDocumentAmount(Order|Purchase $document): string
 	{
-		$remainingAmountBase = max(
-			0,
-			$this->numberValue($document->getTotalAmountBase()) - $this->numberValue($document->getPaidAmountBase()),
+		$remainingAmountBase = $this->money->atLeastZero(
+			$this->money->sub((string) $document->getTotalAmountBase(), (string) $document->getPaidAmountBase()),
 		);
 
-		return $this->documentAmountFromBase($document, (string) $remainingAmountBase);
+		return $this->documentAmountFromBase($document, $remainingAmountBase);
 	}
 
 	private function documentAmountFromBase(Order|Purchase $document, mixed $amountBase): string
 	{
-		$exchangeRateToBase = $this->numberValue($document->getExchangeRateToBase());
-		if ($exchangeRateToBase <= 0) {
+		$exchangeRateToBase = $this->money->normalize($document->getExchangeRateToBase());
+		if (!$this->money->isPositive($exchangeRateToBase)) {
 			return '0.0000';
 		}
 
-		return $this->formatMoney(max(0, $this->numberValue($amountBase)) / $exchangeRateToBase);
+		return $this->money->money(
+			$this->money->div($this->money->atLeastZero($this->money->normalize($amountBase)), $exchangeRateToBase),
+		);
 	}
 
 	private function oppositeDirection(PaymentDirectionEnum $direction): PaymentDirectionEnum
@@ -374,17 +377,5 @@ class PaymentManager extends AbstractManager
 		return $direction === PaymentDirectionEnum::INCOMING
 			? PaymentDirectionEnum::OUTGOING
 			: PaymentDirectionEnum::INCOMING;
-	}
-
-	private function numberValue(mixed $value): float
-	{
-		$number = (float) str_replace(',', '.', (string) $value);
-
-		return is_finite($number) ? $number : 0.0;
-	}
-
-	private function formatMoney(float $value): string
-	{
-		return number_format($value, 4, '.', '');
 	}
 }

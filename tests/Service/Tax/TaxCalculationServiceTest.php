@@ -6,6 +6,7 @@ use App\Entity\LegalEntity;
 use App\Entity\TaxRateSet;
 use App\Enum\LegalEntityTypeEnum;
 use App\Enum\TaxSystemEnum;
+use App\Service\Money\MoneyCalculator;
 use App\Service\Tax\TaxCalculationService;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
@@ -17,7 +18,7 @@ class TaxCalculationServiceTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->calc = new TaxCalculationService();
+		$this->calc = new TaxCalculationService(new MoneyCalculator());
 
 		$this->rateSet = (new TaxRateSet())
 			->setYear(2026)

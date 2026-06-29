@@ -5,6 +5,7 @@ namespace App\Repository;
 use App\Entity\IncomeRecord;
 use App\Entity\LegalEntity;
 use App\Enum\IncomeClassificationEnum;
+use App\Service\Money\MoneyCalculator;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
@@ -20,7 +21,7 @@ use Doctrine\Persistence\ManagerRegistry;
  */
 class IncomeRecordRepository extends ServiceEntityRepository
 {
-	public function __construct(ManagerRegistry $registry)
+	public function __construct(ManagerRegistry $registry, private readonly MoneyCalculator $money)
 	{
 		parent::__construct($registry, IncomeRecord::class);
 	}
@@ -80,7 +81,7 @@ class IncomeRecordRepository extends ServiceEntityRepository
 			[$income, $refund, $entity->getId(), $from->format('Y-m-d'), $to->format('Y-m-d'), $income, $refund],
 		);
 
-		return number_format((float) ($result ?? 0), 4, '.', '');
+		return $this->money->money((string) ($result ?? '0'));
 	}
 
 	/**
@@ -106,7 +107,7 @@ class IncomeRecordRepository extends ServiceEntityRepository
 			[$income, $refund, $entity->getId(), $from, $to, $income, $refund],
 		);
 
-		return number_format((float) ($result ?? 0), 4, '.', '');
+		return $this->money->money((string) ($result ?? '0'));
 	}
 
 	/**
@@ -125,7 +126,7 @@ class IncomeRecordRepository extends ServiceEntityRepository
 			[$days, $entity->getId(), $from, IncomeClassificationEnum::INCOME->value],
 		);
 
-		return number_format((float) ($result ?? 0), 4, '.', '');
+		return $this->money->money((string) ($result ?? '0'));
 	}
 
 	/**
@@ -156,12 +157,12 @@ class IncomeRecordRepository extends ServiceEntityRepository
 		$byMonth = [];
 		foreach ($rows as $row) {
 			$m = (int) $row['month'];
-			$inc = (float) $row['income'];
-			$ref = (float) $row['refund'];
+			$inc = (string) $row['income'];
+			$ref = (string) $row['refund'];
 			$byMonth[$m] = [
-				'income' => number_format($inc, 4, '.', ''),
-				'refund' => number_format($ref, 4, '.', ''),
-				'net'    => number_format($inc - $ref, 4, '.', ''),
+				'income' => $this->money->money($inc),
+				'refund' => $this->money->money($ref),
+				'net'    => $this->money->money($this->money->sub($inc, $ref)),
 			];
 		}
 

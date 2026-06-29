@@ -12,6 +12,7 @@ use App\Enum\IncomeClassificationEnum;
 use App\Enum\IncomeSourceTypeEnum;
 use App\Enum\PaymentDirectionEnum;
 use App\Repository\IncomeRecordRepository;
+use App\Service\Money\MoneyCalculator;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -29,6 +30,7 @@ class IncomeRecognitionService
 		private readonly NbuExchangeRateProvider $nbuExchangeRateProvider,
 		private readonly IncomeRecordHistoryRecorder $incomeRecordHistoryRecorder,
 		private readonly TaxPeriodGuard $taxPeriodGuard,
+		private readonly MoneyCalculator $money,
 	)
 	{
 	}
@@ -76,7 +78,7 @@ class IncomeRecognitionService
 			->setAmount((string) $payment->getAmount())
 			->setCurrency($currency)
 			->setNbuExchangeRate($rate)
-			->setAmountUah(number_format((float) $payment->getAmount() * (float) $rate, 4, '.', ''))
+			->setAmountUah($this->money->money($this->money->mul((string) $payment->getAmount(), (string) $rate)))
 			->setSourceType(IncomeSourceTypeEnum::PAYMENT)
 			->setSourceId($payment->getId())
 			->setPayment($payment)

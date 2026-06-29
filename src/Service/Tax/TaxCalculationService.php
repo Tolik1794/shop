@@ -4,6 +4,7 @@ namespace App\Service\Tax;
 
 use App\Entity\LegalEntity;
 use App\Entity\TaxRateSet;
+use App\Service\Money\MoneyCalculator;
 use DateTimeImmutable;
 
 /**
@@ -14,6 +15,12 @@ use DateTimeImmutable;
  */
 final class TaxCalculationService
 {
+	public function __construct(
+		private readonly MoneyCalculator $money,
+	)
+	{
+	}
+
 	// ─── EP formulas ────────────────────────────────────────────────────────────
 
 	/**
@@ -21,9 +28,7 @@ final class TaxCalculationService
 	 */
 	public function calculateEpGroup3(string $netIncome, string $ratePct): string
 	{
-		$amount = (float) $netIncome * ((float) $ratePct / 100);
-
-		return $this->round($amount);
+		return $this->round($this->money->percentOf($netIncome, $ratePct));
 	}
 
 	/**
@@ -32,9 +37,9 @@ final class TaxCalculationService
 	public function calculateEpMonthly(int $epGroup, TaxRateSet $rateSet): string
 	{
 		$amount = match($epGroup) {
-			1 => (float) $rateSet->getGroup1EpMonthly(),
-			2 => (float) $rateSet->getGroup2EpMonthly(),
-			default => 0.0,
+			1 => (string) $rateSet->getGroup1EpMonthly(),
+			2 => (string) $rateSet->getGroup2EpMonthly(),
+			default => '0',
 		};
 
 		return $this->round($amount);
@@ -51,7 +56,7 @@ final class TaxCalculationService
 			return '0.0000';
 		}
 
-		$amount = (float) $rateSet->getEsvMonthlyMin() * $months;
+		$amount = $this->money->mul((string) $rateSet->getEsvMonthlyMin(), (string) $months);
 
 		return $this->round($amount);
 	}
@@ -63,9 +68,7 @@ final class TaxCalculationService
 	 */
 	public function calculateVzGroup3(string $netIncome, TaxRateSet $rateSet): string
 	{
-		$amount = (float) $netIncome * ((float) $rateSet->getVzGroup3RatePct() / 100);
-
-		return $this->round($amount);
+		return $this->round($this->money->percentOf($netIncome, $rateSet->getVzGroup3RatePct()));
 	}
 
 	/**
@@ -73,7 +76,7 @@ final class TaxCalculationService
 	 */
 	public function calculateVzMonthly(TaxRateSet $rateSet): string
 	{
-		return $this->round((float) $rateSet->getVzGroup12Monthly());
+		return $this->round((string) $rateSet->getVzGroup12Monthly());
 	}
 
 	// ─── Due date helpers ────────────────────────────────────────────────────────
@@ -146,9 +149,9 @@ final class TaxCalculationService
 
 	// ─── Private ─────────────────────────────────────────────────────────────────
 
-	private function round(float $amount): string
+	private function round(string $amount): string
 	{
-		return number_format(round($amount, 2), 4, '.', '');
+		return $this->money->money($this->money->round($amount, 2));
 	}
 
 	/** @return array{int, int} [year, month] of first month of next quarter */

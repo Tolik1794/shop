@@ -19,6 +19,7 @@ RUN apk add --no-cache \
         zip \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS linux-headers \
     && docker-php-ext-install -j"$(nproc)" \
+        bcmath \
         gd \
         intl \
         opcache \

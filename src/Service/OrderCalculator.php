@@ -4,10 +4,17 @@ namespace App\Service;
 
 use App\Entity\Order;
 use App\Entity\OrderEntry;
+use App\Service\Money\MoneyCalculator;
 use DateTimeImmutable;
 
 class OrderCalculator
 {
+	public function __construct(
+		private readonly MoneyCalculator $money,
+	)
+	{
+	}
+
 	public function calculateOrder(Order $order): array
 	{
 		$entries = [];
@@ -21,16 +28,16 @@ class OrderCalculator
 			];
 		}
 
-		return $this->calculateEntries($entries, (float) $order->getExchangeRateToBase());
+		return $this->calculateEntries($entries, (string) $order->getExchangeRateToBase());
 	}
 
 	public function calculatePayload(array $payload): array
 	{
 		$summary = $this->calculateEntries($payload['orderEntries'] ?? [], displayMoney: true);
-		$deliveryCost = max(0, $this->numberValue($payload['deliveryCost'] ?? 0));
+		$deliveryCost = $this->money->atLeastZero($this->money->normalize($payload['deliveryCost'] ?? 0));
 		$codEnabled = filter_var($payload['codEnabled'] ?? false, FILTER_VALIDATE_BOOL);
-		$codFee = $codEnabled ? max(0, $this->numberValue($payload['codFee'] ?? 0)) : 0.0;
-		$payableTotal = $this->numberValue($summary['total']) + $deliveryCost + $codFee;
+		$codFee = $codEnabled ? $this->money->atLeastZero($this->money->normalize($payload['codFee'] ?? 0)) : '0';
+		$payableTotal = $this->money->add($summary['total'], $deliveryCost, $codFee);
 
 		$summary['deliveryCost'] = $this->formatDisplayMoney($deliveryCost);
 		$summary['codFee'] = $this->formatDisplayMoney($codFee);
@@ -41,13 +48,11 @@ class OrderCalculator
 
 	public function apply(Order $order): void
 	{
-		$summary = [
-			'total' => 0.0,
-			'totalBase' => 0.0,
-			'discount' => 0.0,
-			'discountBase' => 0.0,
-		];
-		$exchangeRateToBase = (float) $order->getExchangeRateToBase();
+		$total = '0';
+		$totalBase = '0';
+		$discount = '0';
+		$discountBase = '0';
+		$exchangeRateToBase = (string) $order->getExchangeRateToBase();
 
 		foreach ($order->getOrderEntries() as $orderEntry) {
 			$entrySummary = $this->calculateEntry([
@@ -59,30 +64,30 @@ class OrderCalculator
 
 			$orderEntry
 				->setUnitPriceBase($entrySummary['unitPriceBase'])
-				->setDiscountAmountBase((float) $entrySummary['discountBase'] > 0 ? $entrySummary['discountBase'] : null)
+				->setDiscountAmountBase($this->money->isPositive($entrySummary['discountBase']) ? $entrySummary['discountBase'] : null)
 				->setTotalPrice($entrySummary['total'])
 				->setTotalPriceBase($entrySummary['totalBase']);
 
-			$summary['total'] += (float) $entrySummary['total'];
-			$summary['totalBase'] += (float) $entrySummary['totalBase'];
-			$summary['discount'] += (float) $entrySummary['discount'];
-			$summary['discountBase'] += (float) $entrySummary['discountBase'];
+			$total = $this->money->add($total, $entrySummary['total']);
+			$totalBase = $this->money->add($totalBase, $entrySummary['totalBase']);
+			$discount = $this->money->add($discount, $entrySummary['discount']);
+			$discountBase = $this->money->add($discountBase, $entrySummary['discountBase']);
 		}
 
 		$order
-			->setTotalAmount($this->formatMoney($summary['total']))
-			->setTotalAmountBase($this->formatMoney($summary['totalBase']))
-			->setDiscountAmount($summary['discount'] > 0 ? $this->formatMoney($summary['discount']) : null)
-			->setDiscountAmountBase($summary['discountBase'] > 0 ? $this->formatMoney($summary['discountBase']) : null)
+			->setTotalAmount($this->formatMoney($total))
+			->setTotalAmountBase($this->formatMoney($totalBase))
+			->setDiscountAmount($this->money->isPositive($discount) ? $this->formatMoney($discount) : null)
+			->setDiscountAmountBase($this->money->isPositive($discountBase) ? $this->formatMoney($discountBase) : null)
 			->setUpdatedAt(new DateTimeImmutable());
 	}
 
-	private function calculateEntries(iterable $entries, float $exchangeRateToBase = 1.0, bool $displayMoney = false): array
+	private function calculateEntries(iterable $entries, string $exchangeRateToBase = '1', bool $displayMoney = false): array
 	{
 		$count = 0;
-		$subtotal = 0.0;
-		$discount = 0.0;
-		$total = 0.0;
+		$subtotal = '0';
+		$discount = '0';
+		$total = '0';
 		$lineTotals = [];
 		$lineDiscounts = [];
 		$formatter = $displayMoney ? $this->formatDisplayMoney(...) : $this->formatMoney(...);
@@ -95,11 +100,11 @@ class OrderCalculator
 			$entrySummary = $this->calculateEntry($entry, $exchangeRateToBase);
 
 			$count++;
-			$subtotal += (float) $entrySummary['subtotal'];
-			$discount += (float) $entrySummary['discount'];
-			$total += (float) $entrySummary['total'];
-			$lineTotals[$key] = $formatter((float) $entrySummary['total']);
-			$lineDiscounts[$key] = $formatter((float) $entrySummary['discount']);
+			$subtotal = $this->money->add($subtotal, $entrySummary['subtotal']);
+			$discount = $this->money->add($discount, $entrySummary['discount']);
+			$total = $this->money->add($total, $entrySummary['total']);
+			$lineTotals[$key] = $formatter($entrySummary['total']);
+			$lineDiscounts[$key] = $formatter($entrySummary['discount']);
 		}
 
 		return [
@@ -112,58 +117,51 @@ class OrderCalculator
 		];
 	}
 
-	private function calculateEntry(array $entry, float $exchangeRateToBase): array
+	private function calculateEntry(array $entry, string $exchangeRateToBase): array
 	{
-		$quantity = $this->numberValue($entry['quantity'] ?? 0);
-		$unitPrice = $this->numberValue($entry['unitPrice'] ?? 0);
-		$subtotal = max(0, $quantity * $unitPrice);
+		$quantity = $this->money->normalize($entry['quantity'] ?? 0);
+		$unitPrice = $this->money->normalize($entry['unitPrice'] ?? 0);
+		$subtotal = $this->money->atLeastZero($this->money->mul($quantity, $unitPrice));
 		$discount = $this->discountValue($entry, $subtotal);
-		$total = max(0, $subtotal - $discount);
+		$total = $this->money->atLeastZero($this->money->sub($subtotal, $discount));
 
 		return [
 			'subtotal' => $this->formatMoney($subtotal),
 			'discount' => $this->formatMoney($discount),
 			'total' => $this->formatMoney($total),
-			'unitPriceBase' => $this->formatMoney($unitPrice * $exchangeRateToBase),
-			'discountBase' => $this->formatMoney($discount * $exchangeRateToBase),
-			'totalBase' => $this->formatMoney($total * $exchangeRateToBase),
+			'unitPriceBase' => $this->formatMoney($this->money->mul($unitPrice, $exchangeRateToBase)),
+			'discountBase' => $this->formatMoney($this->money->mul($discount, $exchangeRateToBase)),
+			'totalBase' => $this->formatMoney($this->money->mul($total, $exchangeRateToBase)),
 		];
 	}
 
 	private function hasCalculationValues(array $entry): bool
 	{
-		return $this->numberValue($entry['quantity'] ?? 0) > 0
-			|| $this->numberValue($entry['unitPrice'] ?? 0) > 0
-			|| $this->numberValue($entry['discountAmount'] ?? $entry['discount'] ?? 0) > 0
-			|| $this->numberValue($entry['discountPercent'] ?? 0) > 0;
+		return $this->money->isPositive($this->money->normalize($entry['quantity'] ?? 0))
+			|| $this->money->isPositive($this->money->normalize($entry['unitPrice'] ?? 0))
+			|| $this->money->isPositive($this->money->normalize($entry['discountAmount'] ?? $entry['discount'] ?? 0))
+			|| $this->money->isPositive($this->money->normalize($entry['discountPercent'] ?? 0));
 	}
 
-	private function discountValue(array $entry, float $subtotal): float
+	private function discountValue(array $entry, string $subtotal): string
 	{
 		$explicitDiscount = $entry['discountAmount'] ?? $entry['discount'] ?? null;
 		if ($explicitDiscount !== null && $explicitDiscount !== '') {
-			return min($subtotal, max(0, $this->numberValue($explicitDiscount)));
+			return $this->money->min($subtotal, $this->money->atLeastZero($this->money->normalize($explicitDiscount)));
 		}
 
-		$percent = min(100, max(0, $this->numberValue($entry['discountPercent'] ?? 0)));
+		$percent = $this->money->min('100', $this->money->atLeastZero($this->money->normalize($entry['discountPercent'] ?? 0)));
 
-		return $subtotal * $percent / 100;
+		return $this->money->percentOf($subtotal, $percent);
 	}
 
-	private function numberValue(mixed $value): float
+	private function formatMoney(string $value): string
 	{
-		$number = (float) str_replace(',', '.', (string) $value);
-
-		return is_finite($number) ? $number : 0.0;
+		return $this->money->money($value);
 	}
 
-	private function formatMoney(float $value): string
+	private function formatDisplayMoney(string $value): string
 	{
-		return number_format($value, 4, '.', '');
-	}
-
-	private function formatDisplayMoney(float $value): string
-	{
-		return number_format($value, 2, '.', '');
+		return $this->money->round($value, 2);
 	}
 }
