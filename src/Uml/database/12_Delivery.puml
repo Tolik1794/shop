@@ -231,6 +231,15 @@ note right of CarrierAccount
   lookup never hits the live carrier API per search.
 end note
 
+note right of CarrierReferenceCity
+  Background-synced directory cache (cities + warehouses) so address
+  lookup reads locally instead of the live carrier API. Unique
+  (carrier_id, external_ref) per kind: one row per carrier entry.
+  The sync replaces a carrier's directory inside one transaction
+  (clear + re-insert), so a failed sync rolls back to the previous
+  complete cache instead of leaving a partial/duplicated directory.
+end note
+
 note right of ShippingDeclaration
   Waybill / declaration (ТТН) generated for a SALE_SHIPMENT
   inventory document through a carrier provider.

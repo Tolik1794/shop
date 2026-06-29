@@ -88,7 +88,7 @@ class NbuRateSyncService
 		$exception = null;
 
 		try {
-			$response = $this->httpClient->request('GET', self::API_URL, ['query' => $query]);
+			$response = $this->httpClient->request('GET', self::API_URL, ['query' => $query, 'timeout' => 30]);
 			$statusCode = $response->getStatusCode();
 			$responseHeaders = $response->getHeaders(false);
 			$responseBody = $response->getContent(false);

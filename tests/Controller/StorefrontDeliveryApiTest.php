@@ -170,11 +170,13 @@ final class StorefrontDeliveryApiTest extends WebTestCase
 
 	private function cacheCity(DeliveryCarrier $carrier, string $ref, string $name, ?string $area = null): void
 	{
-		$this->entityManager->persist((new CarrierReferenceCity())
-			->setCarrier($carrier)
-			->setExternalRef($ref)
+		$city = $this->entityManager->getRepository(CarrierReferenceCity::class)
+			->findOneBy(['carrier' => $carrier, 'externalRef' => $ref])
+			?? (new CarrierReferenceCity())->setCarrier($carrier)->setExternalRef($ref);
+		$city
 			->setName($name)
-			->setAreaDescription($area));
+			->setAreaDescription($area);
+		$this->entityManager->persist($city);
 	}
 
 	private function cacheWarehouse(
@@ -185,13 +187,15 @@ final class StorefrontDeliveryApiTest extends WebTestCase
 		string $type,
 		?string $maxWeight = null,
 	): void {
-		$this->entityManager->persist((new CarrierReferenceWarehouse())
-			->setCarrier($carrier)
+		$warehouse = $this->entityManager->getRepository(CarrierReferenceWarehouse::class)
+			->findOneBy(['carrier' => $carrier, 'externalRef' => $ref])
+			?? (new CarrierReferenceWarehouse())->setCarrier($carrier)->setExternalRef($ref);
+		$warehouse
 			->setCityRef($cityRef)
-			->setExternalRef($ref)
 			->setName($name)
 			->setType($type)
-			->setMaxWeightKg($maxWeight));
+			->setMaxWeightKg($maxWeight);
+		$this->entityManager->persist($warehouse);
 	}
 
 	private function persistStore(): Store

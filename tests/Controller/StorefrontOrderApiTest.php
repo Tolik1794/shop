@@ -424,11 +424,17 @@ final class StorefrontOrderApiTest extends WebTestCase
 		string $warehouseRef,
 		string $warehouseName,
 	): void {
-		$this->entityManager->persist((new CarrierReferenceCity())
-			->setCarrier($carrier)->setExternalRef($cityRef)->setName($cityName));
-		$this->entityManager->persist((new CarrierReferenceWarehouse())
-			->setCarrier($carrier)->setCityRef($cityRef)->setExternalRef($warehouseRef)
-			->setName($warehouseName)->setType(CarrierReferenceWarehouse::TYPE_BRANCH));
+		$city = $this->entityManager->getRepository(CarrierReferenceCity::class)
+			->findOneBy(['carrier' => $carrier, 'externalRef' => $cityRef])
+			?? (new CarrierReferenceCity())->setCarrier($carrier)->setExternalRef($cityRef);
+		$city->setName($cityName);
+		$this->entityManager->persist($city);
+
+		$warehouse = $this->entityManager->getRepository(CarrierReferenceWarehouse::class)
+			->findOneBy(['carrier' => $carrier, 'externalRef' => $warehouseRef])
+			?? (new CarrierReferenceWarehouse())->setCarrier($carrier)->setExternalRef($warehouseRef);
+		$warehouse->setCityRef($cityRef)->setName($warehouseName)->setType(CarrierReferenceWarehouse::TYPE_BRANCH);
+		$this->entityManager->persist($warehouse);
 	}
 
 	private function persistProduct(Store $store, bool $withStock = true): Product

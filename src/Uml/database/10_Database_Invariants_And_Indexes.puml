@@ -197,6 +197,10 @@ note bottom
   - Rotate and revoke operations lock the integration row inside a transaction.
   - allowedIps contains valid IP/CIDR entries; allowedOrigins contains exact origins without paths.
 
+  CarrierReferenceCity / CarrierReferenceWarehouse (carrier directory cache):
+  - (carrier_id, external_ref) is unique per kind: one cached row per carrier directory entry.
+  - The background sync replaces a carrier's directory inside one transaction (clear + re-insert), so a failed sync rolls back to the previous complete cache instead of leaving a partial/duplicated directory.
+
   Production:
   - ProductionOrder.product should usually have canBeManufactured=true.
   - ProductionRecipe.product should usually have canBeManufactured=true.
@@ -299,6 +303,9 @@ note bottom
   StockReservation(order_entry_id)
   StockReservation(warehouse_stock_id, status)
   StockReservation(warehouse_stock_batch_id, status)
+  CarrierReferenceCity(carrier_id, external_ref) UNIQUE
+  CarrierReferenceWarehouse(carrier_id, city_ref)
+  CarrierReferenceWarehouse(carrier_id, external_ref) UNIQUE
 end note
 
 note bottom

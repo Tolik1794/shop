@@ -10,7 +10,7 @@ use Doctrine\ORM\Mapping as ORM;
  * reference sync so the address picker queries the local cache instead of the live API.
  */
 #[ORM\Entity(repositoryClass: CarrierReferenceCityRepository::class)]
-#[ORM\Index(name: 'idx_carrier_reference_city_lookup', columns: ['carrier_id', 'external_ref'])]
+#[ORM\UniqueConstraint(name: 'uniq_carrier_reference_city_carrier_ref', columns: ['carrier_id', 'external_ref'])]
 class CarrierReferenceCity
 {
 	#[ORM\Id]

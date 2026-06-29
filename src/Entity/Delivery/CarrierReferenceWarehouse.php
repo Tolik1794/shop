@@ -12,6 +12,7 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity(repositoryClass: CarrierReferenceWarehouseRepository::class)]
 #[ORM\Index(name: 'idx_carrier_reference_warehouse_city', columns: ['carrier_id', 'city_ref'])]
+#[ORM\UniqueConstraint(name: 'uniq_carrier_reference_warehouse_carrier_ref', columns: ['carrier_id', 'external_ref'])]
 class CarrierReferenceWarehouse
 {
 	public const string TYPE_BRANCH = 'branch';

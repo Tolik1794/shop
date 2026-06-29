@@ -248,17 +248,21 @@ class DeliveryAddressControllerTest extends WebTestCase
 
 	private function cacheCity(DeliveryCarrier $carrier, string $ref, string $name): void
 	{
-		$city = (new CarrierReferenceCity())->setCarrier($carrier)->setExternalRef($ref)->setName($name);
+		$city = $this->entityManager->getRepository(CarrierReferenceCity::class)
+			->findOneBy(['carrier' => $carrier, 'externalRef' => $ref])
+			?? (new CarrierReferenceCity())->setCarrier($carrier)->setExternalRef($ref);
+		$city->setName($name);
 		$this->entityManager->persist($city);
 		$this->entityManager->flush();
 	}
 
 	private function cacheWarehouse(DeliveryCarrier $carrier, string $cityRef, string $ref, string $name, string $type, ?string $maxWeightKg = null, ?string $maxVolumeLiters = null): void
 	{
-		$warehouse = (new CarrierReferenceWarehouse())
-			->setCarrier($carrier)
+		$warehouse = $this->entityManager->getRepository(CarrierReferenceWarehouse::class)
+			->findOneBy(['carrier' => $carrier, 'externalRef' => $ref])
+			?? (new CarrierReferenceWarehouse())->setCarrier($carrier)->setExternalRef($ref);
+		$warehouse
 			->setCityRef($cityRef)
-			->setExternalRef($ref)
 			->setName($name)
 			->setType($type)
 			->setMaxWeightKg($maxWeightKg)
