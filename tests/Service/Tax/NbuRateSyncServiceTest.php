@@ -8,6 +8,7 @@ use App\Repository\NbuExchangeRateRepository;
 use App\Service\ExternalApi\ExternalApiPayloadFormatter;
 use App\Service\ExternalApi\ExternalApiPayloadRedactor;
 use App\Service\ExternalApi\ExternalApiRequestRecorder;
+use App\Service\Observability\SentryBreadcrumbRecorder;
 use App\Service\Tax\NbuRateSyncService;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -77,6 +78,7 @@ class NbuRateSyncServiceTest extends KernelTestCase
 				$this->createMock(EntityManagerInterface::class),
 				new ExternalApiPayloadRedactor(),
 				new ExternalApiPayloadFormatter(),
+				new SentryBreadcrumbRecorder(),
 			),
 		);
 	}
