@@ -49,7 +49,46 @@ final class StorefrontOrderCreateHandler
 	 */
 	public function create(int $integrationId, Store $store, string $idempotencyKey, array $payload): StorefrontOrderResult
 	{
-		return $this->entityManager->wrapInTransaction(function () use ($integrationId, $store, $idempotencyKey, $payload): StorefrontOrderResult {
+		$integration = $this->integrations->find($integrationId);
+		if (!$integration instanceof StorefrontIntegration || $integration->getStore()?->getId() !== $store->getId()) {
+			throw new NotFoundHttpException('Storefront integration not found.');
+		}
+
+		$idempotencyHash = hash('sha256', $idempotencyKey);
+		$payloadHash = $this->payloadHasher->hash($payload);
+
+		// Idempotent-retry fast path: a previously stored order short-circuits before the external
+		// delivery estimate, so retries never repeat the Nova Poshta round-trip.
+		$existingByKey = $this->orders->findOneByIntegrationAndIdempotencyHash($integration, $idempotencyHash);
+		if ($existingByKey instanceof Order) {
+			return $this->resolveIdempotentMatch($existingByKey, $payloadHash);
+		}
+
+		$items = array_map(static fn (array $item): array => [
+			'publicId' => trim((string) $item['productPublicId']),
+			'quantity' => (string) $item['quantity'],
+		], $payload['items']);
+		$measurement = $this->measurementCalculator->calculate($store, $items);
+		$deliveryValidation = $this->deliveryValidator->validate(
+			$store,
+			$payload['delivery'] ?? null,
+			$measurement['weightKg'],
+			$measurement['volumeLiters'],
+			$measurement['weightComplete'],
+			$measurement['volumeComplete'],
+		);
+		if ($deliveryValidation->violations !== []) {
+			throw new StorefrontOrderConflictException('checkout_changed', 'Delivery selection changed or is unavailable.');
+		}
+
+		// The carrier cost estimate hits an external API (Nova Poshta). It runs OUTSIDE the
+		// transaction so a slow carrier never holds the FOR UPDATE locks on the integration/store
+		// rows taken below; idempotent retries already returned above without reaching here.
+		$deliveryQuote = $deliveryValidation->selection instanceof StorefrontDeliverySelection
+			? $this->deliveryCostEstimator->estimate($store, $deliveryValidation->selection, $items)
+			: null;
+
+		return $this->entityManager->wrapInTransaction(function () use ($integrationId, $store, $idempotencyHash, $payloadHash, $payload, $items, $deliveryValidation, $deliveryQuote): StorefrontOrderResult {
 			$integration = $this->integrations->find($integrationId);
 			if (!$integration instanceof StorefrontIntegration || $integration->getStore()?->getId() !== $store->getId()) {
 				throw new NotFoundHttpException('Storefront integration not found.');
@@ -58,15 +97,11 @@ final class StorefrontOrderCreateHandler
 			$this->concurrencyGuard->lock($integration);
 			$this->concurrencyGuard->lock($store);
 
-			$idempotencyHash = hash('sha256', $idempotencyKey);
-			$payloadHash = $this->payloadHasher->hash($payload);
+			// Re-check under the row lock: a concurrent request with the same key may have created
+			// the order while we estimated delivery outside the transaction.
 			$existingByKey = $this->orders->findOneByIntegrationAndIdempotencyHash($integration, $idempotencyHash);
 			if ($existingByKey instanceof Order) {
-				if (!hash_equals((string) $existingByKey->getStorefrontPayloadHash(), $payloadHash)) {
-					throw new StorefrontOrderConflictException('idempotency_conflict', 'The idempotency key was already used with another payload.');
-				}
-
-				return new StorefrontOrderResult($existingByKey, true);
+				return $this->resolveIdempotentMatch($existingByKey, $payloadHash);
 			}
 
 			$clientOrderId = trim((string) $payload['clientOrderId']);
@@ -74,26 +109,6 @@ final class StorefrontOrderCreateHandler
 			if ($existingByClientId instanceof Order) {
 				throw new StorefrontOrderConflictException('client_order_id_conflict', 'The client order ID already exists.');
 			}
-
-			$items = array_map(static fn (array $item): array => [
-				'publicId' => trim((string) $item['productPublicId']),
-				'quantity' => (string) $item['quantity'],
-			], $payload['items']);
-			$measurement = $this->measurementCalculator->calculate($store, $items);
-			$deliveryValidation = $this->deliveryValidator->validate(
-				$store,
-				$payload['delivery'] ?? null,
-				$measurement['weightKg'],
-				$measurement['volumeLiters'],
-				$measurement['weightComplete'],
-				$measurement['volumeComplete'],
-			);
-			if ($deliveryValidation->violations !== []) {
-				throw new StorefrontOrderConflictException('checkout_changed', 'Delivery selection changed or is unavailable.');
-			}
-			$deliveryQuote = $deliveryValidation->selection instanceof StorefrontDeliverySelection
-				? $this->deliveryCostEstimator->estimate($store, $deliveryValidation->selection, $items)
-				: null;
 
 			$checkout = $this->checkout->preview($store, $items, $deliveryQuote);
 			if (!$checkout->canCreateOrder || !hash_equals($checkout->pricingFingerprint, strtolower(trim((string) $payload['pricingFingerprint'])))) {
@@ -135,6 +150,15 @@ final class StorefrontOrderCreateHandler
 
 			return new StorefrontOrderResult($order, false);
 		});
+	}
+
+	private function resolveIdempotentMatch(Order $existing, string $payloadHash): StorefrontOrderResult
+	{
+		if (!hash_equals((string) $existing->getStorefrontPayloadHash(), $payloadHash)) {
+			throw new StorefrontOrderConflictException('idempotency_conflict', 'The idempotency key was already used with another payload.');
+		}
+
+		return new StorefrontOrderResult($existing, true);
 	}
 
 	/**
