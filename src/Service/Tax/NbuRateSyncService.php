@@ -9,6 +9,7 @@ use App\Service\ExternalApi\ExternalApiRequestRecorder;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Throwable;
 
@@ -22,6 +23,7 @@ class NbuRateSyncService
 	private const string API_URL = 'https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange';
 
 	public function __construct(
+		#[Autowire(service: 'nbu.client')]
 		private readonly HttpClientInterface $httpClient,
 		private readonly EntityManagerInterface $entityManager,
 		private readonly NbuExchangeRateRepository $nbuExchangeRateRepository,
@@ -88,7 +90,7 @@ class NbuRateSyncService
 		$exception = null;
 
 		try {
-			$response = $this->httpClient->request('GET', self::API_URL, ['query' => $query, 'timeout' => 30]);
+			$response = $this->httpClient->request('GET', self::API_URL, ['query' => $query]);
 			$statusCode = $response->getStatusCode();
 			$responseHeaders = $response->getHeaders(false);
 			$responseBody = $response->getContent(false);

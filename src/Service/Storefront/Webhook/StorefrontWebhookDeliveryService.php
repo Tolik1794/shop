@@ -34,6 +34,8 @@ final class StorefrontWebhookDeliveryService
 	private const INTEGRATION = 'storefront_webhook';
 
 	public function __construct(
+		// Default HTTP client (no retry): this service owns HMAC + backoff + claim-lease retry,
+		// and the dynamic per-integration webhook URL cannot be base_uri-scoped.
 		private readonly HttpClientInterface $httpClient,
 		private readonly StorefrontOutboxEventRepository $outboxEvents,
 		private readonly StorefrontIntegrationRepository $integrations,

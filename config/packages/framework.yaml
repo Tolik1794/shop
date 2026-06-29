@@ -11,6 +11,31 @@ framework:
     trusted_headers: ['x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-forwarded-port']
     trusted_hosts: '%env(default::TRUSTED_HOSTS)%'
 
+    # Outbound integrations use scoped HTTP clients so per-integration timeouts/retries live
+    # here instead of inline. Only the idempotent NBU GET client retries transient failures.
+    http_client:
+        # The default client carries NO retry on purpose: storefront outbound webhooks use it
+        # (dynamic per-integration URL → cannot be base_uri-scoped) and own their HMAC signing +
+        # exponential backoff + claim-lease retry. Adding retry here would double-deliver webhooks.
+        default_options:
+            timeout: 10
+            max_duration: 30
+        scoped_clients:
+            nbu.client:
+                base_uri: 'https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange'
+                timeout: 30
+                max_duration: 45
+                headers:
+                    Accept: 'application/json'
+                # All NBU calls are GET, so retrying transient network/5xx failures is safe.
+                retry_failed:
+                    max_retries: 2
+            nova_poshta.client:
+                base_uri: 'https://api.novaposhta.ua/v2.0/json/'
+                timeout: 20
+                max_duration: 30
+                # No retry_failed: POST mixes reads and TTN writes; a retried create would duplicate shipments.
+
     # Enables session support. Note that the session will ONLY be started if you read or write from it.
     # Remove or comment this section to explicitly disable session support.
     session:

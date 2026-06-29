@@ -6,6 +6,7 @@ use App\Service\ExternalApi\ExternalApiRequestContext;
 use App\Service\ExternalApi\ExternalApiRequestRecorder;
 use SensitiveParameter;
 use Throwable;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -17,6 +18,7 @@ class NovaPoshtaApiClient
 	private const string API_URL = 'https://api.novaposhta.ua/v2.0/json/';
 
 	public function __construct(
+		#[Autowire(service: 'nova_poshta.client')]
 		private readonly HttpClientInterface $httpClient,
 		private readonly ExternalApiRequestRecorder $requestRecorder,
 	)
@@ -47,7 +49,6 @@ class NovaPoshtaApiClient
 		try {
 			$response = $this->httpClient->request('POST', self::API_URL, [
 				'json' => $requestBody,
-				'timeout' => 20,
 			]);
 			$statusCode = $response->getStatusCode();
 			$responseHeaders = $response->getHeaders(false);
