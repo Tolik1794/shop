@@ -7,8 +7,12 @@ import { Controller } from '@hotwired/stimulus';
  * and flash summary behave like the other quick actions (full reload).
  */
 export default class extends Controller {
-    static targets = ['checkbox', 'carrier']
+    static targets = ['checkbox', 'carrier', 'count', 'selectAll']
     static values = { url: String, token: String, scanSheetUrl: String, scanSheetToken: String, emptyMessage: String }
+
+    connect() {
+        this.updateSelection()
+    }
 
     submit(event) {
         this.submitTo(event, this.urlValue, this.tokenValue)
@@ -44,6 +48,25 @@ export default class extends Controller {
         this.checkboxTargets.forEach((checkbox) => {
             checkbox.checked = event.target.checked
         })
+
+        this.updateSelection()
+    }
+
+    updateSelection() {
+        const checkedCount = this.checkboxTargets.filter((checkbox) => checkbox.checked).length
+        const totalCount = this.checkboxTargets.length
+
+        if (this.hasCountTarget) {
+            const labelTemplate = this.countTarget.dataset.label || '%count%'
+
+            this.countTarget.textContent = labelTemplate.replace('__count__', checkedCount.toString()).replace('%count%', checkedCount.toString())
+            this.countTarget.classList.toggle('d-none', checkedCount === 0)
+        }
+
+        if (this.hasSelectAllTarget) {
+            this.selectAllTarget.checked = totalCount > 0 && checkedCount === totalCount
+            this.selectAllTarget.indeterminate = checkedCount > 0 && checkedCount < totalCount
+        }
     }
 
     // Prevents a checkbox click from triggering the row navigation handler.

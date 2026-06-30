@@ -1,54 +1,36 @@
 {% if is_granted('delivery.declaration.view') %}
 	{% set store_id = app.request.attributes.get('store_id') %}
-	<h6 class="mt-4 mb-2">{{ 'delivery.declaration.title'|trans }}</h6>
+	{% set is_draft = document.status.value == 'draft' %}
+	<section class="inventory-document-declaration mt-4">
+	<h6 class="mb-2">{{ 'delivery.declaration.title'|trans }}</h6>
 
 	{% if declaration %}
-		<table class="table table-sm mb-2">
-			<tbody>
-				<tr>
-					<th>{{ 'delivery.carrier.name'|trans }}</th>
-					<td>{{ declaration.carrier.name }}</td>
-				</tr>
-				<tr>
-					<th>{{ 'delivery.declaration.number'|trans }}</th>
-					<td>{{ declaration.externalNumber ?: '—' }}</td>
-				</tr>
-				<tr>
-					<th>{{ 'delivery.declaration.status'|trans }}</th>
-					<td><span class="badge bg-info">{{ ('delivery.status.' ~ declaration.status.value)|trans }}</span></td>
-				</tr>
+		<div class="inventory-document-declaration__state">
+			<div class="inventory-document-declaration__state-head">
+				<div>
+					<div class="inventory-document-declaration__number">{{ declaration.externalNumber ?: '—' }}</div>
+					<div class="text-muted small">{{ declaration.carrier.name }}</div>
+				</div>
+				<span class="badge bg-info">{{ ('delivery.status.' ~ declaration.status.value)|trans }}</span>
+			</div>
+			<dl class="detail-list inventory-document-detail-list mt-3 mb-0">
 				{% if declaration.sendingPoint and declaration.sendingPoint.warehouse %}
-				<tr>
-					<th>{{ 'delivery.sending_point.field.warehouse'|trans }}</th>
-					<td>{{ declaration.sendingPoint.warehouse.name }}</td>
-				</tr>
+					<div><dt>{{ 'delivery.sending_point.field.warehouse'|trans }}</dt><dd>{{ declaration.sendingPoint.warehouse.name }}</dd></div>
 				{% endif %}
-				<tr>
-					<th>{{ 'delivery.declaration.cost'|trans }}</th>
-					<td>{{ declaration.cost is not null ? declaration.cost|money : '—' }}</td>
-				</tr>
+				<div><dt>{{ 'delivery.declaration.cost'|trans }}</dt><dd class="inventory-document-number">{{ declaration.cost is not null ? declaration.cost|money : '—' }}</dd></div>
 				{% if declaration.scanSheetNumber %}
-					<tr>
-						<th>{{ 'delivery.scan_sheet.number'|trans }}</th>
-						<td>{{ declaration.scanSheetNumber }}</td>
-					</tr>
+					<div><dt>{{ 'delivery.scan_sheet.number'|trans }}</dt><dd>{{ declaration.scanSheetNumber }}</dd></div>
 				{% endif %}
 				{% if declaration.errorMessage %}
-					<tr>
-						<th>{{ 'delivery.declaration.error'|trans }}</th>
-						<td class="text-danger">{{ declaration.errorMessage }}</td>
-					</tr>
+					<div><dt>{{ 'delivery.declaration.error'|trans }}</dt><dd class="text-danger">{{ declaration.errorMessage }}</dd></div>
 				{% endif %}
 				{% if declaration.trackingUrl %}
-					<tr>
-						<th>{{ 'delivery.declaration.tracking'|trans }}</th>
-						<td><a href="{{ declaration.trackingUrl }}" target="_blank" rel="noopener">{{ declaration.trackingUrl }}</a></td>
-					</tr>
+					<div><dt>{{ 'delivery.declaration.tracking'|trans }}</dt><dd><a href="{{ declaration.trackingUrl }}" target="_blank" rel="noopener">{{ declaration.trackingUrl }}</a></dd></div>
 				{% endif %}
-			</tbody>
-		</table>
+			</dl>
+		</div>
 
-		<div class="d-flex gap-2">
+		<div class="d-flex flex-wrap gap-2 mt-2">
 			{% if declaration.status.trackable %}
 				<form method="post" action="{{ path('app_admin_shipping_declaration_refresh', {store_id: store_id, id: declaration.id}) }}" class="d-inline">
 					<input type="hidden" name="_token" value="{{ csrf_token('refresh_declaration_' ~ declaration.id) }}">
@@ -63,12 +45,25 @@
 			{% endif %}
 		</div>
 	{% elseif document.status.value == 'canceled' %}
-		<p class="text-muted mb-0">{{ 'delivery.declaration.unavailable_canceled'|trans }}</p>
+		{{ include('admin/_components/_empty_state.html.twig', {
+			icon: 'fa-solid fa-ban',
+			title: 'delivery.declaration.unavailable_canceled'|trans
+		}) }}
 	{% elseif is_granted('delivery.declaration.create') %}
 		{% if carriers|length > 0 %}
-			<form method="post" action="{{ path('app_admin_shipping_declaration_generate', {store_id: store_id, id: document.id}) }}" class="row g-2 align-items-end">
+			{{ include('admin/_components/_empty_state.html.twig', {
+				icon: 'fa-solid fa-truck-fast',
+				title: 'delivery.declaration.none'|trans,
+				text: 'delivery.declaration.empty_hint'|trans
+			}) }}
+			{% if is_draft %}
+				<div class="alert alert-warning py-2 px-3 mb-2 small">
+					<i class="fa-solid fa-triangle-exclamation me-1"></i>{{ 'delivery.declaration.draft_warning'|trans }}
+				</div>
+			{% endif %}
+			<form method="post" action="{{ path('app_admin_shipping_declaration_generate', {store_id: store_id, id: document.id}) }}" class="inventory-document-declaration__form" {% if is_draft %}onsubmit="return confirm('{{ 'delivery.declaration.confirm_draft_generate'|trans|e('js') }}');"{% endif %}>
 				<input type="hidden" name="_token" value="{{ csrf_token('generate_declaration_' ~ document.id) }}">
-				<div class="col-auto">
+				<div class="inventory-document-declaration__carrier">
 					<label class="form-label mb-1">{{ 'delivery.declaration.select_carrier'|trans }}</label>
 					{% set preferredCarrierId = document.order and document.order.deliveryCarrier ? document.order.deliveryCarrier.id : null %}
 					<select name="carrier" class="form-select form-select-sm">
@@ -77,14 +72,12 @@
 						{% endfor %}
 					</select>
 				</div>
-				<div class="col-auto">
-					<button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-file-circle-plus me-1"></i>{{ 'delivery.declaration.generate'|trans }}</button>
-				</div>
-				<div class="col-auto">
+				<div class="inventory-document-declaration__actions">
 					<button class="btn btn-sm btn-outline-secondary js-estimate-price" type="button"
 						data-url="{{ path('app_admin_shipping_declaration_estimate', {store_id: store_id, id: document.id}) }}">
 						<i class="fa-solid fa-coins me-1"></i>{{ 'delivery.estimate.button'|trans }}
 					</button>
+					<button class="btn btn-sm btn-primary" type="submit"><i class="fa-solid fa-file-circle-plus me-1"></i>{{ 'delivery.declaration.generate'|trans }}</button>
 				</div>
 			</form>
 			<p class="small mt-2 mb-0 js-estimate-result text-muted" hidden></p>
@@ -121,9 +114,16 @@
 				})();
 			</script>
 		{% else %}
-			<p class="text-muted mb-0">{{ 'delivery.carrier.empty'|trans }}</p>
+			{{ include('admin/_components/_empty_state.html.twig', {
+				icon: 'fa-solid fa-truck',
+				title: 'delivery.carrier.empty'|trans
+			}) }}
 		{% endif %}
 	{% else %}
-		<p class="text-muted mb-0">{{ 'delivery.declaration.none'|trans }}</p>
+		{{ include('admin/_components/_empty_state.html.twig', {
+			icon: 'fa-solid fa-file-circle-plus',
+			title: 'delivery.declaration.none'|trans
+		}) }}
 	{% endif %}
+	</section>
 {% endif %}

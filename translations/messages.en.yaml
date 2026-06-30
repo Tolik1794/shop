@@ -834,12 +834,53 @@ admin:
       canceled: 'Canceled'
       partially_returned: 'Partially returned'
       returned: 'Returned'
+    inventory:
+      draft: 'Draft'
+      posted: 'Posted'
+      canceled: 'Canceled'
     payment:
       unpaid: 'Unpaid'
       partially_paid: 'Partially paid'
       paid: 'Paid'
       overpaid: 'Overpaid'
       refunded: 'Refunded'
+  inventory_document:
+    copy_number: 'Copy document number'
+    empty:
+      stock_movements_draft: 'Stock movements will appear after posting the document.'
+    lines:
+      sale_total: 'Sale amount'
+      sale_unit_price: 'Sale unit price'
+      total: 'Total'
+    section:
+      main: 'Main'
+      finance: 'Finance'
+      system: 'System'
+    show_all_fields: 'Show all fields'
+    tab:
+      history: 'Change history'
+    bulk:
+      selected_count: 'Selected: %count%'
+    type:
+      purchase_receipt: 'Purchase receipt'
+      sale_shipment: 'Sale shipment'
+      customer_return: 'Customer return'
+      supplier_return: 'Supplier return'
+      production: 'Production'
+      write_off: 'Write-off'
+      stock_adjustment: 'Stock adjustment'
+      transfer: 'Transfer'
+      reversal: 'Reversal'
+    direction:
+      in: 'In'
+      out: 'Out'
+      sale_shipment_out: 'Shipment'
+    reason_type:
+      write_off: 'Write-off'
+      stock_adjustment: 'Stock adjustment'
+      transfer: 'Transfer'
+      customer_return: 'Customer return'
+      supplier_return: 'Supplier return'
   production:
     order: 'Production order'
     recipe: 'Production recipe'
@@ -1199,6 +1240,9 @@ delivery:
         track_refresh: 'Refresh status'
         cancel: 'Cancel declaration'
         none: 'No declaration yet.'
+        empty_hint: 'Estimate the delivery cost or generate a waybill for this shipment.'
+        draft_warning: 'This document is still a draft. The waybill will be generated before warehouse posting.'
+        confirm_draft_generate: 'The document is still a draft. Generate a waybill for this draft?'
         error: 'Error'
         confirm_cancel: 'Cancel this declaration?'
         bulk_hint: 'Select sale shipment documents to generate declarations.'

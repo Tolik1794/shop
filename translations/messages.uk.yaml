@@ -869,6 +869,10 @@ admin:
       canceled: 'Скасовано'
       partially_returned: 'Частково повернено'
       returned: 'Повернено'
+    inventory:
+      draft: 'Чернетка'
+      posted: 'Проведено'
+      canceled: 'Скасовано'
     payment:
       unpaid: 'Не оплачено'
       partially_paid: 'Частково оплачено'
@@ -884,6 +888,43 @@ admin:
       bank_transfer: 'Банківський переказ'
       online: 'Онлайн'
       other: 'Інше'
+  inventory_document:
+    copy_number: 'Скопіювати номер документа'
+    empty:
+      stock_movements_draft: 'Рухи складу зʼявляться після проведення документа.'
+    lines:
+      sale_total: 'Продажна сума'
+      sale_unit_price: 'Продажна ціна за од.'
+      total: 'Разом'
+    section:
+      main: 'Основне'
+      finance: 'Фінанси'
+      system: 'Системне'
+    show_all_fields: 'Показати всі поля'
+    tab:
+      history: 'Історія змін'
+    bulk:
+      selected_count: 'Вибрано: %count%'
+    type:
+      purchase_receipt: 'Надходження від постачальника'
+      sale_shipment: 'Відвантаження клієнту'
+      customer_return: 'Повернення від клієнта'
+      supplier_return: 'Повернення постачальнику'
+      production: 'Виробництво'
+      write_off: 'Списання'
+      stock_adjustment: 'Коригування залишків'
+      transfer: 'Переміщення'
+      reversal: 'Сторно'
+    direction:
+      in: 'Надходження'
+      out: 'Списання'
+      sale_shipment_out: 'Відвантаження'
+    reason_type:
+      write_off: 'Списання'
+      stock_adjustment: 'Коригування залишків'
+      transfer: 'Переміщення'
+      customer_return: 'Повернення від клієнта'
+      supplier_return: 'Повернення постачальнику'
   production:
     order: 'Виробниче замовлення'
     recipe: 'Виробничий рецепт'
@@ -1595,6 +1636,9 @@ delivery:
         track_refresh: 'Оновити статус'
         cancel: 'Скасувати декларацію'
         none: 'Декларації ще немає.'
+        empty_hint: 'Оцініть вартість доставки або згенеруйте ТТН для цього відвантаження.'
+        draft_warning: 'Документ ще не проведено. ТТН буде створена до проведення складського документа.'
+        confirm_draft_generate: 'Документ ще не проведено. Згенерувати ТТН для цієї чернетки?'
         error: 'Помилка'
         confirm_cancel: 'Скасувати цю декларацію?'
         bulk_hint: 'Оберіть документи відвантаження для генерації декларацій.'

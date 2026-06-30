@@ -1,5 +1,6 @@
 {% if is_granted('delivery.declaration.create') and carriers|length > 0 %}
-	<div class="d-inline-flex align-items-center gap-2 ms-2">
+	<div class="inventory-document-bulk-actions d-inline-flex align-items-center gap-2 ms-2">
+		<span class="inventory-document-bulk-actions__count d-none" data-bulk-declaration-target="count" data-label="{{ 'admin.inventory_document.bulk.selected_count'|trans({'%count%': '__count__'}) }}"></span>
 		<select class="form-select form-select-sm w-auto" data-bulk-declaration-target="carrier" aria-label="{{ 'delivery.declaration.select_carrier'|trans }}">
 			{% for carrier in carriers %}
 				<option value="{{ carrier.id }}">{{ carrier.name }}</option>
@@ -8,7 +9,7 @@
 		<button type="button" class="btn btn-sm btn-primary" data-action="bulk-declaration#submit">
 			<i class="fa-solid fa-file-circle-plus me-1"></i>{{ 'delivery.declaration.generate_bulk'|trans }}
 		</button>
-		<button type="button" class="btn btn-sm btn-outline-primary" data-action="bulk-declaration#scanSheet">
+		<button type="button" class="btn btn-sm btn-outline-secondary" data-action="bulk-declaration#scanSheet">
 			<i class="fa-solid fa-clipboard-list me-1"></i>{{ 'delivery.scan_sheet.create'|trans }}
 		</button>
 	</div>

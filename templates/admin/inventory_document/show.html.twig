@@ -23,58 +23,124 @@
 {% set header_badges %}
 	{{ include('admin/_components/status/_badge.html.twig', {context: 'inventory', value: entity.status.value}) }}
 {% endset %}
+{% set type_label = ('admin.inventory_document.type.' ~ entity.type.value)|trans %}
+{% set reason_label = entity.reason ? entity.reason.name ~ ' (' ~ ('admin.inventory_document.reason_type.' ~ entity.reason.type.value)|trans ~ ')' : '' %}
+{% set currency_code = entity.currency ? entity.currency.code : '' %}
+{% set base_currency_code = entity.store and entity.store.baseCurrency ? entity.store.baseCurrency.code : '' %}
+{% set exchange_rate_value = entity.exchangeRateToBase is not empty ? entity.exchangeRateToBase ~ '' : '' %}
+{% set exchange_rate_is_one = exchange_rate_value == '' or exchange_rate_value matches '/^1(?:\\.0+)?$/' %}
+{% set show_base_currency_fields = not (currency_code and base_currency_code and currency_code == base_currency_code and exchange_rate_is_one) %}
+{% set exchange_rate_display = exchange_rate_value ? ((entity.exchangeRateToBase + 0)|number_format(4, '.', '')|trim('0', 'right')|trim('.', 'right')) : '' %}
+{% set is_sale_shipment = entity.type.value == 'sale_shipment' %}
+{% set lines_total = 0 %}
+{% for line in entity.lines %}
+	{% if line.totalPrice is not null %}
+		{% set lines_total = lines_total + line.totalPrice %}
+	{% endif %}
+{% endfor %}
+{% set number_parts = entity.number|split('-') %}
+{% set document_number_html %}
+	<span class="inventory-document-number-display" title="{{ entity.number|e('html_attr') }}">
+		{% if number_parts|length >= 3 %}
+			<span class="inventory-document-number-display__prefix">{{ number_parts|slice(0, 2)|join('-') }}-</span><span class="inventory-document-number-display__tail">{{ number_parts|slice(2)|join('-') }}</span>
+		{% else %}
+			{{ entity.number }}
+		{% endif %}
+	</span>
+	<span class="inventory-document-number-copy">
+		{{ include('admin/order/_copy_button.html.twig', {
+			value: entity.number,
+			title: 'admin.inventory_document.copy_number'|trans,
+			feedback: 'Copied'|trans
+		}) }}
+	</span>
+{% endset %}
+{% set linked_document %}
+	{% if entity.order %}
+		<a href="{{ path('app_admin_order_index', {store_id: app.request.attributes.get('store_id'), id: entity.order.id}) }}">{{ 'Order'|trans }} {{ entity.order.number }}</a>
+	{% elseif entity.purchase %}
+		<a href="{{ path('app_admin_purchase_index', {store_id: app.request.attributes.get('store_id'), id: entity.purchase.id}) }}">{{ 'Purchase'|trans }} {{ entity.purchase.number }}</a>
+	{% elseif entity.productionOrder %}
+		<a href="{{ path('app_admin_production_order_index', {store_id: app.request.attributes.get('store_id'), id: entity.productionOrder.id}) }}">{{ 'Production'|trans }} #{{ entity.productionOrder.id }}</a>
+	{% endif %}
+{% endset %}
 
-<div class="card show-card" {{ stimulus_target('reload-card', 'card') }} data-card-id="{{ entity.id }}">
+<div class="card show-card inventory-document-show" {{ stimulus_target('reload-card', 'card') }} data-card-id="{{ entity.id }}">
 	{{ include('admin/_components/show_card/_header.html.twig', {
 		title: entity.number,
-		subtitle: entity.type.value,
+		title_html: document_number_html,
+		subtitle: type_label,
 		badges: header_badges,
 		primary_action: primary_action,
 		secondary_actions: secondary_actions,
 		show_more: show_more_actions
 	}) }}
 	<div class="card-body">
-		<table class="table table-sm mt-2 mb-4">
-			<tbody>
-			<tr><th>{{ 'Date'|trans }}</th><td>{{ entity.documentDate|date('Y-m-d') }}</td></tr>
-			<tr><th>{{ 'Type'|trans }}</th><td>{{ entity.type.value }}</td></tr>
-			<tr><th>{{ 'Status'|trans }}</th><td>{{ entity.status.value }}</td></tr>
-			<tr><th>{{ 'Currency'|trans }}</th><td>{{ entity.currency ? entity.currency.code : '—' }}</td></tr>
-			<tr><th>{{ 'Exchange rate'|trans }}</th><td>{{ entity.exchangeRateToBase ?: '—' }}</td></tr>
-			<tr><th>{{ 'Total'|trans }}</th><td>{{ entity.totalAmount is not null ? entity.totalAmount|money : '—' }}</td></tr>
-			<tr><th>{{ 'Total base'|trans }}</th><td>{{ entity.totalAmountBase is not null ? entity.totalAmountBase|money : '—' }}</td></tr>
-			<tr><th>{{ 'Reason'|trans }}</th><td>{{ entity.reason ? entity.reason.name ~ ' (' ~ entity.reason.type.value ~ ')' : '—' }}</td></tr>
-			<tr>
-				<th>{{ 'Linked document'|trans }}</th>
-				<td>
-					{% if entity.order %}
-						<a href="{{ path('app_admin_order_index', {store_id: app.request.attributes.get('store_id'), id: entity.order.id}) }}">{{ 'Order'|trans }} {{ entity.order.number }}</a>
-					{% elseif entity.purchase %}
-						<a href="{{ path('app_admin_purchase_index', {store_id: app.request.attributes.get('store_id'), id: entity.purchase.id}) }}">{{ 'Purchase'|trans }} {{ entity.purchase.number }}</a>
-					{% elseif entity.productionOrder %}
-						<a href="{{ path('app_admin_production_order_index', {store_id: app.request.attributes.get('store_id'), id: entity.productionOrder.id}) }}">{{ 'Production'|trans }} #{{ entity.productionOrder.id }}</a>
-					{% else %}
-						<span class="text-muted">—</span>
+		<section class="detail-section">
+			<h6 class="detail-section__title">{{ 'admin.inventory_document.section.main'|trans }}</h6>
+			<dl class="detail-list inventory-document-detail-list">
+				<div><dt>{{ 'Date'|trans }}</dt><dd class="text-nowrap">{{ entity.documentDate|date('Y-m-d') }}</dd></div>
+				{% if linked_document|trim %}
+					<div><dt>{{ 'Linked document'|trans }}</dt><dd>{{ linked_document|raw }}</dd></div>
+				{% endif %}
+			</dl>
+		</section>
+
+		<section class="detail-section">
+			<h6 class="detail-section__title">{{ 'admin.inventory_document.section.finance'|trans }}</h6>
+			<dl class="detail-list inventory-document-detail-list">
+				<div><dt>{{ 'Currency'|trans }}</dt><dd>{{ currency_code ?: 'Not specified'|trans }}</dd></div>
+				{% if show_base_currency_fields and entity.exchangeRateToBase %}
+					<div><dt>{{ 'Exchange rate'|trans }}</dt><dd class="inventory-document-number">{{ exchange_rate_display }}</dd></div>
+				{% endif %}
+				{% if entity.totalAmount is not null %}
+					<div><dt>{{ 'Total'|trans }}</dt><dd class="inventory-document-number">{{ entity.totalAmount|money }}{% if currency_code %} {{ currency_code }}{% endif %}</dd></div>
+				{% endif %}
+				{% if show_base_currency_fields and entity.totalAmountBase is not null %}
+					<div><dt>{{ 'Total base'|trans }}</dt><dd class="inventory-document-number">{{ entity.totalAmountBase|money }}{% if base_currency_code %} {{ base_currency_code }}{% endif %}</dd></div>
+				{% endif %}
+			</dl>
+		</section>
+
+		{% if entity.postedAt or entity.canceledAt or entity.reversedDocument %}
+			<section class="detail-section">
+				<h6 class="detail-section__title">{{ 'admin.inventory_document.section.system'|trans }}</h6>
+				<dl class="detail-list inventory-document-detail-list">
+					{% if entity.postedAt %}
+						<div><dt>{{ 'Posted at'|trans }}</dt><dd class="text-nowrap">{{ entity.postedAt|date('Y-m-d H:i') }}</dd></div>
 					{% endif %}
-				</td>
-			</tr>
-			<tr><th>{{ 'Posted at'|trans }}</th><td>{{ entity.postedAt ? entity.postedAt|date('Y-m-d H:i') : '—' }}</td></tr>
-			<tr><th>{{ 'Canceled at'|trans }}</th><td>{{ entity.canceledAt ? entity.canceledAt|date('Y-m-d H:i') : '—' }}</td></tr>
-			<tr><th>{{ 'Reversed document'|trans }}</th><td>{{ entity.reversedDocument ? entity.reversedDocument.number : '—' }}</td></tr>
-			<tr><th>{{ 'Comment'|trans }}</th><td>{{ entity.comment ?: '—' }}</td></tr>
-			</tbody>
-		</table>
+					{% if entity.canceledAt %}
+						<div><dt>{{ 'Canceled at'|trans }}</dt><dd class="text-nowrap">{{ entity.canceledAt|date('Y-m-d H:i') }}</dd></div>
+					{% endif %}
+					{% if entity.reversedDocument %}
+						<div><dt>{{ 'Reversed document'|trans }}</dt><dd title="{{ entity.reversedDocument.number }}">{{ entity.reversedDocument.number }}</dd></div>
+					{% endif %}
+				</dl>
+			</section>
+		{% endif %}
+
+		<details class="inventory-document-empty-fields">
+			<summary>{{ 'admin.inventory_document.show_all_fields'|trans }}</summary>
+			<dl class="detail-list inventory-document-detail-list mt-2">
+				<div><dt>{{ 'Reason'|trans }}</dt><dd>{{ reason_label ?: 'Not specified'|trans }}</dd></div>
+				<div><dt>{{ 'Linked document'|trans }}</dt><dd>{{ linked_document|trim ? linked_document|raw : 'Not specified'|trans }}</dd></div>
+				<div><dt>{{ 'Posted at'|trans }}</dt><dd>{{ entity.postedAt ? entity.postedAt|date('Y-m-d H:i') : 'Not specified'|trans }}</dd></div>
+				<div><dt>{{ 'Canceled at'|trans }}</dt><dd>{{ entity.canceledAt ? entity.canceledAt|date('Y-m-d H:i') : 'Not specified'|trans }}</dd></div>
+				<div><dt>{{ 'Reversed document'|trans }}</dt><dd>{{ entity.reversedDocument ? entity.reversedDocument.number : 'Not specified'|trans }}</dd></div>
+				<div><dt>{{ 'Comment'|trans }}</dt><dd>{{ entity.comment ?: 'Not specified'|trans }}</dd></div>
+			</dl>
+		</details>
 
 		<h6 class="mt-4 mb-2">{{ 'Lines'|trans }}</h6>
-		<table class="table table-sm mb-4">
+		<table class="table table-sm inventory-document-lines-table mb-4">
 			<thead>
 			<tr>
 				<th>{{ 'Product'|trans }}</th>
 				<th>{{ 'Warehouse'|trans }}</th>
 				<th>{{ 'Direction'|trans }}</th>
-				<th>{{ 'Quantity'|trans }}</th>
-				<th>{{ 'Unit price'|trans }}</th>
-				<th>{{ 'Total'|trans }}</th>
+				<th class="text-end">{{ 'Quantity'|trans }}</th>
+				<th class="text-end">{{ is_sale_shipment ? 'admin.inventory_document.lines.sale_unit_price'|trans : 'Unit price'|trans }}</th>
+				<th class="text-end">{{ is_sale_shipment ? 'admin.inventory_document.lines.sale_total'|trans : 'Total'|trans }}</th>
 			</tr>
 			</thead>
 			<tbody>
@@ -82,18 +148,29 @@
 				<tr>
 					<td>{{ line.product.name }} <span class="text-muted">({{ line.product.code }})</span></td>
 					<td>{{ line.warehouse.name }}</td>
-					<td>{{ line.direction.value }}</td>
-					<td>{{ line.quantity|quantity(line.product) }}</td>
-					<td>{{ line.unitPrice is not null ? line.unitPrice|money : '—' }}</td>
-					<td>{{ line.totalPrice is not null ? line.totalPrice|money : '—' }}</td>
+					<td>{{ is_sale_shipment and line.direction.value == 'out' ? 'admin.inventory_document.direction.sale_shipment_out'|trans : ('admin.inventory_document.direction.' ~ line.direction.value)|trans }}</td>
+					<td class="text-end inventory-document-number">{{ line.quantity|quantity(line.product) }}</td>
+					<td class="text-end inventory-document-number">{{ line.unitPrice is not null ? line.unitPrice|money : '—' }}</td>
+					<td class="text-end inventory-document-number">{{ line.totalPrice is not null ? line.totalPrice|money : '—' }}</td>
 				</tr>
 			{% else %}
-				<tr><td colspan="6" class="text-muted">{{ 'No lines.'|trans }}</td></tr>
+				<tr><td colspan="6">{{ include('admin/_components/_empty_state.html.twig', {
+					icon: 'fa-solid fa-box-open',
+					title: 'No lines.'|trans
+				}) }}</td></tr>
 			{% endfor %}
 			</tbody>
+			{% if entity.lines|length > 0 %}
+				<tfoot>
+					<tr>
+						<th colspan="5" class="text-end">{{ 'admin.inventory_document.lines.total'|trans }}</th>
+						<th class="text-end inventory-document-number">{{ lines_total|money }}{% if currency_code %} {{ currency_code }}{% endif %}</th>
+					</tr>
+				</tfoot>
+			{% endif %}
 		</table>
 
-		{% if entity.type.value == 'sale_shipment' %}
+		{% if is_sale_shipment %}
 			{{ render(controller('App\\Controller\\Admin\\Delivery\\ShippingDeclarationController::documentSection', {
 				store_id: app.request.attributes.get('store_id'),
 				id: entity.id
@@ -101,14 +178,16 @@
 		{% endif %}
 
 		<h6 class="mt-4 mb-2">{{ 'Stock movements'|trans }}</h6>
-		<table class="table table-sm mb-0">
+		{% set has_stock_movements = entity.lines|filter(line => line.stockMovements|length > 0)|length > 0 %}
+		{% if has_stock_movements %}
+		<table class="table table-sm inventory-document-lines-table mb-0">
 			<thead>
 			<tr>
 				<th>{{ 'Line'|trans }}</th>
 				<th>{{ 'Created'|trans }}</th>
-				<th>{{ 'Quantity change'|trans }}</th>
-				<th>{{ 'Unit cost'|trans }}</th>
-				<th>{{ 'Balance after'|trans }}</th>
+				<th class="text-end">{{ 'Quantity change'|trans }}</th>
+				<th class="text-end">{{ 'Unit cost'|trans }}</th>
+				<th class="text-end">{{ 'Balance after'|trans }}</th>
 			</tr>
 			</thead>
 			<tbody>
@@ -117,17 +196,20 @@
 					<tr>
 						<td>{{ line.product.name }} · {{ line.warehouse.name }}</td>
 						<td>{{ movement.createdAt|date('Y-m-d H:i') }}</td>
-						<td>{{ movement.quantityChange|quantity(line.product) }}</td>
-						<td>{{ movement.unitCost|money }}</td>
-						<td>{{ movement.balanceAfter is not null ? movement.balanceAfter|quantity(line.product) : '—' }}</td>
+						<td class="text-end inventory-document-number">{{ movement.quantityChange|quantity(line.product) }}</td>
+						<td class="text-end inventory-document-number">{{ movement.unitCost|money }}</td>
+						<td class="text-end inventory-document-number">{{ movement.balanceAfter is not null ? movement.balanceAfter|quantity(line.product) : '—' }}</td>
 					</tr>
 				{% endfor %}
-			{% else %}
 			{% endfor %}
-			{% if entity.lines|filter(line => line.stockMovements|length > 0)|length == 0 %}
-				<tr><td colspan="5" class="text-muted">{{ 'No stock movements yet.'|trans }}</td></tr>
-			{% endif %}
 			</tbody>
 		</table>
+		{% else %}
+			{{ include('admin/_components/_empty_state.html.twig', {
+				icon: 'fa-solid fa-boxes-stacked',
+				title: 'No stock movements yet.'|trans,
+				text: entity.status.value == 'draft' ? 'admin.inventory_document.empty.stock_movements_draft'|trans : ''
+			}) }}
+		{% endif %}
 	</div>
 </div>

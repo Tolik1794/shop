@@ -1,4 +1,5 @@
 {% set subtitle = subtitle|default('') %}
+{% set title_html = title_html|default('') %}
 {% set badges = badges|default('') %}
 {% set primary_action = primary_action|default('') %}
 {% set secondary_actions = secondary_actions|default('') %}
@@ -9,7 +10,7 @@
 	<div class="show-card-header">
 		<div class="show-card-header__main">
 			<div class="show-card-header__title-row">
-				<h5 class="card-title mb-0">{{ title }}</h5>
+				<h5 class="card-title mb-0">{{ title_html|trim ? title_html|raw : title }}</h5>
 				{% if badges|trim %}
 					<div class="show-card-header__badges">
 						{{ badges|raw }}
