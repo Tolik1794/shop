@@ -126,7 +126,7 @@ note bottom
     and future integrations should all create history rows when they affect Order.
 
   Payment:
-  - amount > 0.
+  - amount > 0 (enforced by DB CHECK chk_payment_amount).
   - amountBase > 0.
   - exchangeRateToBase > 0.
   - exactly one of order_id or purchase_id should be filled.
