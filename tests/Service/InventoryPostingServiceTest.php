@@ -44,6 +44,7 @@ use App\Workflow\History\OrderHistoryRecorder;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 class InventoryPostingServiceTest extends TestCase
 {
@@ -114,6 +115,21 @@ class InventoryPostingServiceTest extends TestCase
 			new MarkupPricingService(),
 			$this->autoCatalogPriceUpdater,
 		);
+	}
+
+	public function testPostSaleShipmentForCanceledOrderIsRejected(): void
+	{
+		$order = (new Order())->setStatus(OrderStatus::CANCELED);
+		$document = (new InventoryDocument())
+			->setStore(new Store())
+			->setType(InventoryDocumentType::SALE_SHIPMENT)
+			->setOrder($order)
+			->addLine(new InventoryDocumentLine());
+
+		$this->expectException(RuntimeException::class);
+		$this->expectExceptionMessage('Cannot post a shipment for a canceled order.');
+
+		$this->inventoryPostingService->post($document);
 	}
 
 	public function testPostCreatesMovementAndUpdatesAverageCost(): void

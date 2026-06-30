@@ -22,5 +22,6 @@ class MarkOrderCanceledAction implements TransitionActionInterface
 		}
 
 		$subject->setCanceledAt($context->occurredAt);
+		$subject->setCanceledBy($context->actor);
 	}
 }

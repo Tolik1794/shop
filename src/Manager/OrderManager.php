@@ -2,6 +2,7 @@
 
 namespace App\Manager;
 
+use App\Entity\InventoryDocument;
 use App\Entity\Order;
 use App\Entity\OrderEntry;
 use App\Entity\OrderEntryFulfillmentSource;
@@ -14,7 +15,10 @@ use App\Entity\StockReservationStatus;
 use App\Entity\Store;
 use App\Entity\User\User;
 use App\Exception\StockOperationException;
+use App\Enum\InventoryDocumentStatus;
+use App\Enum\InventoryDocumentType;
 use App\Enum\ProductKindEnum;
+use App\Repository\InventoryDocumentRepository;
 use App\Repository\OrderHistoryRepository;
 use App\Repository\OrderRepository;
 use App\Repository\WarehouseStockRepository;
@@ -23,6 +27,7 @@ use App\Service\Catalog\PublicIdGenerator;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\Discount\OrderEntryDiscountService;
 use App\Service\ExchangeRateResolver;
+use App\Service\InventoryPostingService;
 use App\Service\Order\OrderEntryPricingService;
 use App\Service\Order\OrderEntrySnapshotter;
 use App\Service\Order\OrderBatchPricingService;
@@ -54,7 +59,9 @@ class OrderManager extends AbstractManager
 		private readonly OrderHistoryRepository $orderHistoryRepository,
 		private readonly UserManager $userManager,
 		private readonly WarehouseStockRepository $warehouseStockRepository,
+		private readonly InventoryDocumentRepository $inventoryDocumentRepository,
 		private readonly StockReservationService $stockReservationService,
+		private readonly InventoryPostingService $inventoryPostingService,
 		private readonly ProductionDemandService $productionDemandService,
 		private readonly BusinessDocumentStatusSynchronizer $businessDocumentStatusSynchronizer,
 		private readonly ConcurrencyGuard $concurrencyGuard,
@@ -183,9 +190,23 @@ class OrderManager extends AbstractManager
 	public function cancel(Order $order): void
 	{
 		$this->entityManager->wrapInTransaction(function () use ($order): void {
-			$this->concurrencyGuard->lock($order);
+			// Lock the order together with its open shipment drafts in a deterministic order.
+			// ConcurrencyGuard::lockAll() sorts by class:id, so InventoryDocument rows are locked
+			// before Order — the same acquisition order as InventoryPostingService::postDocument(),
+			// which keeps a concurrent cancel/post pair deadlock-safe.
+			$draftShipments = $this->draftSaleShipmentDocuments($order);
+			$this->concurrencyGuard->lockAll([$order, ...$draftShipments]);
 			if ($order->getStatus() === OrderStatus::CANCELED) {
 				return;
+			}
+
+			// Cancel still-open shipment drafts so they cannot be posted for a canceled order.
+			// Only DRAFT documents are touched here; already posted shipments keep their stock
+			// movements and are handled by the customer return draft of the cancel transition.
+			foreach ($draftShipments as $document) {
+				if ($document->getStatus() === InventoryDocumentStatus::DRAFT) {
+					$this->inventoryPostingService->cancel($document);
+				}
 			}
 
 			$context = $this->transitionContext();
@@ -538,6 +559,25 @@ class OrderManager extends AbstractManager
 
 			$this->stockReservationService->reserveForOrderEntry($orderEntry, $warehouseStock);
 		}
+	}
+
+	/**
+	 * Open shipment drafts of the order, read from the database so the result does not depend on the
+	 * in-memory state of the order's inventoryDocuments collection.
+	 *
+	 * @return InventoryDocument[]
+	 */
+	private function draftSaleShipmentDocuments(Order $order): array
+	{
+		if ($order->getId() === null) {
+			return [];
+		}
+
+		return $this->inventoryDocumentRepository->findBy([
+			'order' => $order,
+			'type' => InventoryDocumentType::SALE_SHIPMENT,
+			'status' => InventoryDocumentStatus::DRAFT,
+		]);
 	}
 
 	private function releaseActiveReservations(Order $order): void

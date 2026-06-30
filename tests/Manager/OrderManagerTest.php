@@ -586,6 +586,81 @@ class OrderManagerTest extends KernelTestCase
 		self::assertNotNull($order->getCanceledAt());
 	}
 
+	public function testCancelCancelsOpenDraftSaleShipmentDocument(): void
+	{
+		$currency = $this->persistCurrency('A' . substr(uniqid(), -2), 'Draft shipment cancel currency');
+		$store = $this->persistStore('order-cancel-draft-shipment-' . uniqid(), $currency);
+		$product = $this->persistProduct($store);
+		$warehouse = $this->persistWarehouse($store);
+		$this->persistWarehouseStock($warehouse, $product, '5.0000');
+		$order = $this->orderManager->createDraft($store);
+		$orderEntry = (new OrderEntry())
+			->setProduct($product)
+			->setWarehouse($warehouse)
+			->setQuantity('2.0000')
+			->setUnitPrice('10.0000');
+		$order->addOrderEntry($orderEntry);
+		$this->orderManager->saveOrder($order);
+		$order->setStatus(OrderStatus::READY_TO_SHIP);
+		$shipment = (new InventoryDocument())
+			->setStore($store)
+			->setNumber('SHP-' . uniqid())
+			->setType(InventoryDocumentType::SALE_SHIPMENT)
+			->setOrder($order)
+			->addLine((new InventoryDocumentLine())
+				->setProduct($product)
+				->setWarehouse($warehouse)
+				->setDirection(InventoryDirection::OUT)
+				->setQuantity('2.0000')
+				->setOrderEntry($orderEntry));
+		$this->entityManager->persist($shipment);
+		$this->entityManager->flush();
+
+		$this->orderManager->cancel($order);
+		$this->entityManager->refresh($shipment);
+
+		self::assertSame(OrderStatus::CANCELED, $order->getStatus());
+		self::assertSame(InventoryDocumentStatus::CANCELED, $shipment->getStatus());
+	}
+
+	public function testCancelKeepsPostedShipmentDocumentUnchanged(): void
+	{
+		$currency = $this->persistCurrency('O' . substr(uniqid(), -2), 'Posted shipment cancel currency');
+		$store = $this->persistStore('order-cancel-posted-shipment-' . uniqid(), $currency);
+		$product = $this->persistProduct($store);
+		$warehouse = $this->persistWarehouse($store);
+		$order = $this->orderManager->createDraft($store);
+		$orderEntry = (new OrderEntry())
+			->setProduct($product)
+			->setWarehouse($warehouse)
+			->setQuantity('2.0000')
+			->setUnitPrice('10.0000');
+		$order->addOrderEntry($orderEntry);
+		$this->orderManager->saveOrder($order);
+		$order->setStatus(OrderStatus::SHIPPED);
+		$shipment = (new InventoryDocument())
+			->setStore($store)
+			->setNumber('SHP-posted-' . uniqid())
+			->setType(InventoryDocumentType::SALE_SHIPMENT)
+			->setStatus(InventoryDocumentStatus::POSTED)
+			->setPostedAt(new DateTimeImmutable())
+			->setOrder($order)
+			->addLine((new InventoryDocumentLine())
+				->setProduct($product)
+				->setWarehouse($warehouse)
+				->setDirection(InventoryDirection::OUT)
+				->setQuantity('2.0000')
+				->setOrderEntry($orderEntry));
+		$this->entityManager->persist($shipment);
+		$this->entityManager->flush();
+
+		$this->orderManager->cancel($order);
+		$this->entityManager->refresh($shipment);
+
+		self::assertSame(OrderStatus::CANCELED, $order->getStatus());
+		self::assertSame(InventoryDocumentStatus::POSTED, $shipment->getStatus());
+	}
+
 	public function testReturnToDraftMovesAwaitingStockOrderBackToDraft(): void
 	{
 		$currency = $this->persistCurrency('R' . substr(uniqid(), -2), 'Rollback currency');

@@ -946,6 +946,7 @@ Document was changed by another user. Refresh and try again.: 'Документ 
 Concurrent write protection requires an active transaction.: 'Для захисту від одночасного запису потрібна активна транзакція.'
 Order already has a draft shipment. Review or post it before creating another one.: 'Замовлення вже має чернетку відвантаження. Перевірте або проведіть її перед створенням нової.'
 Purchase already has a draft receipt. Review or post it before creating another one.: 'Закупівля вже має чернетку приймання. Перевірте або проведіть її перед створенням нової.'
+Cannot post a shipment for a canceled order.: 'Неможливо провести відвантаження для скасованого замовлення.'
 Stores: 'Магазини'
 Managers: 'Менеджери'
 Orders: 'Замовлення'

@@ -6,6 +6,7 @@ use App\Entity\InventoryDocument;
 use App\Entity\InventoryDocumentLine;
 use App\Entity\Order;
 use App\Entity\OrderEntry;
+use App\Entity\OrderStatus;
 use App\Entity\ProductionOrder;
 use App\Entity\Purchase;
 use App\Entity\PurchaseEntry;
@@ -543,6 +544,7 @@ class InventoryPostingService
 		}
 
 		$this->assertSingleBusinessDocument($document);
+		$this->assertOrderAllowsShipment($document);
 
 		foreach ($document->getLines() as $line) {
 			$this->assertLineCanBePosted($line, $store);
@@ -550,6 +552,23 @@ class InventoryPostingService
 
 		$this->assertReasonCanBeUsed($document, $store);
 		$this->assertAdvancedOperationCanBePosted($document);
+	}
+
+	/**
+	 * A sale shipment moves stock out for an order. Once the order is canceled its reservations are
+	 * released and a leftover shipment draft must not be posted, otherwise stock would leave the
+	 * warehouse for an order that no longer exists. Returns to a canceled order stay allowed.
+	 */
+	private function assertOrderAllowsShipment(InventoryDocument $document): void
+	{
+		if ($document->getType() !== InventoryDocumentType::SALE_SHIPMENT) {
+			return;
+		}
+
+		$order = $document->getOrder();
+		if ($order instanceof Order && $order->getStatus() === OrderStatus::CANCELED) {
+			throw new RuntimeException('Cannot post a shipment for a canceled order.');
+		}
 	}
 
 	private function assertSingleBusinessDocument(InventoryDocument $document): void
