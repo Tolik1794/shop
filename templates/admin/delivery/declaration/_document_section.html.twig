@@ -62,6 +62,8 @@
 				</form>
 			{% endif %}
 		</div>
+	{% elseif document.status.value == 'canceled' %}
+		<p class="text-muted mb-0">{{ 'delivery.declaration.unavailable_canceled'|trans }}</p>
 	{% elseif is_granted('delivery.declaration.create') %}
 		{% if carriers|length > 0 %}
 			<form method="post" action="{{ path('app_admin_shipping_declaration_generate', {store_id: store_id, id: document.id}) }}" class="row g-2 align-items-end">

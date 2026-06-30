@@ -9,7 +9,7 @@
 >
 	{% if is_granted('delivery.declaration.create') %}
 		<td class="text-center" data-action="click->bulk-declaration#stop">
-			{% if entity.type.value == 'sale_shipment' %}
+			{% if entity.type.value == 'sale_shipment' and entity.status.value != 'canceled' %}
 				<input type="checkbox" value="{{ entity.id }}" data-bulk-declaration-target="checkbox" data-action="click->bulk-declaration#stop">
 			{% endif %}
 		</td>

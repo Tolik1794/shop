@@ -157,6 +157,17 @@ class InventoryPostingService
 			return null;
 		}
 
+		// A shipment with a live carrier waybill must not be canceled silently: the declaration
+		// would keep existing at the carrier. The declaration has to be canceled first (a real
+		// carrier call run outside this transaction); a delivered/returned parcel can no longer
+		// be canceled at all.
+		$activeDeclaration = $document->getActiveShippingDeclaration();
+		if ($activeDeclaration !== null) {
+			throw new RuntimeException($activeDeclaration->getStatus()->isCancelable()
+				? 'Cancel the shipping declaration before canceling this document.'
+				: 'This shipment was handed to the carrier and can no longer be canceled.');
+		}
+
 		$actor = $this->currentActor();
 		$canceledAt = new DateTimeImmutable();
 		$fromStatus = $document->getStatus()->value;

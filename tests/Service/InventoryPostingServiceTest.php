@@ -4,6 +4,7 @@ namespace App\Tests\Service;
 
 use App\Entity\InventoryDocument;
 use App\Entity\InventoryDocumentLine;
+use App\Entity\Delivery\ShippingDeclaration;
 use App\Entity\InventoryReason;
 use App\Entity\Order;
 use App\Entity\OrderEntry;
@@ -24,6 +25,7 @@ use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
 use App\Enum\InventoryReasonType;
 use App\Enum\ProductKindEnum;
+use App\Enum\ShippingDeclarationStatus;
 use App\Exception\StockOperationException;
 use App\Manager\UserManager;
 use App\Repository\StockReservationRepository;
@@ -130,6 +132,55 @@ class InventoryPostingServiceTest extends TestCase
 		$this->expectExceptionMessage('Cannot post a shipment for a canceled order.');
 
 		$this->inventoryPostingService->post($document);
+	}
+
+	public function testCancelIsBlockedWhenCancelableDeclarationExists(): void
+	{
+		[$store] = $this->storeWarehouseAndProduct(ProductKindEnum::FINISHED_PRODUCT);
+		$document = $this->document($store)
+			->setType(InventoryDocumentType::SALE_SHIPMENT)
+			->setStatus(InventoryDocumentStatus::POSTED)
+			->setPostedAt(new \DateTimeImmutable());
+		$document->getShippingDeclarations()->add((new ShippingDeclaration())
+			->setInventoryDocument($document)
+			->setStatus(ShippingDeclarationStatus::PENDING));
+
+		$this->expectException(RuntimeException::class);
+		$this->expectExceptionMessage('Cancel the shipping declaration before canceling this document.');
+
+		$this->inventoryPostingService->cancel($document);
+	}
+
+	public function testCancelIsBlockedWhenDeliveredDeclarationExists(): void
+	{
+		[$store] = $this->storeWarehouseAndProduct(ProductKindEnum::FINISHED_PRODUCT);
+		$document = $this->document($store)
+			->setType(InventoryDocumentType::SALE_SHIPMENT)
+			->setStatus(InventoryDocumentStatus::POSTED)
+			->setPostedAt(new \DateTimeImmutable());
+		$document->getShippingDeclarations()->add((new ShippingDeclaration())
+			->setInventoryDocument($document)
+			->setStatus(ShippingDeclarationStatus::DELIVERED));
+
+		$this->expectException(RuntimeException::class);
+		$this->expectExceptionMessage('This shipment was handed to the carrier and can no longer be canceled.');
+
+		$this->inventoryPostingService->cancel($document);
+	}
+
+	public function testCancelProceedsWhenOnlyInactiveDeclarationExists(): void
+	{
+		[$store] = $this->storeWarehouseAndProduct(ProductKindEnum::FINISHED_PRODUCT);
+		$document = $this->document($store)
+			->setType(InventoryDocumentType::SALE_SHIPMENT)
+			->setStatus(InventoryDocumentStatus::DRAFT);
+		$document->getShippingDeclarations()->add((new ShippingDeclaration())
+			->setInventoryDocument($document)
+			->setStatus(ShippingDeclarationStatus::CANCELED));
+
+		$this->inventoryPostingService->cancel($document);
+
+		self::assertSame(InventoryDocumentStatus::CANCELED, $document->getStatus());
 	}
 
 	public function testPostCreatesMovementAndUpdatesAverageCost(): void

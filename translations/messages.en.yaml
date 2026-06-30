@@ -1204,6 +1204,8 @@ delivery:
         bulk_hint: 'Select sale shipment documents to generate declarations.'
         no_selection: 'Select at least one sale shipment document.'
         not_shipment: 'Declarations are available only for sale shipment documents.'
+        unavailable_canceled: 'Declarations cannot be generated for a canceled document.'
+        document_cancel_blocked: 'Cancel the shipping declaration first.'
     status:
         active: 'Active'
         inactive: 'Inactive'

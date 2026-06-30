@@ -9,10 +9,14 @@
 
 {% set secondary_actions %}
 	{% if entity.status.value != 'canceled' %}
-		<form method="post" action="{{ path('app_admin_inventory_document_cancel', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}" class="m-0" data-action="submit->reload-card#submitQuickAction" data-confirm-message="{{ 'Cancel inventory document?'|trans }}">
-			<input type="hidden" name="_token" value="{{ csrf_token('cancel_inventory_document_' ~ entity.id) }}">
-			<button class="dropdown-item text-danger" type="submit"><i class="fa-solid fa-ban me-1"></i>{{ 'Cancel'|trans }}</button>
-		</form>
+		{% if entity.activeShippingDeclaration is null %}
+			<form method="post" action="{{ path('app_admin_inventory_document_cancel', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}" class="m-0" data-action="submit->reload-card#submitQuickAction" data-confirm-message="{{ 'Cancel inventory document?'|trans }}">
+				<input type="hidden" name="_token" value="{{ csrf_token('cancel_inventory_document_' ~ entity.id) }}">
+				<button class="dropdown-item text-danger" type="submit"><i class="fa-solid fa-ban me-1"></i>{{ 'Cancel'|trans }}</button>
+			</form>
+		{% else %}
+			<span class="dropdown-item-text small text-muted">{{ 'delivery.declaration.document_cancel_blocked'|trans }}</span>
+		{% endif %}
 	{% endif %}
 {% endset %}
 {% set show_more_actions = secondary_actions|trim or not primary_action|trim %}
