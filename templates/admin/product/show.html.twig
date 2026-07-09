@@ -13,6 +13,13 @@
         <h5 class="card-title mb-0">{{ entity.name }}</h5>
     </div>
     <div class="card-body">
+        {% set primary_image = entity.images|first %}
+        {% if primary_image %}
+            <div class="mb-3">
+                <img src="{{ product_image_path(primary_image.fileName)|imagine_filter('product_thumbnail') }}"
+                     alt="{{ primary_image.alt ?: entity.name }}" class="img-fluid rounded">
+            </div>
+        {% endif %}
         <div class="row g-0">
             <div class="col-sm-9 col-xl-12 col-xxl-9">
                 <strong>{{ 'Name'|trans }}</strong>

@@ -9,7 +9,9 @@ RUN apk add --no-cache \
         bash \
         git \
         icu-dev \
+        libjpeg-turbo-dev \
         libpng-dev \
+        libwebp-dev \
         libzip-dev \
         nodejs \
         npm \
@@ -18,6 +20,7 @@ RUN apk add --no-cache \
         yarn \
         zip \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS linux-headers \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" \
         bcmath \
         gd \
