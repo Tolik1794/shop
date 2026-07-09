@@ -53,6 +53,7 @@ admin:
     toc: 'Contents'
   common:
     actions: 'Actions'
+    no_records: 'No records'
     add: 'Add'
     add_item: 'Add item'
     archive: 'Archive'
@@ -91,6 +92,7 @@ admin:
     save: 'Save'
     save_and_continue: 'Save and continue'
     save_as_draft: 'Save as draft'
+    unsaved_changes: 'There are unsaved changes'
     search: 'Search'
     searching: 'Searching...'
     show: 'Show'
@@ -104,6 +106,11 @@ admin:
     yes: 'Yes'
     document: 'Document'
     load_error: 'Could not load data.'
+  concurrency:
+    conflict: 'Document was changed by another user. Refresh and try again.'
+    active_transaction_required: 'Concurrent write protection requires an active transaction.'
+    order_shipment_draft_exists: 'Order already has a draft shipment. Review or post it before creating another one.'
+    purchase_receipt_draft_exists: 'Purchase already has a draft receipt. Review or post it before creating another one.'
   dashboard:
     title: 'Store dashboard'
     filters:
@@ -450,6 +457,10 @@ admin:
     close_confirm: 'Close the period? Income records in it will be locked until the period is reopened.'
     no_drafts: 'No drafts for the selected year yet.'
     no_periods: 'No reporting periods for the selected year yet. They appear after accrual generation or draft creation.'
+  store:
+    help:
+      default_markup: 'Markup percent used to calculate the sale price from cost automatically. Empty disables auto pricing (unless a category markup is set).'
+      auto_price_rounding_step: 'Step to which the automatically calculated price is rounded, for example 0.01, 0.05 or 1.'
   category:
     index:
       subtitle: 'Browse the catalog structure and manage subcategories'
@@ -463,6 +474,8 @@ admin:
       parent: 'Parent category'
       path: 'Category path'
       children_count: 'Subcategories'
+      markup_percent: 'Markup, %'
+      markup_percent_help: 'Empty inherits the markup from the parent category or store settings.'
       slug: 'Slug'
       slug_help: 'Leave blank to generate from the name.'
       seo_title: 'SEO title'
@@ -510,8 +523,12 @@ admin:
       hardware: 'Hardware'
       related: 'Related'
     sections:
+      basic: 'Basic information'
+      availability_pricing: 'Availability and pricing'
       content_seo: 'Content & SEO'
     fields:
+      auto_pricing: 'Automatic pricing'
+      auto_pricing_help: 'Sale price is recalculated automatically from cost and markup on receipt or production. Turns off automatically after a manual regular price change.'
       slug: 'Slug'
       slug_help: 'Leave blank to generate from the name.'
       short_description: 'Short description'
@@ -525,7 +542,17 @@ admin:
       sort_order: 'Order'
       remove: 'Remove'
       empty: 'No images yet.'
-      invalid_type: 'Please upload a JPEG, PNG or WebP image.'
+    parameters:
+      title: 'Product parameters'
+      add: 'Add parameter'
+      remove: 'Remove parameter'
+      no_parameters: 'No parameters are configured for this category.'
+      select_category_hint: 'Select a category to add product parameters.'
+      select_parameter: 'Select parameter'
+      parameter: 'Parameter'
+      value: 'Value'
+      required: 'required'
+      required_locked: 'A required parameter cannot be removed.'
   product_price:
     recipe_calculation:
       button: 'Calculate from recipe'
@@ -582,6 +609,8 @@ admin:
       paid_amount_base: 'Paid amount base'
       paid_at: 'Paid at'
       payment: 'Payment'
+      remaining: 'Remaining'
+      remaining_base: 'Remaining in base currency'
       total_base: 'Total base'
       unit: 'Unit'
       discount: 'Discount'
@@ -598,6 +627,7 @@ admin:
       confirm: 'Confirm'
       copy_number: 'Copy order number'
       copy_product: 'Copy'
+      show_base_currency: 'Show in base currency'
       return_to_draft: 'Return to draft'
       rollback_status: 'Rollback status'
       open_product: 'Open product'
@@ -627,6 +657,8 @@ admin:
       subtotal: 'Product subtotal'
       discount: 'Discount'
       total: 'Total amount'
+    payment:
+      goods: 'Goods (%count% items)'
     related:
       title: 'Related products'
     fulfillment:
@@ -637,6 +669,8 @@ admin:
       remaining: 'Remaining'
       refused: 'Refused'
       returnable: 'Returnable'
+    customer:
+      copy_phone: 'Copy customer phone'
     ship_modal:
       title: 'Ship positions'
       hint: 'Choose the quantity to ship now. The rest can be shipped later.'
@@ -844,6 +878,15 @@ admin:
       paid: 'Paid'
       overpaid: 'Overpaid'
       refunded: 'Refunded'
+    payment_direction:
+      incoming: 'Incoming'
+      outgoing: 'Outgoing'
+    payment_type:
+      cash: 'Cash'
+      card: 'Card'
+      bank_transfer: 'Bank transfer'
+      online: 'Online'
+      other: 'Other'
   inventory_document:
     copy_number: 'Copy document number'
     empty:
@@ -915,6 +958,19 @@ admin:
         material_count: 'Material count'
   payment:
     title: 'Payment'
+    index:
+      subtitle: 'Incoming and outgoing payments by documents.'
+    sections:
+      main: 'Main information'
+      additional: 'Additional'
+    empty:
+      title: 'No payments yet'
+      text: 'Payments will appear here once they are created.'
+    reverse:
+      title: 'Payment reversal'
+      placeholder: 'Describe the reversal reason'
+      hint: 'A correcting entry will be created after the reversal.'
+      submit: 'Reverse payment'
 auth:
   login:
     title: 'Welcome back'
@@ -928,6 +984,8 @@ auth:
 Not specified: 'Not specified'
 Copied: 'Copied'
 This document is fully paid.: 'This document is fully paid.'
+admin.menu.access_groups: 'Access groups'
+admin.navigation.unsaved_changes: 'You have unsaved changes. Leave this page?'
 incoming: 'Incoming'
 Discount percent must be greater than zero.: 'Discount percent must be greater than zero.'
 Discount percent cannot exceed 100.: 'Discount percent cannot exceed 100.'
@@ -1274,6 +1332,9 @@ delivery:
         title: 'Delivery cost'
         recalculate: 'Recalculate delivery cost'
         total: 'Delivery cost'
+        cod_fee: 'Cash on delivery fee'
+        status_calculated: 'Calculated'
+        status_stale: 'Recalculation required'
         error: 'Could not recalculate delivery cost.'
         package:
             missing_params: 'Missing weight/dimensions.'

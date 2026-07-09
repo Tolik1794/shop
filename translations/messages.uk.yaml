@@ -530,7 +530,6 @@ admin:
       sort_order: 'Порядок'
       remove: 'Видалити'
       empty: 'Зображень ще немає.'
-      invalid_type: 'Завантажте зображення у форматі JPEG, PNG або WebP.'
     parameters:
       title: 'Параметри товару'
       add: 'Додати параметр'

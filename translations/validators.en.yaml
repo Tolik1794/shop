@@ -1,0 +1,4 @@
+# English translations for custom validation constraint messages (validators domain).
+# Only keys that are not self-describing English sentences need an entry here.
+
+'admin.product.images.invalid_type': 'Please upload a JPEG, PNG or WebP image.'
