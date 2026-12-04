@@ -10,7 +10,6 @@ use App\Entity\OrderEntry;
 use App\Enum\InventoryDirection;
 use App\Enum\InventoryDocumentType;
 use DateTimeImmutable;
-use App\Repository\WarehouseStockRepository;
 use App\Service\InventoryPostingService;
 use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
@@ -20,7 +19,6 @@ class CustomerReturnUseCase
 	public function __construct(
 		private readonly EntityManagerInterface $entityManager,
 		private readonly InventoryPostingService $inventoryPostingService,
-		private readonly WarehouseStockRepository $warehouseStockRepository,
 	)
 	{
 	}
@@ -122,14 +120,11 @@ class CustomerReturnUseCase
 			throw new RuntimeException('Customer return order entry must have product and warehouse.');
 		}
 
-		$unitCost = $this->warehouseStockRepository->findOneByProductAndWarehouse($product, $warehouse)?->getAverageCost() ?? '0.0000';
-
 		$document->addLine((new InventoryDocumentLine())
 			->setProduct($product)
 			->setWarehouse($warehouse)
 			->setDirection(InventoryDirection::IN)
 			->setQuantity($quantity)
-			->setUnitPriceBase($unitCost)
 			->setOrderEntry($orderEntry));
 	}
 

@@ -74,7 +74,7 @@ class AdvancedInventoryUseCaseTest extends TestCase
 		$reason = $this->reason($store, InventoryReasonType::RETURN);
 		$entityManager = $this->entityManagerExpectingDraftPersist();
 		$postingService = $this->postingServiceExpectingPost();
-		$useCase = new CustomerReturnUseCase($entityManager, $postingService, $this->warehouseStockRepository(new WarehouseStock()));
+		$useCase = new CustomerReturnUseCase($entityManager, $postingService);
 
 		$document = $useCase->createAndPost($order, $orderEntry, '1.0000', $reason, 'CRN-1');
 		$line = $document->getLines()->first();
@@ -83,6 +83,7 @@ class AdvancedInventoryUseCaseTest extends TestCase
 		self::assertSame($order, $document->getOrder());
 		self::assertSame(InventoryDirection::IN, $line->getDirection());
 		self::assertSame($orderEntry, $line->getOrderEntry());
+		self::assertNull($line->getUnitPriceBase());
 	}
 
 	public function testCustomerReturnUseCaseCreatesOneDraftForReturnableEntries(): void
@@ -104,7 +105,6 @@ class AdvancedInventoryUseCaseTest extends TestCase
 		$useCase = new CustomerReturnUseCase(
 			$this->entityManagerExpectingDraftPersist(),
 			$this->postingService(),
-			$this->warehouseStockRepository(new WarehouseStock()),
 		);
 
 		$document = $useCase->createDraftForReturnableEntries($order, [$firstEntry, $secondEntry], number: 'CRN-2');

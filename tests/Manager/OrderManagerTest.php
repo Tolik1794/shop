@@ -499,7 +499,7 @@ class OrderManagerTest extends KernelTestCase
 		self::assertSame(InventoryDirection::IN, $line->getDirection());
 		self::assertSame($orderEntry, $line->getOrderEntry());
 		self::assertSame('1.5000', $line->getQuantity());
-		self::assertSame('4.5000', $line->getUnitPriceBase());
+		self::assertNull($line->getUnitPriceBase());
 		self::assertSame('5.0000', $warehouseStock->getQuantityOnHand());
 	}
 

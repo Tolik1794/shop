@@ -24,6 +24,7 @@ use App\Enum\InventoryReasonType;
 use App\Enum\ProductKindEnum;
 use App\Exception\StockOperationException;
 use App\Manager\UserManager;
+use App\Repository\StockMovementRepository;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\Order\OrderEntryProgressCalculator;
 use App\Service\Order\StockReplenishmentQueue;
@@ -34,6 +35,7 @@ use App\Workflow\TransitionContext;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 class InventoryPostingService
 {
@@ -50,6 +52,8 @@ class InventoryPostingService
 		private readonly MarkupPricingService $markupPricingService,
 		private readonly AutoCatalogPriceUpdater $autoCatalogPriceUpdater,
 		private readonly OrderEntryProgressCalculator $entryProgressCalculator,
+		private readonly StockMovementRepository $stockMovementRepository,
+		private readonly TranslatorInterface $translator,
 	)
 	{
 	}
@@ -829,6 +833,26 @@ class InventoryPostingService
 
 	private function prepareDocumentForPosting(InventoryDocument $document): void
 	{
+		if ($document->getType() === InventoryDocumentType::CUSTOMER_RETURN) {
+			foreach ($document->getLines() as $line) {
+				if ($line->getProduct()?->getProductKind() === ProductKindEnum::SERVICE) {
+					continue;
+				}
+
+				$entry = $line->getOrderEntry();
+				$totals = $this->stockMovementRepository->getPostedShipmentCostTotals($entry);
+				$quantity = $this->numberValue($totals['quantity']);
+
+				if ($quantity <= 0.00005 || !$this->hasSameQuantity($quantity, $entry->getShippedQuantity())) {
+					throw new StockOperationException($this->translator->trans('Customer return requires complete shipment cost history.'));
+				}
+
+				$line->setUnitPriceBase($this->formatMoney($this->numberValue($totals['totalCost']) / $quantity));
+			}
+
+			return;
+		}
+
 		if ($document->getType() !== InventoryDocumentType::TRANSFER) {
 			return;
 		}

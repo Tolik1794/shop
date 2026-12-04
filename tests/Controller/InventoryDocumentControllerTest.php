@@ -7,6 +7,9 @@ use App\Entity\Currency;
 use App\Entity\InventoryDocument;
 use App\Entity\InventoryDocumentLine;
 use App\Entity\InventoryReason;
+use App\Entity\Order;
+use App\Entity\OrderEntry;
+use App\Entity\OrderStatus;
 use App\Entity\StatusHistory;
 use App\Entity\StatusHistoryEntityType;
 use App\Entity\Store;
@@ -25,6 +28,7 @@ use App\Enum\ProductKindEnum;
 use DateTime;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -111,6 +115,124 @@ class InventoryDocumentControllerTest extends WebTestCase
 
 			self::assertResponseIsSuccessful();
 			self::assertSelectorTextContains('body', $title);
+		}
+	}
+
+	#[DataProvider('customerReturnShipmentHistory')]
+	public function testCustomerReturnFormUsesPostedShipmentCost(array $shipmentCosts, ?string $expectedUnitCost): void
+	{
+		$this->client->loginUser($this->createUser('inventory-customer-return-' . uniqid() . '@example.com'));
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct('inventory-customer-return-' . uniqid());
+		$stock = $this->createWarehouseStock($warehouse, $product, '5.0000', '80.0000');
+		$order = (new Order())
+			->setStore($store)
+			->setNumber('SO-' . uniqid())
+			->setStatus(OrderStatus::SHIPPED)
+			->setCurrency($store->getBaseCurrency())
+			->setCustomerNameSnapshot('Customer');
+		$entry = (new OrderEntry())
+			->setProduct($product)
+			->setWarehouse($warehouse)
+			->setQuantity('4.0000')
+			->setShippedQuantity('4.0000')
+			->setProductNameSnapshot($product->getName())
+			->setProductCodeSnapshot($product->getCode())
+			->setUnitCodeSnapshot('pc')
+			->setUnitNameSnapshot('Piece');
+		$order->addOrderEntry($entry);
+		$this->entityManager->persist($order);
+		$this->entityManager->persist($entry);
+
+		$this->createShipmentHistory($order, $entry, $stock, InventoryDocumentStatus::POSTED, $shipmentCosts);
+		$this->createShipmentHistory($order, $entry, $stock, InventoryDocumentStatus::CANCELED, ['-4.0000' => '99.0000']);
+		$this->entityManager->flush();
+
+		$basePath = sprintf('/admin/store/%d/inventory-document', $store->getId());
+		$crawler = $this->client->request('GET', $basePath . '/customer-return/new');
+		self::assertResponseIsSuccessful();
+		$number = 'CRN-' . uniqid();
+		$this->client->submit($crawler->selectButton('Create customer return draft')->form([
+			'inventory_customer_return_operation[orderEntry]' => (string) $entry->getId(),
+			'inventory_customer_return_operation[quantity]' => '2',
+			'inventory_customer_return_operation[number]' => $number,
+		]));
+
+		$document = static::getContainer()->get(EntityManagerInterface::class)
+			->getRepository(InventoryDocument::class)->findOneBy(['number' => $number]);
+		self::assertInstanceOf(InventoryDocument::class, $document);
+		$documentId = $document->getId();
+		self::assertResponseRedirects(sprintf('%s/?id=%d', $basePath, $documentId));
+		self::assertSame(InventoryDocumentStatus::DRAFT, $document->getStatus());
+
+		$crawler = $this->client->request('GET', sprintf('%s/%d/show', $basePath, $documentId));
+		self::assertResponseIsSuccessful();
+		$this->client->submit($crawler->selectButton('Post')->form(), [], [
+			'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+			'HTTP_ACCEPT' => 'application/json',
+		]);
+		self::assertResponseStatusCodeSame($expectedUnitCost === null ? 422 : 200);
+
+		$entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		$entityManager->clear();
+		$postedDocument = $entityManager->find(InventoryDocument::class, $documentId);
+		$line = $postedDocument->getLines()->first();
+		if ($expectedUnitCost === null) {
+			$payload = json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+			self::assertContains('Customer return requires complete shipment cost history.', array_column($payload['flashes'], 'message'));
+			self::assertSame(InventoryDocumentStatus::DRAFT, $postedDocument->getStatus());
+			self::assertCount(0, $line->getStockMovements());
+			self::assertSame('5.0000', $entityManager->find(WarehouseStock::class, $stock->getId())->getQuantityOnHand());
+
+			return;
+		}
+
+		self::assertSame(InventoryDocumentStatus::POSTED, $postedDocument->getStatus());
+		self::assertSame($expectedUnitCost, $line->getUnitPriceBase());
+		self::assertCount(1, $line->getStockMovements());
+		$movement = $line->getStockMovements()->first();
+		self::assertSame('2.0000', $movement->getQuantityChange());
+		self::assertSame($expectedUnitCost, $movement->getUnitCost());
+		self::assertSame('7.0000', $movement->getBalanceAfter());
+		self::assertSame('2.0000', $movement->getWarehouseStockBatch()->getRemainingQuantity());
+		self::assertSame($expectedUnitCost, $movement->getWarehouseStockBatch()->getUnitCost());
+		self::assertSame('67.1429', $movement->getWarehouseStock()->getAverageCost());
+	}
+
+	public static function customerReturnShipmentHistory(): iterable
+	{
+		yield 'weighted cost across shipment movements' => [['-1.0000' => '20.0000', '-3.0000' => '40.0000'], '35.0000'];
+		yield 'incomplete shipment movements' => [['-1.0000' => '20.0000'], null];
+	}
+
+	/**
+	 * @param array<string, string> $costsByQuantityChange
+	 */
+	private function createShipmentHistory(Order $order, OrderEntry $entry, WarehouseStock $stock, InventoryDocumentStatus $status, array $costsByQuantityChange): void
+	{
+		$shipment = (new InventoryDocument())
+			->setStore($order->getStore())
+			->setNumber('SHP-' . uniqid())
+			->setType(InventoryDocumentType::SALE_SHIPMENT)
+			->setStatus($status)
+			->setPostedAt(new DateTimeImmutable())
+			->setOrder($order);
+		$line = (new InventoryDocumentLine())
+			->setProduct($entry->getProduct())
+			->setWarehouse($entry->getWarehouse())
+			->setWarehouseStock($stock)
+			->setDirection(InventoryDirection::OUT)
+			->setQuantity('4.0000')
+			->setOrderEntry($entry);
+		$shipment->addLine($line);
+		$this->entityManager->persist($shipment);
+
+		foreach ($costsByQuantityChange as $quantityChange => $cost) {
+			$movement = (new StockMovement())
+				->setWarehouseStock($stock)
+				->setQuantityChange($quantityChange)
+				->setUnitCost($cost);
+			$line->addStockMovement($movement);
+			$this->entityManager->persist($movement);
 		}
 	}
 

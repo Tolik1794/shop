@@ -28,6 +28,7 @@ use App\Enum\ProductKindEnum;
 use App\Enum\ShippingDeclarationStatus;
 use App\Exception\StockOperationException;
 use App\Manager\UserManager;
+use App\Repository\StockMovementRepository;
 use App\Repository\StockReservationRepository;
 use App\Repository\WarehouseStockBatchRepository;
 use App\Repository\WarehouseStockRepository;
@@ -48,6 +49,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 class InventoryPostingServiceTest extends TestCase
 {
@@ -118,6 +120,8 @@ class InventoryPostingServiceTest extends TestCase
 			new MarkupPricingService(),
 			$this->autoCatalogPriceUpdater,
 			new OrderEntryProgressCalculator(),
+			$this->createStub(StockMovementRepository::class),
+			$this->createStub(TranslatorInterface::class),
 		);
 	}
 
