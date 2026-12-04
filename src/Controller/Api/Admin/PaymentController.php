@@ -64,12 +64,14 @@ class PaymentController extends AbstractController
 			return $this->json(['results' => []]);
 		}
 
+		$purchases = $this->purchaseRepository->findChoicesByStoreAndSearch($store, $search);
+		$defaults = $this->paymentManager->defaultsForPurchases($purchases);
 		$results = [];
-		foreach ($this->purchaseRepository->findChoicesByStoreAndSearch($store, $search) as $purchase) {
+		foreach ($purchases as $purchase) {
 			$results[] = [
 				'id' => $purchase->getId(),
 				'text' => $this->purchaseLabel($purchase),
-				'paymentDefaults' => $this->paymentManager->defaultsForPurchase($purchase),
+				'paymentDefaults' => $defaults[$purchase->getId()],
 			];
 		}
 

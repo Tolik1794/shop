@@ -41,6 +41,24 @@ class PurchaseEntryRepository extends ServiceEntityRepository
         }
     }
 
+	/**
+	 * @param list<int> $purchaseIds
+	 * @return list<array{purchaseId: int, quantity: string, returnedQuantity: ?string, totalCostBase: string}>
+	 */
+	public function findCostSnapshots(array $purchaseIds): array
+	{
+		if ($purchaseIds === []) {
+			return [];
+		}
+
+		return $this->createQueryBuilder('entry')
+			->select('IDENTITY(entry.purchase) AS purchaseId', 'entry.quantity', 'entry.returnedQuantity', 'entry.totalCostBase')
+			->where('entry.purchase IN (:purchaseIds)')
+			->setParameter('purchaseIds', $purchaseIds)
+			->getQuery()
+			->getArrayResult();
+	}
+
 	public function findReturnableByStoreQB(Store $store): QueryBuilder
 	{
 		return $this->createQueryBuilder('purchaseEntry')

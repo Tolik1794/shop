@@ -14,6 +14,7 @@ use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\FilterFormHandler;
 use App\Service\History\DocumentTimelineBuilder;
 use App\Service\Inventory\PurchaseReceiptUseCase;
+use App\Service\Payment\PurchasePaymentBalance;
 use App\Tools\AbstractAdvancedController;
 use Knp\Component\Pager\PaginatorInterface;
 use RuntimeException;
@@ -210,12 +211,14 @@ class PurchaseController extends AbstractAdvancedController
 		#[MapEntity(expr: 'repository.find(store_id)')]
 		Store $store,
 		Purchase $purchase,
+		PurchasePaymentBalance $purchasePaymentBalance,
 	): Response
 	{
 		$this->denyPurchaseOutsideStore($purchase, $store);
 
 		return $this->render('admin/purchase/show.html.twig', [
 			'entity' => $purchase,
+			'amount_due_base' => $purchasePaymentBalance->amountDueBase($purchase),
 			'query_params' => $request->query->all(),
 			'can_receive' => $this->purchaseReceiptUseCase->hasReceivableLines($purchase),
 			'is_multi_currency' => $this->isMultiCurrency($purchase),

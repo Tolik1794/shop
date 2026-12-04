@@ -88,7 +88,8 @@ class PaymentDocumentRenderer
 		]));
 		$paymentActions = $document instanceof Order ? $this->orderPaymentReviewService->paymentActions($document) : null;
 		$canAddPayment = $document instanceof Purchase
-			|| ($document instanceof Order && $this->orderPaymentReviewService->canRecordIncomingPayment($document));
+			? (float) $payment->getAmount() > 0
+			: $this->orderPaymentReviewService->canRecordIncomingPayment($document);
 		$paymentActionUrls = [
 			'incoming' => $paymentActions?->incoming !== null
 				? $this->urlGenerator->generate('app_admin_payment_new', array_merge($documentRouteParameters, [
@@ -121,7 +122,7 @@ class PaymentDocumentRenderer
 				]),
 				'lock_prefilled_document_fields' => true,
 			])->createView(),
-			'full_payment_form_url' => $document instanceof Purchase ? $fullFormUrl : null,
+			'full_payment_form_url' => $document instanceof Purchase && ($canAddPayment || (float) $document->getPaidAmountBase() > 0) ? $fullFormUrl : null,
 			'can_add_payment' => $canAddPayment,
 			'payment_actions' => $paymentActions,
 			'payment_action_urls' => $paymentActionUrls,

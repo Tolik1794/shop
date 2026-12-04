@@ -7,7 +7,6 @@
 {% set supplier_email = entity.supplierEmailSnapshot|default('')|trim %}
 {% set invoice_number = entity.invoiceNumber|default('')|trim %}
 {% set comment_text = entity.comment|default('')|trim %}
-{% set amount_due_base = entity.totalAmountBase - entity.paidAmountBase %}
 {% set amount_due_base = amount_due_base > 0 ? amount_due_base : 0 %}
 
 {% set primary_action %}

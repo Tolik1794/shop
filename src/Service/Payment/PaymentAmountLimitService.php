@@ -5,6 +5,7 @@ namespace App\Service\Payment;
 use App\Entity\Currency;
 use App\Entity\Order;
 use App\Entity\Payment;
+use App\Entity\Purchase;
 use App\Entity\Store;
 use App\Enum\PaymentDirectionEnum;
 use App\Service\ExchangeRateResolver;
@@ -14,6 +15,7 @@ class PaymentAmountLimitService
 {
 	public function __construct(
 		private readonly ExchangeRateResolver $exchangeRateResolver,
+		private readonly PurchasePaymentBalance $purchasePaymentBalance,
 	)
 	{
 	}
@@ -23,7 +25,7 @@ class PaymentAmountLimitService
 		$order = $payment->getOrder();
 
 		if (!$order instanceof Order) {
-			return null;
+			return $this->purchaseViolation($payment, $useStoredAmountBase);
 		}
 
 		$amountBase = $this->paymentAmountBase($payment, $useStoredAmountBase);
@@ -39,6 +41,25 @@ class PaymentAmountLimitService
 		}
 
 		return null;
+	}
+
+	private function purchaseViolation(Payment $payment, bool $useStoredAmountBase): ?string
+	{
+		$purchase = $payment->getPurchase();
+		if (!$purchase instanceof Purchase || $payment->getDirection() !== PaymentDirectionEnum::OUTGOING) {
+			return null;
+		}
+
+		$returnedAmount = $this->purchasePaymentBalance->returnedAmountBase($purchase);
+		if ((float) $returnedAmount <= 0) {
+			return null;
+		}
+
+		$limitBase = (float) $this->purchasePaymentBalance->amountDueAfterReturnsBase($purchase, $returnedAmount);
+
+		return $this->paymentAmountBase($payment, $useStoredAmountBase) > $limitBase + 0.00005
+			? 'Payment amount cannot exceed remaining purchase amount after returns.'
+			: null;
 	}
 
 	private function isOrderRefund(Payment $payment): bool

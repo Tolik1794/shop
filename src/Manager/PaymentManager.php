@@ -17,6 +17,7 @@ use App\Service\Payment\OrderPaymentEligibilityService;
 use App\Service\Payment\PaymentAmountLimitService;
 use App\Service\Payment\PaymentHistoryRecorder;
 use App\Service\Payment\PaymentRecalculationService;
+use App\Service\Payment\PurchasePaymentBalance;
 use App\Service\Observability\SentryBreadcrumbRecorder;
 use App\Service\Tax\IncomeRecognitionService;
 use DateTimeImmutable;
@@ -37,6 +38,7 @@ class PaymentManager extends AbstractManager
 		private readonly IncomeRecognitionService $incomeRecognitionService,
 		private readonly SentryBreadcrumbRecorder $breadcrumbRecorder,
 		private readonly MoneyCalculator $money,
+		private readonly PurchasePaymentBalance $purchasePaymentBalance,
 	)
 	{
 	}
@@ -87,6 +89,26 @@ class PaymentManager extends AbstractManager
 	public function defaultsForPurchase(Purchase $purchase): array
 	{
 		return $this->defaultsForDocument($purchase, PaymentDirectionEnum::OUTGOING);
+	}
+
+	/**
+	 * @param list<Purchase> $purchases
+	 * @return array<int, array{direction: string, currency: string|null, amount: string}>
+	 */
+	public function defaultsForPurchases(array $purchases): array
+	{
+		$amountsDue = $this->purchasePaymentBalance->amountsDueBase($purchases);
+		$defaults = [];
+		foreach ($purchases as $purchase) {
+			$purchaseId = $purchase->getId();
+			$defaults[$purchaseId] = $this->defaultsForDocument(
+				$purchase,
+				PaymentDirectionEnum::OUTGOING,
+				$this->documentAmountFromBase($purchase, $amountsDue[$purchaseId]),
+			);
+		}
+
+		return $defaults;
 	}
 
 	public function savePayment(Payment $payment, ?Order $previousOrder = null, ?Purchase $previousPurchase = null): void
@@ -342,20 +364,22 @@ class PaymentManager extends AbstractManager
 	/**
 	 * @return array{direction: string, currency: string|null, amount: string}
 	 */
-	private function defaultsForDocument(Order|Purchase $document, PaymentDirectionEnum $direction): array
+	private function defaultsForDocument(Order|Purchase $document, PaymentDirectionEnum $direction, ?string $amount = null): array
 	{
 		return [
 			'direction' => $direction->value,
 			'currency' => $document->getCurrency()?->getCode(),
-			'amount' => $this->remainingDocumentAmount($document),
+			'amount' => $amount ?? $this->remainingDocumentAmount($document),
 		];
 	}
 
 	private function remainingDocumentAmount(Order|Purchase $document): string
 	{
-		$remainingAmountBase = $this->money->atLeastZero(
-			$this->money->sub((string) $document->getTotalAmountBase(), (string) $document->getPaidAmountBase()),
-		);
+		$remainingAmountBase = $document instanceof Purchase
+			? $this->purchasePaymentBalance->amountDueBase($document)
+			: $this->money->atLeastZero(
+				$this->money->sub((string) $document->getTotalAmountBase(), (string) $document->getPaidAmountBase()),
+			);
 
 		return $this->documentAmountFromBase($document, $remainingAmountBase);
 	}

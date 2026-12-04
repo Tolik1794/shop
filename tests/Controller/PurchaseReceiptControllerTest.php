@@ -6,6 +6,7 @@ use App\Entity\Category;
 use App\Entity\Currency;
 use App\Entity\InventoryDocument;
 use App\Entity\InventoryReason;
+use App\Entity\Payment;
 use App\Entity\Product;
 use App\Entity\Purchase;
 use App\Entity\PurchaseEntry;
@@ -223,6 +224,106 @@ class PurchaseReceiptControllerTest extends WebTestCase
 			'purchase' => $purchase,
 			'type' => InventoryDocumentType::PURCHASE_RECEIPT,
 		]));
+	}
+
+	public function testPostedSupplierReturnsReducePurchaseDebtWithoutCreatingPayments(): void
+	{
+		$this->client->loginUser($this->createUser('supplier-return-admin-' . uniqid() . '@example.com'));
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct('supplier-return-' . uniqid());
+		$purchase = $this->createPurchase($store, $warehouse, $product, PurchaseStatus::ORDERED, '3.0000', '0.0000');
+		$entry = $purchase->getPurchaseEntries()->first();
+		$purchase->setTotalAmount('12000.0000')->setTotalAmountBase('12000.0000');
+		$entry->setUnitCost('4000.0000')->setUnitCostBase('4000.0000')->setTotalCost('12000.0000')->setTotalCostBase('12000.0000');
+		$this->entityManager->flush();
+
+		$storePath = sprintf('/admin/store/%d', $store->getId());
+		$purchasePath = sprintf('%s/purchase/%d/show', $storePath, $purchase->getId());
+		$paymentsPath = sprintf('%s/payment/purchase/%d/document', $storePath, $purchase->getId());
+		$newPaymentPath = sprintf('%s/payment/new?purchase_id=%d', $storePath, $purchase->getId());
+		$paymentSearchPath = '/api' . $storePath . '/payment/purchase-search?q=' . rawurlencode($purchase->getNumber());
+		$amountSelector = 'input[name="payment[amount]"]';
+
+		$this->client->request('GET', $purchasePath);
+		$this->client->submit($this->client->getCrawler()->selectButton('Receive')->form());
+		self::assertResponseRedirects();
+		$receipt = $this->entityManager->getRepository(InventoryDocument::class)->findOneBy([
+			'purchase' => $purchase,
+			'type' => InventoryDocumentType::PURCHASE_RECEIPT,
+		]);
+		self::assertInstanceOf(InventoryDocument::class, $receipt);
+		$this->postInventoryDocument($storePath, $receipt);
+
+		$draft = $this->createSupplierReturn($storePath, $purchase, $entry, '1');
+		$this->client->request('GET', $purchasePath);
+		self::assertResponseIsSuccessful();
+		self::assertSelectorTextSame('.order-show-payment-total--due strong', '12 000.00 UAH');
+
+		$this->postInventoryDocument($storePath, $draft);
+		$this->client->request('GET', $purchasePath);
+		self::assertResponseIsSuccessful();
+		self::assertSelectorTextSame('.order-show-payment-total--due strong', '8 000.00 UAH');
+		$crawler = $this->client->request('GET', $paymentsPath);
+		self::assertResponseIsSuccessful();
+		self::assertSame(8000.0, (float) $crawler->filter($amountSelector)->attr('value'));
+		$this->assertPurchaseSearchPaymentAmount($paymentSearchPath, '8000.0000');
+
+		$this->postInventoryDocument($storePath, $this->createSupplierReturn($storePath, $purchase, $entry, '2'));
+		$this->client->request('GET', $purchasePath);
+		self::assertResponseIsSuccessful();
+		self::assertSelectorTextSame('.order-show-payment-total--due strong', '0.00 UAH');
+		self::assertSelectorTextContains('body', '12 000.00 UAH');
+
+		$this->client->request('GET', $paymentsPath);
+		self::assertResponseIsSuccessful();
+		self::assertSelectorNotExists($amountSelector);
+		self::assertSelectorTextContains('body', 'No payments.');
+		self::assertCount(0, $this->client->getCrawler()->selectLink('Full form'));
+		$this->assertPurchaseSearchPaymentAmount($paymentSearchPath, '0.0000');
+
+		$crawler = $this->client->request('GET', $newPaymentPath);
+		self::assertResponseIsSuccessful();
+		self::assertSame(0.0, (float) $crawler->filter($amountSelector)->attr('value'));
+		$this->client->submit($crawler->selectButton('Save')->form(), ['payment[amount]' => '12000']);
+		self::assertResponseStatusCodeSame(422);
+		self::assertSelectorTextContains('body', 'Payment amount cannot exceed remaining purchase amount after returns.');
+		self::assertSame(0, $this->entityManager->getRepository(Payment::class)->count(['purchase' => $purchase]));
+	}
+
+	private function assertPurchaseSearchPaymentAmount(string $path, string $amount): void
+	{
+		$this->client->request('GET', $path);
+		self::assertResponseIsSuccessful();
+		$data = json_decode((string) $this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+		self::assertCount(1, $data['results']);
+		self::assertSame($amount, $data['results'][0]['paymentDefaults']['amount']);
+	}
+
+	private function createSupplierReturn(string $storePath, Purchase $purchase, PurchaseEntry $entry, string $quantity): InventoryDocument
+	{
+		$crawler = $this->client->request('GET', $storePath . '/inventory-document/supplier-return/new');
+		self::assertResponseIsSuccessful();
+		$number = 'SRN-' . uniqid();
+		$this->client->submit($crawler->selectButton('Create supplier return draft')->form(), [
+			'inventory_supplier_return_operation[purchaseEntry]' => (string) $entry->getId(),
+			'inventory_supplier_return_operation[quantity]' => $quantity,
+			'inventory_supplier_return_operation[number]' => $number,
+		]);
+		self::assertResponseRedirects();
+		$document = $this->entityManager->getRepository(InventoryDocument::class)->findOneBy([
+			'purchase' => $purchase,
+			'number' => $number,
+		]);
+		self::assertInstanceOf(InventoryDocument::class, $document);
+
+		return $document;
+	}
+
+	private function postInventoryDocument(string $storePath, InventoryDocument $document): void
+	{
+		$crawler = $this->client->request('GET', sprintf('%s/inventory-document/%d/show', $storePath, $document->getId()));
+		self::assertResponseIsSuccessful();
+		$this->client->submit($crawler->selectButton('Post')->form());
+		self::assertResponseRedirects();
 	}
 
 	private function createUser(string $email): User
