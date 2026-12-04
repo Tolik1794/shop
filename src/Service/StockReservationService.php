@@ -2,6 +2,7 @@
 
 namespace App\Service;
 
+use App\Entity\InventoryDocument;
 use App\Entity\OrderEntry;
 use App\Entity\Product;
 use App\Entity\StockReservation;
@@ -122,11 +123,26 @@ class StockReservationService
 		$this->close($reservation, StockReservationStatus::COMPLETED);
 	}
 
-	public function completeForOrderEntry(OrderEntry $orderEntry, string $quantity, bool $flush = true, bool $lock = true): void
+	public function releaseForProductionOutput(OrderEntry $entry, InventoryDocument $output): void
+	{
+		$reservations = array_filter(
+			$this->stockReservationRepository->findActiveForOrderEntry($entry),
+			static fn (StockReservation $reservation): bool => $reservation->getWarehouseStockBatch()
+				?->getCreatedByMovement()?->getInventoryDocumentLine()?->getInventoryDocument() === $output,
+		);
+		$this->lockReservationTargets($reservations);
+		$this->concurrencyGuard->lockAll($reservations);
+		foreach ($reservations as $reservation) {
+			$this->close($reservation, StockReservationStatus::CANCELED, false, false);
+		}
+		$this->entityManager->flush();
+	}
+
+	public function completeForOrderEntry(OrderEntry $orderEntry, string $quantity, bool $flush = true, bool $lock = true, ?WarehouseStockBatch $batch = null): void
 	{
 		if (!$this->entityManager->getConnection()->isTransactionActive()) {
-			$this->entityManager->wrapInTransaction(function () use ($orderEntry, $quantity, $flush, $lock): void {
-				$this->completeForOrderEntry($orderEntry, $quantity, $flush, $lock);
+			$this->entityManager->wrapInTransaction(function () use ($orderEntry, $quantity, $flush, $lock, $batch): void {
+				$this->completeForOrderEntry($orderEntry, $quantity, $flush, $lock, $batch);
 			});
 
 			return;
@@ -135,6 +151,9 @@ class StockReservationService
 		$remainingQuantity = $this->normalize($quantity);
 		$this->assertPositiveQuantity($remainingQuantity);
 		$reservations = $this->stockReservationRepository->findActiveForOrderEntry($orderEntry);
+		if ($batch !== null) {
+			$reservations = array_filter($reservations, static fn (StockReservation $reservation): bool => $reservation->getWarehouseStockBatch() === $batch);
+		}
 		if ($lock) {
 			$this->lockReservationTargets($reservations);
 		}

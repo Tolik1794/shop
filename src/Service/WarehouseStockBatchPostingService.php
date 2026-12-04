@@ -5,10 +5,12 @@ namespace App\Service;
 use App\Entity\InventoryDocumentLine;
 use App\Entity\PurchaseEntry;
 use App\Entity\OrderEntry;
+use App\Entity\OrderEntryFulfillmentSource;
 use App\Entity\StockMovement;
 use App\Entity\WarehouseStock;
 use App\Entity\WarehouseStockBatch;
 use App\Enum\CostingMethodEnum;
+use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
 use App\Exception\StockOperationException;
 use App\Repository\WarehouseStockBatchRepository;
@@ -93,13 +95,15 @@ class WarehouseStockBatchPostingService
 		$isFifoSupplierReturn = $useFifoCost && $document->getType() === InventoryDocumentType::SUPPLIER_RETURN;
 		$purchaseEntry = $line->getPurchaseEntry();
 		$orderEntry = $isFifoSupplierReturn ? null : $line->getOrderEntry();
-		$selectedBatch = $orderEntry?->getWarehouseStockBatch();
+		$linkedOutputOnly = $document?->getType() === InventoryDocumentType::SALE_SHIPMENT
+			&& $orderEntry?->getFulfillmentSource() === OrderEntryFulfillmentSource::PRODUCTION;
+		$selectedBatch = $linkedOutputOnly ? null : $orderEntry?->getWarehouseStockBatch();
 
 		if ($isFifoSupplierReturn && !$purchaseEntry instanceof PurchaseEntry) {
 			throw new StockOperationException('Supplier return lines must be linked to a purchase entry from the same purchase.');
 		}
 
-		if (!$isFifoSupplierReturn) {
+		if (!$isFifoSupplierReturn && !$linkedOutputOnly) {
 			$this->ensureOpeningBatchForLegacyQuantity($warehouseStock, $initialBalance);
 		}
 
@@ -124,7 +128,7 @@ class WarehouseStockBatchPostingService
 
 		$batches = $isFifoSupplierReturn
 			? $this->warehouseStockBatchRepository->findOpenByWarehouseStock($warehouseStock, $purchaseEntry)
-			: $this->orderedBatchesForLine($warehouseStock, $orderEntry);
+			: $this->orderedBatchesForLine($warehouseStock, $orderEntry, $linkedOutputOnly);
 		$this->concurrencyGuard->lockAll($batches);
 
 		foreach ($batches as $batch) {
@@ -132,7 +136,7 @@ class WarehouseStockBatchPostingService
 				break;
 			}
 
-			$available = $this->availableForLine($batch, $orderEntry);
+			$available = $this->availableForLine($batch, $orderEntry, $linkedOutputOnly);
 			if ($available <= 0.00005) {
 				continue;
 			}
@@ -153,6 +157,9 @@ class WarehouseStockBatchPostingService
 		}
 
 		if ($remaining > 0.00005) {
+			if ($linkedOutputOnly) {
+				throw new StockOperationException('Shipment requires reserved output from linked production.');
+			}
 			throw new StockOperationException($isFifoSupplierReturn
 				? 'Not enough available stock from the selected purchase line.'
 				: 'Not enough open stock batches to consume.');
@@ -166,30 +173,38 @@ class WarehouseStockBatchPostingService
 	 *
 	 * @return list<WarehouseStockBatch>
 	 */
-	private function orderedBatchesForLine(WarehouseStock $warehouseStock, ?OrderEntry $orderEntry): array
+	private function orderedBatchesForLine(WarehouseStock $warehouseStock, ?OrderEntry $orderEntry, bool $linkedOutputOnly): array
 	{
 		$preferred = [];
 
 		if ($orderEntry instanceof OrderEntry) {
 			foreach ($this->stockReservationRepository->findActiveForOrderEntry($orderEntry) as $reservation) {
 				$batch = $reservation->getWarehouseStockBatch();
+				if ($linkedOutputOnly) {
+					$output = $batch?->getCreatedByMovement()?->getInventoryDocumentLine()?->getInventoryDocument();
+					if ($output?->getType() !== InventoryDocumentType::PRODUCTION || $output->getStatus() !== InventoryDocumentStatus::POSTED
+						|| $output->getProductionOrder()?->getSourceOrderEntry() !== $orderEntry) {
+						continue;
+					}
+				}
 				if ($batch instanceof WarehouseStockBatch && $batch->getWarehouseStock() === $warehouseStock) {
 					$preferred[] = $batch;
 				}
 			}
 		}
 
-		return $this->uniqueBatches(array_merge($preferred, $this->openBatches($warehouseStock)));
+		return $this->uniqueBatches($linkedOutputOnly ? $preferred : array_merge($preferred, $this->openBatches($warehouseStock)));
 	}
 
-	private function availableForLine(WarehouseStockBatch $batch, ?OrderEntry $orderEntry): float
+	private function availableForLine(WarehouseStockBatch $batch, ?OrderEntry $orderEntry, bool $linkedOutputOnly = false): float
 	{
 		$active = $this->numberValue($this->stockReservationRepository->getActiveQuantityForBatch($batch));
 		$ownActive = $orderEntry instanceof OrderEntry
 			? $this->numberValue($this->stockReservationRepository->getActiveQuantityForBatchAndOrderEntry($batch, $orderEntry))
 			: 0.0;
 
-		return max(0.0, $this->numberValue($batch->getRemainingQuantity()) - $active + $ownActive);
+		$available = max(0.0, $this->numberValue($batch->getRemainingQuantity()) - $active + $ownActive);
+		return $linkedOutputOnly ? min($ownActive, $available) : $available;
 	}
 
 	private function consumeBatch(
@@ -268,6 +283,12 @@ class WarehouseStockBatchPostingService
 
 			if ($newBatchRemaining < -0.00005) {
 				throw new StockOperationException('Batch remaining quantity cannot be negative.');
+			}
+			$original = $originalLine->getInventoryDocument();
+			if ($quantityChange < 0 && $original?->getType() === InventoryDocumentType::PRODUCTION
+				&& $original->getProductionOrder()?->getSourceOrderEntry() !== null
+				&& $newBatchRemaining + 0.00005 < (float) $this->stockReservationRepository->getActiveQuantityForBatch($batch)) {
+				throw new StockOperationException('Production output is still reserved for another position.');
 			}
 
 			$batch->setRemainingQuantity($this->formatQuantity(max(0, $newBatchRemaining)));

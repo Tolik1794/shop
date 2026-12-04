@@ -19,6 +19,7 @@
 - The reservation is bound to the exact output batch created by the linked production inventory document. A sale shipment for the source entry consumes its reserved batches before the general FIFO sequence.
 - General outgoing documents and shipments for other entries cannot consume quantities reserved on that production batch.
 - Partial completion creates a new planned production order for the uncovered quantity.
+- Reversing linked output releases its batch reservations in the posting transaction and synchronizes the sales order. Fully reversed work is canceled. The operator can plan outstanding demand again from the sales position. Posting a shipment requires live reservations on posted output of that position.
 - Order cancellation or refusal cancels/replaces only draft or planned linked production. Reserved or started production is preserved and any excess output becomes general stock.
 
 ## Concurrency

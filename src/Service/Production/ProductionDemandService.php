@@ -149,6 +149,9 @@ class ProductionDemandService
 
 		$this->entityManager->wrapInTransaction(function () use ($productionOrder, $entry, $order, $warehouse, $product): void {
 			$this->concurrencyGuard->lockAll([$order, $productionOrder]);
+			if ($productionOrder->getStatus() !== ProductionOrderStatus::COMPLETED) {
+				return;
+			}
 			$warehouseStock = $this->warehouseStockRepository->findOneByProductAndWarehouse($product, $warehouse);
 			if ($warehouseStock instanceof WarehouseStock) {
 				$uncovered = $this->uncoveredQuantity($entry);

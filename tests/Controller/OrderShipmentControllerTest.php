@@ -7,6 +7,14 @@ use App\Entity\Currency;
 use App\Entity\InventoryDocument;
 use App\Entity\Order;
 use App\Entity\OrderEntry;
+use App\Entity\OrderEntryFulfillmentSource;
+use App\Entity\ProductionOrder;
+use App\Entity\ProductionOrderStatus;
+use App\Entity\ProductionRecipe;
+use App\Entity\ProductionRecipeItem;
+use App\Entity\StockReservation;
+use App\Entity\StockReservationStatus;
+use App\Enum\CostingMethodEnum;
 use App\Entity\OrderStatus;
 use App\Entity\Product;
 use App\Entity\StockMovement;
@@ -537,6 +545,91 @@ class OrderShipmentControllerTest extends WebTestCase
 		$this->entityManager->flush();
 
 		return $user;
+	}
+
+	public static function linkedProductionCases(): array
+	{
+		return ['original output' => [false], 'reversed and replaced output' => [true]];
+	}
+
+	#[\PHPUnit\Framework\Attributes\DataProvider('linkedProductionCases')]
+	public function testLinkedProductionShipment(bool $reverse): void
+	{
+		$this->client->loginUser($this->createUser(uniqid('linked') . '@example.com'));
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct(uniqid('linked'));
+		$store->setCostingMethod(CostingMethodEnum::FIFO);
+		$product->setCanBeManufactured(true);
+		$material = (new Product())->setStore($store)->setCategory($product->getCategory())->setUnit($product->getUnit())
+			->setCanBeSold(false)->setCanBePurchased(true)->setCanBeManufactured(false)
+			->setName('Board')->setCode(uniqid('board'))->setProductKind(ProductKindEnum::MATERIAL);
+		$this->entityManager->persist($material);
+		$this->entityManager->persist((new ProductionRecipe())->setStore($store)->setProduct($product)->setName('Assembly')
+			->setIsDefault(true)->addItem((new ProductionRecipeItem())->setMaterial($material)->setQuantity('1.0000')));
+		$stock = $this->createWarehouseStock($warehouse, $product, '1.0000', '0.0000');
+		$otherBatch = (new WarehouseStockBatch())->setWarehouseStock($stock)->setInitialQuantity('1.0000')
+			->setRemainingQuantity('1.0000')->setUnitCost('0.0000')->setReceivedAt(new \DateTimeImmutable('yesterday'));
+		$this->entityManager->persist($otherBatch);
+		$this->createWarehouseStock($warehouse, $material, '1.0000', '5700.0000');
+		$order = $this->createOrder($store, $warehouse, $product, OrderStatus::DRAFT, '1.0000', '0.0000');
+		$entry = $order->getOrderEntries()->first();
+		$entry->setFulfillmentSource(OrderEntryFulfillmentSource::PRODUCTION);
+		$this->entityManager->flush();
+		$base = '/admin/store/' . $store->getId();
+		$orderPage = $base . '/order/' . $order->getId() . '/show';
+		$this->submitCardAction($orderPage, 'Confirm');
+		$complete = function () use ($base, $entry): ProductionOrder {
+			$production = $this->entityManager->getRepository(ProductionOrder::class)->findOneBy(['sourceOrderEntry' => $entry, 'status' => ProductionOrderStatus::PLANNED]);
+			self::assertInstanceOf(ProductionOrder::class, $production);
+			$page = $base . '/production/order/' . $production->getId() . '/show';
+			foreach (['Reserve materials', 'Start', 'Complete'] as $action) {
+				$this->submitCardAction($page, $action);
+			}
+			return $production;
+		};
+		$production = $complete();
+		$this->submitCardAction($orderPage, 'Create shipment');
+		$draft = $this->entityManager->getRepository(InventoryDocument::class)->findOneBy(['order' => $order, 'type' => InventoryDocumentType::SALE_SHIPMENT]);
+		self::assertInstanceOf(InventoryDocument::class, $draft);
+		$shipmentPage = $base . '/inventory-document/' . $draft->getId() . '/show';
+		$reservations = $this->entityManager->getRepository(StockReservation::class);
+		$reserved = $reservations->findOneBy(['orderEntry' => $entry, 'status' => StockReservationStatus::ACTIVE]);
+		self::assertInstanceOf(StockReservation::class, $reserved);
+		if ($reverse) {
+			$output = $this->entityManager->getRepository(InventoryDocument::class)->findOneBy(['productionOrder' => $production, 'type' => InventoryDocumentType::PRODUCTION]);
+			$this->submitCardAction($base . '/inventory-document/' . $output->getId() . '/show', 'Cancel');
+			$this->entityManager->clear();
+			$oldJob = $this->entityManager->find(ProductionOrder::class, $production->getId());
+			self::assertSame(ProductionOrderStatus::CANCELED, $oldJob->getStatus());
+			self::assertSame('0.0000', $oldJob->getCompletedQuantity());
+			self::assertSame(OrderStatus::AWAITING_STOCK, $this->entityManager->find(Order::class, $order->getId())->getStatus());
+			$released = $reservations->find($reserved->getId());
+			self::assertSame(StockReservationStatus::CANCELED, $released->getStatus());
+			self::assertSame('0.0000', $released->getWarehouseStock()->getReservedQuantity());
+			self::assertSame('0.0000', $released->getWarehouseStockBatch()->getRemainingQuantity());
+			$this->submitCardAction($shipmentPage, 'Post', 422);
+			$result = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+			self::assertSame('Shipment requires reserved output from linked production.', $result['flashes'][0]['message']);
+			self::assertSame(InventoryDocumentStatus::DRAFT, $this->entityManager->find(InventoryDocument::class, $draft->getId())->getStatus());
+			$this->submitCardAction($orderPage, 'Plan production');
+			$complete();
+			$reserved = $reservations->findOneBy(['orderEntry' => $entry, 'status' => StockReservationStatus::ACTIVE]);
+		}
+		$this->submitCardAction($shipmentPage, 'Post');
+		$this->entityManager->clear();
+		$posted = $this->entityManager->find(InventoryDocument::class, $draft->getId());
+		self::assertSame(OrderStatus::SHIPPED, $posted->getOrder()->getStatus());
+		$movement = $posted->getLines()->first()->getStockMovements()->first();
+		self::assertSame($reserved->getWarehouseStockBatch()->getId(), $movement->getWarehouseStockBatch()->getId());
+		self::assertSame('5700.0000', $movement->getUnitCost());
+		self::assertSame('1.0000', $this->entityManager->find(WarehouseStockBatch::class, $otherBatch->getId())->getRemainingQuantity());
+	}
+
+	private function submitCardAction(string $page, string $button, int $status = 200): void
+	{
+		$form = $this->client->request('GET', $page)->selectButton($button)->form();
+		$this->client->request($form->getMethod(), $form->getUri(), $form->getValues(), [], ['HTTP_ACCEPT' => 'application/json']);
+		self::assertResponseStatusCodeSame($status);
+		$this->entityManager = static::getContainer()->get(EntityManagerInterface::class);
 	}
 
 	private function createUser(string $email, RoleEnum $role = RoleEnum::ROLE_SUPER_ADMIN): User

@@ -1073,6 +1073,8 @@ Production recipe action token is invalid.: 'Невірний токен дії 
 Production recipe status is not allowed.: 'Статус виробничого рецепта не дозволений.'
 Select warehouse: 'Оберіть склад'
 Plan production: 'Запланувати виробництво'
+Production output is still reserved for another position.: 'Частину випуску досі зарезервовано для іншої позиції.'
+Shipment requires reserved output from linked production.: 'Для відвантаження потрібен зарезервований випуск виробництва за цією позицією.'
 Sales order: 'Замовлення продажу'
 Production order planned.: 'Виробниче замовлення заплановано.'
 Production order position product must be manufacturable.: 'Товар виробничої позиції має бути дозволений до виробництва.'

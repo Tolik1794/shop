@@ -6,6 +6,7 @@ use App\Entity\InventoryDocument;
 use App\Entity\InventoryDocumentLine;
 use App\Entity\Order;
 use App\Entity\OrderEntry;
+use App\Entity\OrderEntryFulfillmentSource;
 use App\Entity\OrderStatus;
 use App\Entity\ProductionOrder;
 use App\Entity\Purchase;
@@ -177,6 +178,10 @@ class InventoryPostingService
 		$reversal = null;
 
 		if ($document->getStatus() === InventoryDocumentStatus::POSTED) {
+			$sourceEntry = $document->getProductionOrder()?->getSourceOrderEntry();
+			if ($document->getType() === InventoryDocumentType::PRODUCTION && $sourceEntry !== null) {
+				$this->stockReservationService->releaseForProductionOutput($sourceEntry, $document);
+			}
 			$reversal = $this->createReversal($document);
 			$this->entityManager->persist($reversal);
 			$this->postDocument($reversal, true);
@@ -271,6 +276,16 @@ class InventoryPostingService
 			return;
 		}
 
+		if ($orderEntry->getFulfillmentSource() === OrderEntryFulfillmentSource::PRODUCTION) {
+			foreach ($line->getStockMovements() as $movement) {
+				$this->stockReservationService->completeForOrderEntry(
+					$orderEntry, $this->formatQuantity(-$this->numberValue($movement->getQuantityChange())),
+					false, $lock, $movement->getWarehouseStockBatch(),
+				);
+			}
+			return;
+		}
+
 		$this->stockReservationService->completeForOrderEntry($orderEntry, (string) $line->getQuantity(), false, $lock);
 	}
 
@@ -317,6 +332,9 @@ class InventoryPostingService
 	{
 		$this->concurrencyGuard->lockAll([
 			$document->getOrder(),
+			$document->getType() === InventoryDocumentType::PRODUCTION && $document->getStatus() === InventoryDocumentStatus::POSTED
+				? $document->getProductionOrder()?->getSourceOrderEntry()?->getOrder()
+				: null,
 			$document->getPurchase(),
 			$document->getProductionOrder(),
 		]);

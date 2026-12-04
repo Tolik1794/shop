@@ -6,6 +6,8 @@ use App\Entity\Order;
 use App\Entity\OrderEntry;
 use App\Entity\OrderEntryFulfillmentSource;
 use App\Entity\OrderStatus;
+use App\Entity\ProductionOrder;
+use App\Entity\ProductionOrderStatus;
 use App\Entity\Purchase;
 use App\Entity\PurchaseStatus;
 use App\Entity\StockReservation;
@@ -76,6 +78,23 @@ class BusinessDocumentStatusSynchronizer
 			$this->hasAvailableStock($order) ? OrderStatus::READY_TO_SHIP : OrderStatus::AWAITING_STOCK,
 			$context,
 		);
+	}
+
+	public function syncReversedProduction(ProductionOrder $production, TransitionContext $context): void
+	{
+		if ($production->getStatus() === ProductionOrderStatus::COMPLETED && (float) $production->getCompletedQuantity() === 0.0) {
+			$production->setStatus(ProductionOrderStatus::CANCELED)
+				->setCanceledAt($context->occurredAt)
+				->setCanceledBy($context->actor)
+				->setUpdatedAt($context->occurredAt)
+				->setUpdatedBy($context->actor);
+			$this->statusHistoryRecorder->recordChange($production, 'reverse_output', ProductionOrderStatus::COMPLETED->value, ProductionOrderStatus::CANCELED->value, $context);
+		}
+
+		$order = $production->getSourceOrderEntry()?->getOrder();
+		if ($order !== null) {
+			$this->syncOrder($order, $context);
+		}
 	}
 
 	public function syncPurchase(Purchase $purchase, ?TransitionContext $context = null): void

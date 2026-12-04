@@ -31,7 +31,12 @@ class DocumentProgressRecalculator
 		}
 
 		if ($document->getProductionOrder() instanceof ProductionOrder) {
-			$this->recalculateProductionOrder($document->getProductionOrder());
+			$production = $document->getProductionOrder();
+			$this->recalculateProductionOrder($production);
+			if ($document->getType() === InventoryDocumentType::PRODUCTION && $document->getStatus() === InventoryDocumentStatus::CANCELED
+				&& $document->getPostedAt() !== null && $production->getSourceOrderEntry() !== null && $context !== null) {
+				$this->statusSynchronizer->syncReversedProduction($production, $context);
+			}
 		}
 
 		$reversedDocument = $document->getReversedDocument();
