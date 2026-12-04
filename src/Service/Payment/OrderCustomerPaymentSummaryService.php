@@ -9,14 +9,17 @@ class OrderCustomerPaymentSummaryService
 	private const int MONEY_SCALE = 4;
 	private const int RATE_SCALE = 8;
 
+	public function __construct(private readonly OrderPaymentBalance $balance)
+	{
+	}
+
 	public function summarize(Order $order): OrderCustomerPaymentSummary
 	{
 		$currencyCode = $order->getCurrency()?->getCode() ?? '';
 		$baseCurrencyCode = $order->getStore()?->getBaseCurrency()?->getCode() ?? $currencyCode;
 		$exchangeRate = $order->getExchangeRateToBase() ?: '1.00000000';
 		$showCodFee = $order->isCodEnabled();
-		$goodsTotal = $this->money($order->getTotalAmount());
-		$goodsTotalBase = $this->money($order->getTotalAmountBase());
+		['total' => $goodsTotal, 'totalBase' => $goodsTotalBase] = $this->balance->goodsTotals($order);
 		$deliveryCost = $this->money($order->getDeliveryCost());
 		$codFee = $showCodFee ? $this->money($order->getCodFee()) : '0.0000';
 		$paidAmountBase = $this->money($order->getPaidAmountBase());

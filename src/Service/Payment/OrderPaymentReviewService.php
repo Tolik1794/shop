@@ -9,6 +9,7 @@ class OrderPaymentReviewService
 {
 	public function __construct(
 		private readonly OrderPaymentEligibilityService $orderPaymentEligibilityService,
+		private readonly OrderPaymentBalance $balance,
 	)
 	{
 	}
@@ -16,9 +17,8 @@ class OrderPaymentReviewService
 	public function paymentActions(Order $order): OrderPaymentActions
 	{
 		$exchangeRateToBase = $this->numberValue($order->getExchangeRateToBase());
-		$paidAmountBase = $this->numberValue($order->getPaidAmountBase());
-		$unpaidAmountBase = max(0.0, $this->numberValue($order->getTotalAmountBase()) - $paidAmountBase);
-		$refundableAmountBase = $order->getStatus() === OrderStatus::CANCELED ? $paidAmountBase : 0.0;
+		$unpaidAmountBase = $this->numberValue($this->balance->dueBase($order));
+		$refundableAmountBase = $this->numberValue($this->balance->refundActionBase($order));
 
 		return new OrderPaymentActions(
 			incoming: $this->canRecordIncomingPayment($order) && $unpaidAmountBase > 0.00005 ? $this->action($unpaidAmountBase, $exchangeRateToBase) : null,
@@ -35,7 +35,7 @@ class OrderPaymentReviewService
 	{
 		$exchangeRateToBase = $this->numberValue($order->getExchangeRateToBase());
 		$paidAmountBase = $this->numberValue($order->getPaidAmountBase());
-		$amountDueBase = max(0.0, $this->numberValue($order->getTotalAmountBase()) - $paidAmountBase);
+		$amountDueBase = $this->numberValue($this->balance->dueBase($order));
 
 		return new OrderPaymentSummary(
 			amountDue: $this->formatMoney($this->documentAmount($amountDueBase, $exchangeRateToBase)),

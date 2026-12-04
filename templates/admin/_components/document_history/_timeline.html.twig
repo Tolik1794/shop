@@ -46,7 +46,11 @@
 							<li>{{ ('admin.order.history.discount_mode.' ~ (change.from ?: 'none'))|trans }} → {{ ('admin.order.history.discount_mode.' ~ (change.to ?: 'none'))|trans }}</li>
 						{% endif %}
 						{% if field != 'status' and field != 'discountMode' %}
-							<li>{{ field }}: {{ change.from is iterable ? change.from|json_encode : change.from }} → {{ change.to is iterable ? change.to|json_encode : change.to }}</li>
+							{% set field_label = {
+								currentGoodsTotal: 'Current goods total',
+								currentGoodsTotalBase: 'Current goods total (base currency)'
+							}[field]|default(null) %}
+							<li>{{ field_label ? field_label|trans : field }}: {{ change.from is iterable ? change.from|json_encode : change.from }} → {{ change.to is iterable ? change.to|json_encode : change.to }}</li>
 						{% endif %}
 					{% endfor %}
 				</ul>

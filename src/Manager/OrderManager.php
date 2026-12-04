@@ -34,6 +34,8 @@ use App\Service\Order\OrderEntrySnapshotter;
 use App\Service\Order\OrderBatchPricingService;
 use App\Service\OrderCalculator;
 use App\Service\Observability\SentryBreadcrumbRecorder;
+use App\Service\Payment\OrderPaymentBalance;
+use App\Service\Payment\PaymentRecalculationService;
 use App\Service\Production\ProductionDemandService;
 use App\Service\StockReservationService;
 use App\Workflow\History\OrderHistoryChangeSetBuilder;
@@ -41,6 +43,7 @@ use App\Workflow\History\OrderHistoryRecorder;
 use App\Workflow\StatusTransitionService;
 use App\Workflow\TransitionContext;
 use App\Workflow\TransitionDefinition;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use RuntimeException;
 
@@ -68,6 +71,8 @@ class OrderManager extends AbstractManager
 		private readonly ConcurrencyGuard $concurrencyGuard,
 		private readonly PublicIdGenerator $publicIdGenerator,
 		private readonly SentryBreadcrumbRecorder $breadcrumbRecorder,
+		private readonly OrderPaymentBalance $orderPaymentBalance,
+		private readonly PaymentRecalculationService $paymentRecalculationService,
 	)
 	{
 	}
@@ -334,6 +339,8 @@ class OrderManager extends AbstractManager
 				throw new RuntimeException('Order entry does not belong to the order.');
 			}
 
+			$this->concurrencyGuard->lock($orderEntry);
+
 			$refuse = $this->numberValue($quantity);
 			if ($refuse <= 0.00005) {
 				throw new RuntimeException('Refused quantity must be greater than zero.');
@@ -351,11 +358,15 @@ class OrderManager extends AbstractManager
 			}
 
 			$previousCanceled = $this->numberValue($orderEntry->getCanceledQuantity());
+			$previousGoodsTotals = $this->orderPaymentBalance->goodsTotals($order);
 
 			// Free the reserved stock for the refused part so it becomes available to other orders.
 			$this->stockReservationService->releaseForOrderEntry($orderEntry, $this->formatQuantity($refuse), false);
 
 			$orderEntry->setCanceledQuantity($this->formatQuantity($previousCanceled + $refuse));
+			$goodsTotals = $this->orderPaymentBalance->goodsTotals($order);
+			$this->paymentRecalculationService->recalculate($order);
+			$order->setUpdatedAt(new DateTimeImmutable());
 
 			$context = $this->transitionContext(['transition' => 'refuse_entry_remaining']);
 			$this->productionDemandService->adjustPlannedDemand($orderEntry, $context);
@@ -366,10 +377,11 @@ class OrderManager extends AbstractManager
 
 			$this->orderHistoryRecorder->recordEntryUpdated(
 				$order,
-				['canceledQuantity' => [
-					'from' => $this->formatQuantity($previousCanceled),
-					'to' => $orderEntry->getCanceledQuantity(),
-				]],
+				[
+					'canceledQuantity' => ['from' => $this->formatQuantity($previousCanceled), 'to' => $orderEntry->getCanceledQuantity()],
+					'currentGoodsTotal' => ['from' => $previousGoodsTotals['total'], 'to' => $goodsTotals['total']],
+					'currentGoodsTotalBase' => ['from' => $previousGoodsTotals['totalBase'], 'to' => $goodsTotals['totalBase']],
+				],
 				$this->currentActor(),
 				$orderEntry->getId(),
 			);

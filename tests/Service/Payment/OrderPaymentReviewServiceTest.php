@@ -4,6 +4,8 @@ namespace App\Tests\Service\Payment;
 
 use App\Entity\Order;
 use App\Entity\OrderStatus;
+use App\Service\Money\MoneyCalculator;
+use App\Service\Payment\OrderPaymentBalance;
 use App\Service\Payment\OrderPaymentEligibilityService;
 use App\Service\Payment\OrderPaymentReviewService;
 use PHPUnit\Framework\TestCase;
@@ -91,6 +93,6 @@ class OrderPaymentReviewServiceTest extends TestCase
 
 	private function service(): OrderPaymentReviewService
 	{
-		return new OrderPaymentReviewService(new OrderPaymentEligibilityService());
+		return new OrderPaymentReviewService(new OrderPaymentEligibilityService(), new OrderPaymentBalance(new MoneyCalculator()));
 	}
 }

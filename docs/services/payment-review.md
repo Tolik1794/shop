@@ -8,7 +8,10 @@ The same service also derives order payment actions for the admin payments tab. 
 
 This service must not create `Payment` rows. Payment creation and reversal remain in `PaymentManager`, where document locks, history and payment-status recalculation are handled.
 
+`OrderPaymentBalance` derives the current goods obligation from recorded order and line totals in each currency. Refused quantity reduces each affected line proportionally, including its recorded discount. Refuse preserves the original totals and records the balance change in order history. Payment status, incoming-payment defaults and validation use the reduced goods total. An active order with a refusal and a resulting surplus offers a refund up to that surplus. The canceled-order refund limit remains the net paid amount.
+
 On the standalone admin payment form, document search suggestions supply the ordinary payment direction and remaining amount. An explicit direction takes precedence. Selecting the opposite direction leaves the refund amount to the operator, and existing eligibility and amount checks validate the submitted operation.
+
 ## Purchase balance
 
 `PurchasePaymentBalance` subtracts the value of posted supplier returns and the net paid amount from the original base-currency total. It values partial returns using the returned share of the purchase line's saved total, including allocated delivery. Full line coverage offsets the purchase header total, including any rounding difference. Purchase totals and payment history remain available for audit.

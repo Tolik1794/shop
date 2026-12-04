@@ -10,6 +10,10 @@ use App\Enum\PaymentStatusEnum;
 
 class PaymentRecalculationService
 {
+	public function __construct(private readonly OrderPaymentBalance $balance)
+	{
+	}
+
 	public function recalculate(Order|Purchase $document): void
 	{
 		$payments = array_values(array_filter(
@@ -25,7 +29,9 @@ class PaymentRecalculationService
 				: (($left->getId() ?? 0) <=> ($right->getId() ?? 0));
 		});
 
-		$totalAmountBase = $this->numberValue($document->getTotalAmountBase());
+		$totalAmountBase = $this->numberValue($document instanceof Order
+			? $this->balance->goodsTotals($document)['totalBase']
+			: $document->getTotalAmountBase());
 		$effectivePaidAmount = 0.0;
 		$hasPositivePayment = false;
 		$hasRefund = false;

@@ -4,12 +4,39 @@ namespace App\Tests\Service\Payment;
 
 use App\Entity\Currency;
 use App\Entity\Order;
+use App\Entity\OrderEntry;
 use App\Entity\Store;
+use App\Service\Money\MoneyCalculator;
 use App\Service\Payment\OrderCustomerPaymentSummaryService;
+use App\Service\Payment\OrderPaymentBalance;
 use PHPUnit\Framework\TestCase;
 
 class OrderCustomerPaymentSummaryServiceTest extends TestCase
 {
+	public function testRefusalUsesProportionalDiscountedLineTotalsInBothCurrencies(): void
+	{
+		$order = $this->order()
+			->setCurrency($this->currency('USD'))
+			->setExchangeRateToBase('40.00000000')
+			->setTotalAmount('210.0000')
+			->setTotalAmountBase('8400.0000')
+			->setDeliveryCost('10.0000')
+			->addOrderEntry((new OrderEntry())
+				->setQuantity('2.5000')
+				->setCanceledQuantity('0.5000')
+				->setUnitPrice('100.0000')
+				->setDiscountAmount('40.0000')
+				->setTotalPrice('210.0000')
+				->setTotalPriceBase('8400.0000'));
+
+		$summary = $this->service()->summarize($order);
+		self::assertSame('168.0000', $summary->goodsTotal);
+		self::assertSame('6720.0000', $summary->goodsTotalBase);
+		self::assertSame('178.0000', $summary->customerTotal);
+		self::assertSame('7120.0000', $summary->customerTotalBase);
+		self::assertSame('210.0000', $order->getTotalAmount());
+	}
+
 	public function testIncludesDeliveryAndCodFeeInCustomerTotalOnly(): void
 	{
 		$order = $this->order()
@@ -111,6 +138,6 @@ class OrderCustomerPaymentSummaryServiceTest extends TestCase
 
 	private function service(): OrderCustomerPaymentSummaryService
 	{
-		return new OrderCustomerPaymentSummaryService();
+		return new OrderCustomerPaymentSummaryService(new OrderPaymentBalance(new MoneyCalculator()));
 	}
 }

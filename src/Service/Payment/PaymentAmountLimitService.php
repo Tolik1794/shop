@@ -16,6 +16,7 @@ class PaymentAmountLimitService
 	public function __construct(
 		private readonly ExchangeRateResolver $exchangeRateResolver,
 		private readonly PurchasePaymentBalance $purchasePaymentBalance,
+		private readonly OrderPaymentBalance $balance,
 	)
 	{
 	}
@@ -30,13 +31,15 @@ class PaymentAmountLimitService
 
 		$amountBase = $this->paymentAmountBase($payment, $useStoredAmountBase);
 		$isRefund = $this->isOrderRefund($payment);
-		$limitBase = $isRefund
-			? $this->numberValue($order->getPaidAmountBase())
-			: max(0.0, $this->numberValue($order->getTotalAmountBase()) - $this->numberValue($order->getPaidAmountBase()));
+		$limitBase = $this->numberValue($isRefund
+			? $this->balance->refundLimitBase($order)
+			: $this->balance->dueBase($order));
 
 		if ($amountBase > $limitBase + 0.00005) {
 			return $isRefund
-				? 'Refund amount cannot exceed net paid order amount.'
+				? ($limitBase < $this->numberValue($order->getPaidAmountBase())
+					? 'Refund amount cannot exceed order overpayment.'
+					: 'Refund amount cannot exceed net paid order amount.')
 				: 'Payment amount cannot exceed remaining order amount.';
 		}
 

@@ -15,7 +15,9 @@ use App\Entity\ProductionRecipeItem;
 use App\Entity\StockReservation;
 use App\Entity\StockReservationStatus;
 use App\Enum\CostingMethodEnum;
+use App\Entity\OrderHistory;
 use App\Entity\OrderStatus;
+use App\Entity\Payment;
 use App\Entity\Product;
 use App\Entity\StockMovement;
 use App\Entity\Store;
@@ -29,6 +31,8 @@ use App\Entity\WarehouseStockBatch;
 use App\Enum\InventoryDirection;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
+use App\Enum\PaymentDirectionEnum;
+use App\Enum\PaymentStatusEnum;
 use App\Enum\ProductKindEnum;
 use App\Service\StockReservationService;
 use DateTime;
@@ -630,6 +634,95 @@ class OrderShipmentControllerTest extends WebTestCase
 		$this->client->request($form->getMethod(), $form->getUri(), $form->getValues(), [], ['HTTP_ACCEPT' => 'application/json']);
 		self::assertResponseStatusCodeSame($status);
 		$this->entityManager = static::getContainer()->get(EntityManagerInterface::class);
+	}
+
+	#[DataProvider('refusalPaymentCases')]
+	public function testRefuseRecalculatesOrderObligation(
+		string $paid,
+		PaymentStatusEnum $expectedStatus,
+		string $expectedBalance,
+		string $expectedPaymentAmount,
+	): void {
+		$this->client->loginUser($this->createUser('refusal-payment-' . uniqid() . '@example.com'));
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct('refusal-payment-' . uniqid());
+		$order = $this->createOrder($store, $warehouse, $product, OrderStatus::READY_TO_SHIP, '2.0000', '0.0000');
+		$this->createWarehouseStock($warehouse, $product, '2.0000', '6.0000');
+		$order->setTotalAmount('16000.0000')->setTotalAmountBase('16000.0000')->setPaidAmountBase($paid);
+		$order->getOrderEntries()->first()
+			->setUnitPrice('8000.0000')->setUnitPriceBase('8000.0000')
+			->setTotalPrice('16000.0000')->setTotalPriceBase('16000.0000');
+
+		if ($paid !== '0.0000') {
+			$order->setPaymentStatus(PaymentStatusEnum::PARTIALLY_PAID);
+			$payment = (new Payment())->setStore($store)->setCurrency($order->getCurrency())
+				->setOrder($order)->setAmount($paid)->setAmountBase($paid);
+			$this->entityManager->persist($payment);
+		}
+		$this->entityManager->flush();
+
+		$storeId = $store->getId();
+		$orderId = $order->getId();
+		$orderShowUrl = sprintf('/admin/store/%d/order/%d/show', $storeId, $orderId);
+		$crawler = $this->client->request('GET', $orderShowUrl);
+		self::assertResponseIsSuccessful();
+		$this->client->submit($crawler->selectButton('Confirm refusal')->form(), ['quantity' => '1']);
+		self::assertResponseRedirects(sprintf('/admin/store/%d/order/?id=%d&page=1', $storeId, $orderId));
+
+		$this->entityManager->clear();
+		$refusedOrder = $this->entityManager->find(Order::class, $orderId);
+		self::assertSame('1.0000', $refusedOrder->getOrderEntries()->first()->getCanceledQuantity());
+		self::assertSame('16000.0000', $refusedOrder->getTotalAmount());
+		self::assertSame($paid, $refusedOrder->getPaidAmountBase());
+		self::assertSame($expectedStatus, $refusedOrder->getPaymentStatus());
+		self::assertCount($paid === '0.0000' ? 0 : 1, $refusedOrder->getPayments());
+		$history = $this->entityManager->getRepository(OrderHistory::class)->findOneBy([
+			'order' => $refusedOrder,
+			'eventKey' => 'order.entry_updated',
+		]);
+		self::assertSame(['from' => '16000.0000', 'to' => '8000.0000'], $history?->getChanges()['currentGoodsTotal']);
+
+		$this->client->request('GET', $orderShowUrl);
+		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('.order-show-money-list__total dd', '8 000.00 UAH');
+		self::assertSelectorTextContains('.order-show-money-list__balance dd', $expectedBalance . ' UAH');
+
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/payment/order/%d/document', $storeId, $orderId));
+		self::assertResponseIsSuccessful();
+		$isOverpaid = $expectedStatus === PaymentStatusEnum::OVERPAID;
+		self::assertCount($isOverpaid ? 0 : 1, $crawler->selectLink('Add incoming payment'));
+		self::assertCount($isOverpaid ? 1 : 0, $crawler->selectLink('Add outgoing refund'));
+		$paymentLink = $crawler->selectLink($isOverpaid ? 'Add outgoing refund' : 'Add incoming payment')->link();
+		$form = $this->client->click($paymentLink);
+		self::assertResponseIsSuccessful();
+		self::assertSame((float) $expectedPaymentAmount, (float) $form->filter('#payment_amount')->attr('value'));
+
+		if ($isOverpaid) {
+			$unlockedForm = $this->client->request('GET', str_replace('lock_prefilled_document_fields=1', 'lock_prefilled_document_fields=0', $paymentLink->getUri()));
+			$refundForm = $unlockedForm->selectButton('Save')->form();
+			$this->client->submit($refundForm, ['payment[amount]' => '4001']);
+			self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+			self::assertSelectorTextContains('body', 'Refund amount cannot exceed order overpayment.');
+			$form = $this->client->click($paymentLink);
+			$this->client->submit($form->selectButton('Save')->form());
+			self::assertResponseRedirects();
+
+			$this->entityManager->clear();
+			$refundedOrder = $this->entityManager->find(Order::class, $orderId);
+			self::assertSame('8000.0000', $refundedOrder->getPaidAmountBase());
+			self::assertSame(PaymentStatusEnum::PAID, $refundedOrder->getPaymentStatus());
+			self::assertNotNull($this->entityManager->getRepository(Payment::class)->findOneBy([
+				'order' => $refundedOrder,
+				'direction' => PaymentDirectionEnum::OUTGOING,
+				'amountBase' => '4000.0000',
+			]));
+		}
+	}
+
+	public static function refusalPaymentCases(): iterable
+	{
+		yield 'unpaid' => ['0.0000', PaymentStatusEnum::UNPAID, '8 000.00', '8000'];
+		yield 'partially paid' => ['3000.0000', PaymentStatusEnum::PARTIALLY_PAID, '5 000.00', '5000'];
+		yield 'overpaid after refusal' => ['12000.0000', PaymentStatusEnum::OVERPAID, '0.00', '4000'];
 	}
 
 	private function createUser(string $email, RoleEnum $role = RoleEnum::ROLE_SUPER_ADMIN): User

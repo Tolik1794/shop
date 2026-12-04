@@ -14,6 +14,7 @@ use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\ExchangeRateResolver;
 use App\Service\Money\MoneyCalculator;
 use App\Service\Payment\OrderPaymentEligibilityService;
+use App\Service\Payment\OrderPaymentBalance;
 use App\Service\Payment\PaymentAmountLimitService;
 use App\Service\Payment\PaymentHistoryRecorder;
 use App\Service\Payment\PaymentRecalculationService;
@@ -39,6 +40,7 @@ class PaymentManager extends AbstractManager
 		private readonly SentryBreadcrumbRecorder $breadcrumbRecorder,
 		private readonly MoneyCalculator $money,
 		private readonly PurchasePaymentBalance $purchasePaymentBalance,
+		private readonly OrderPaymentBalance $orderPaymentBalance,
 	)
 	{
 	}
@@ -66,7 +68,7 @@ class PaymentManager extends AbstractManager
 			->setCurrency($order->getCurrency())
 			->setDirection(PaymentDirectionEnum::OUTGOING)
 			->setType(PaymentTypeEnum::CASH)
-			->setAmount($this->documentAmountFromBase($order, $order->getPaidAmountBase()))
+			->setAmount($this->documentAmountFromBase($order, $this->orderPaymentBalance->refundLimitBase($order)))
 			->setOrder($order);
 	}
 
@@ -377,9 +379,7 @@ class PaymentManager extends AbstractManager
 	{
 		$remainingAmountBase = $document instanceof Purchase
 			? $this->purchasePaymentBalance->amountDueBase($document)
-			: $this->money->atLeastZero(
-				$this->money->sub((string) $document->getTotalAmountBase(), (string) $document->getPaidAmountBase()),
-			);
+			: $this->orderPaymentBalance->dueBase($document);
 
 		return $this->documentAmountFromBase($document, $remainingAmountBase);
 	}
