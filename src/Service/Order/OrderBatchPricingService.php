@@ -5,6 +5,7 @@ namespace App\Service\Order;
 use App\Entity\Currency;
 use App\Entity\Order;
 use App\Entity\OrderEntry;
+use App\Entity\OrderStatus;
 use App\Entity\Product;
 use App\Entity\Store;
 use App\Entity\Warehouse;
@@ -98,13 +99,50 @@ class OrderBatchPricingService
 
 	public function normalizeOrderEntries(Order $order): void
 	{
+		$splitBackorders = $order->getStatus() === OrderStatus::DRAFT && $order->getStore()?->isAllowBackorders();
+		$availableByBatch = [];
+		$backorders = [];
+
 		foreach ($order->getOrderEntries()->toArray() as $orderEntry) {
 			if (!$orderEntry instanceof OrderEntry) {
 				continue;
 			}
 
-			$this->assertBatchMatchesOrderEntry($orderEntry);
+			$batch = $orderEntry->getWarehouseStockBatch();
+			if ($splitBackorders && $batch instanceof WarehouseStockBatch) {
+				$this->assertBatchOwnership($orderEntry, $batch);
+				$batchKey = spl_object_id($batch);
+				$available = $availableByBatch[$batchKey] ?? $this->availableBatchQuantity($batch);
+				$reserved = $this->numberValue($this->stockReservationRepository->getActiveQuantityForOrderEntry($orderEntry));
+				$quantity = $this->numberValue($orderEntry->getQuantity());
+				$allocated = min($quantity, $available + $reserved);
+				$availableByBatch[$batchKey] = max(0.0, $available - max(0.0, $allocated - $reserved));
+
+				if ($quantity - $allocated > 0.00005) {
+					$backorders[] = [$orderEntry, $allocated, $quantity - $allocated];
+				}
+			} else {
+				$this->assertBatchMatchesOrderEntry($orderEntry);
+			}
 			$this->applyBatchPrice($orderEntry);
+		}
+
+		foreach ($backorders as [$orderEntry, $allocated, $missing]) {
+			if ($allocated <= 0.00005) {
+				$orderEntry->setWarehouseStockBatch(null);
+				continue;
+			}
+
+			$orderEntry->setQuantity($this->formatQuantity($allocated));
+			$order->addOrderEntry((new OrderEntry())
+				->setProduct($orderEntry->getProduct())
+				->setWarehouse($orderEntry->getWarehouse())
+				->setFulfillmentSource($orderEntry->getFulfillmentSource())
+				->setQuantity($this->formatQuantity($missing))
+				->setUnitPrice($orderEntry->getUnitPrice())
+				->setDiscountMode($orderEntry->getDiscountMode())
+				->setDiscountRule($orderEntry->getDiscountRule())
+				->setDiscountPercent($orderEntry->getDiscountPercent()));
 		}
 	}
 
@@ -116,6 +154,16 @@ class OrderBatchPricingService
 			return;
 		}
 
+		$this->assertBatchOwnership($orderEntry, $batch);
+
+		$alreadyReserved = $this->numberValue($this->stockReservationRepository->getActiveQuantityForOrderEntry($orderEntry));
+		if ($this->numberValue($orderEntry->getQuantity()) > $this->availableBatchQuantity($batch) + $alreadyReserved + 0.00005) {
+			throw new RuntimeException('Selected stock batch does not have enough available quantity.');
+		}
+	}
+
+	private function assertBatchOwnership(OrderEntry $orderEntry, WarehouseStockBatch $batch): void
+	{
 		$warehouseStock = $batch->getWarehouseStock();
 
 		if (
@@ -124,11 +172,6 @@ class OrderBatchPricingService
 			|| $warehouseStock->getWarehouse() !== $orderEntry->getWarehouse()
 		) {
 			throw new RuntimeException('Selected stock batch does not match order entry product and warehouse.');
-		}
-
-		$alreadyReserved = $this->numberValue($this->stockReservationRepository->getActiveQuantityForOrderEntry($orderEntry));
-		if ($this->numberValue($orderEntry->getQuantity()) > $this->availableBatchQuantity($batch) + $alreadyReserved + 0.00005) {
-			throw new RuntimeException('Selected stock batch does not have enough available quantity.');
 		}
 	}
 

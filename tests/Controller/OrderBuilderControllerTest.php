@@ -1719,6 +1719,84 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertSame('33.00', $data['lineTotals'][0]);
 	}
 
+	#[DataProvider('batchBackorderSettings')]
+	public function testNewOrderFormHandlesQuantityAboveSelectedBatchStock(bool $allowBackorders): void
+	{
+		$this->client->loginUser($this->createUser('order-builder-backorder-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('order-builder-backorder-store-' . uniqid())->setAllowBackorders($allowBackorders);
+		$customer = $this->createCustomer($store);
+		$product = $this->createProduct($store, 'Backorder batch product');
+		$warehouse = $this->createWarehouse($store);
+		$stock = $this->createWarehouseStock($warehouse, $product, '10.0000');
+		$batch = $this->createWarehouseStockBatch($stock, '10.0000', '10.0000', '2026-01-01 00:00:00');
+		$orderListUrl = sprintf('/admin/store/%d/order/', $store->getId());
+		$crawler = $this->client->request('GET', $orderListUrl . 'new');
+		self::assertResponseIsSuccessful();
+		$token = $crawler->filter('input[name="order[_token]"]')->attr('value');
+
+		$this->client->request('POST', $orderListUrl . 'new', [
+			'order' => [
+				'customer' => $customer->getId(),
+				'customerPhone' => $customer->getPhone(),
+				'customerName' => $customer->getName(),
+				'customerLastName' => $customer->getLastName(),
+				'currency' => $store->getBaseCurrency()?->getCode(),
+				'orderEntries' => [[
+					'product' => $product->getId(),
+					'warehouse' => $warehouse->getId(),
+					'warehouseStockBatchId' => $batch->getId(),
+					'fulfillmentSource' => OrderEntryFulfillmentSource::STOCK->value,
+					'quantity' => '11',
+					'unitPrice' => '10.0000',
+				]],
+				'_token' => $token,
+			],
+		]);
+
+		$entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		$order = $entityManager->getRepository(Order::class)->findOneBy(['store' => $store->getId()]);
+		self::assertSame('0.0000', $entityManager->find(WarehouseStock::class, $stock->getId())->getReservedQuantity());
+		if (!$allowBackorders) {
+			self::assertResponseStatusCodeSame(422);
+			self::assertSelectorTextContains('.order-entry-item .form-error', 'Insufficient stock. Available quantity: 10.0000.');
+			self::assertNull($order);
+			return;
+		}
+
+		self::assertResponseRedirects();
+		self::assertInstanceOf(Order::class, $order);
+		self::assertSame(OrderStatus::DRAFT, $order->getStatus());
+		self::assertCount(2, $order->getOrderEntries());
+		$allocated = $order->getOrderEntries()->findFirst(static fn (int $index, OrderEntry $entry): bool => $entry->getWarehouseStockBatch() !== null);
+		$backorder = $order->getOrderEntries()->findFirst(static fn (int $index, OrderEntry $entry): bool => $entry->getWarehouseStockBatch() === null);
+		self::assertSame('10.0000', $allocated?->getQuantity());
+		self::assertSame($batch->getId(), $allocated->getWarehouseStockBatch()?->getId());
+		self::assertSame('1.0000', $backorder?->getQuantity());
+		self::assertSame($warehouse->getId(), $backorder->getWarehouse()?->getId());
+		self::assertSame($allocated->getUnitPrice(), $backorder->getUnitPrice());
+
+		$confirmUrl = $orderListUrl . $order->getId() . '/confirm';
+		$crawler = $this->client->request('GET', $orderListUrl . '?id=' . $order->getId());
+		$confirmToken = $crawler->filter(sprintf('form[action="%s"] input[name="_token"]', $confirmUrl))->attr('value');
+		$this->client->request('POST', $confirmUrl, ['_token' => $confirmToken]);
+		self::assertResponseRedirects();
+
+		$entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		self::assertSame(OrderStatus::AWAITING_STOCK, $entityManager->find(Order::class, $order->getId())->getStatus());
+		self::assertSame('10.0000', $entityManager->find(WarehouseStock::class, $stock->getId())->getReservedQuantity());
+		$reservations = $entityManager->find(OrderEntry::class, $allocated->getId())->getStockReservations();
+		self::assertCount(1, $reservations);
+		self::assertSame('10.0000', $reservations->first()->getQuantity());
+		self::assertSame($batch->getId(), $reservations->first()->getWarehouseStockBatch()?->getId());
+		self::assertCount(0, $entityManager->find(OrderEntry::class, $backorder->getId())->getStockReservations());
+	}
+
+	public static function batchBackorderSettings(): iterable
+	{
+		yield 'enabled' => [true];
+		yield 'disabled' => [false];
+	}
+
 	public function testExistingOrderEntryKeepsProductWhenEditFormIsSubmittedWithoutProductField(): void
 	{
 		$this->client->loginUser($this->createUser('order-builder-edit-admin-' . uniqid() . '@example.com'));
