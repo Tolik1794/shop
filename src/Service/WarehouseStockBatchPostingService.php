@@ -9,6 +9,7 @@ use App\Entity\StockMovement;
 use App\Entity\WarehouseStock;
 use App\Entity\WarehouseStockBatch;
 use App\Enum\CostingMethodEnum;
+use App\Enum\InventoryDocumentType;
 use App\Exception\StockOperationException;
 use App\Repository\WarehouseStockBatchRepository;
 use App\Repository\StockReservationRepository;
@@ -84,17 +85,27 @@ class WarehouseStockBatchPostingService
 		float $fallbackUnitCost,
 		float $initialBalance,
 	): array {
-		$this->ensureOpeningBatchForLegacyQuantity($warehouseStock, $initialBalance);
-
 		$remaining = $quantity;
 		$balance = $initialBalance;
 		$movements = [];
-		$useFifoCost = $line->getInventoryDocument()?->getStore()?->getCostingMethod() === CostingMethodEnum::FIFO;
-		$selectedBatch = $line->getOrderEntry()?->getWarehouseStockBatch();
+		$document = $line->getInventoryDocument();
+		$useFifoCost = $document?->getStore()?->getCostingMethod() === CostingMethodEnum::FIFO;
+		$isFifoSupplierReturn = $useFifoCost && $document->getType() === InventoryDocumentType::SUPPLIER_RETURN;
+		$purchaseEntry = $line->getPurchaseEntry();
+		$orderEntry = $isFifoSupplierReturn ? null : $line->getOrderEntry();
+		$selectedBatch = $orderEntry?->getWarehouseStockBatch();
+
+		if ($isFifoSupplierReturn && !$purchaseEntry instanceof PurchaseEntry) {
+			throw new StockOperationException('Supplier return lines must be linked to a purchase entry from the same purchase.');
+		}
+
+		if (!$isFifoSupplierReturn) {
+			$this->ensureOpeningBatchForLegacyQuantity($warehouseStock, $initialBalance);
+		}
 
 		if ($selectedBatch instanceof WarehouseStockBatch) {
 			$this->concurrencyGuard->lock($selectedBatch);
-			$available = $this->availableForLine($selectedBatch, $line->getOrderEntry());
+			$available = $this->availableForLine($selectedBatch, $orderEntry);
 
 			if ($quantity > $available + 0.00005) {
 				throw new StockOperationException('Selected stock batch does not have enough available quantity.');
@@ -111,7 +122,9 @@ class WarehouseStockBatchPostingService
 			)];
 		}
 
-		$batches = $this->orderedBatchesForLine($warehouseStock, $line->getOrderEntry());
+		$batches = $isFifoSupplierReturn
+			? $this->warehouseStockBatchRepository->findOpenByWarehouseStock($warehouseStock, $purchaseEntry)
+			: $this->orderedBatchesForLine($warehouseStock, $orderEntry);
 		$this->concurrencyGuard->lockAll($batches);
 
 		foreach ($batches as $batch) {
@@ -119,7 +132,7 @@ class WarehouseStockBatchPostingService
 				break;
 			}
 
-			$available = $this->availableForLine($batch, $line->getOrderEntry());
+			$available = $this->availableForLine($batch, $orderEntry);
 			if ($available <= 0.00005) {
 				continue;
 			}
@@ -140,7 +153,9 @@ class WarehouseStockBatchPostingService
 		}
 
 		if ($remaining > 0.00005) {
-			throw new StockOperationException('Not enough open stock batches to consume.');
+			throw new StockOperationException($isFifoSupplierReturn
+				? 'Not enough available stock from the selected purchase line.'
+				: 'Not enough open stock batches to consume.');
 		}
 
 		return $movements;

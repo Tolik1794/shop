@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Entity\PurchaseEntry;
 use App\Entity\WarehouseStock;
 use App\Entity\WarehouseStockBatch;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -36,16 +37,21 @@ class WarehouseStockBatchRepository extends ServiceEntityRepository
 	/**
 	 * @return WarehouseStockBatch[]
 	 */
-	public function findOpenByWarehouseStock(WarehouseStock $warehouseStock): array
+	public function findOpenByWarehouseStock(WarehouseStock $warehouseStock, ?PurchaseEntry $purchaseEntry = null): array
 	{
-		return $this->createQueryBuilder('warehouseStockBatch')
+		$queryBuilder = $this->createQueryBuilder('warehouseStockBatch')
 			->andWhere('warehouseStockBatch.warehouseStock = :warehouseStock')
 			->andWhere('warehouseStockBatch.remainingQuantity > 0')
 			->setParameter('warehouseStock', $warehouseStock)
 			->orderBy('warehouseStockBatch.receivedAt', 'ASC')
-			->addOrderBy('warehouseStockBatch.id', 'ASC')
-			->getQuery()
-			->getResult();
+			->addOrderBy('warehouseStockBatch.id', 'ASC');
+
+		if ($purchaseEntry !== null) {
+			$queryBuilder->andWhere('warehouseStockBatch.purchaseEntry = :purchaseEntry')
+				->setParameter('purchaseEntry', $purchaseEntry);
+		}
+
+		return $queryBuilder->getQuery()->getResult();
 	}
 
 	public function sumOpenRemainingByWarehouseStock(WarehouseStock $warehouseStock): string

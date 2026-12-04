@@ -5,6 +5,7 @@ namespace App\Tests\Controller;
 use App\Entity\Category;
 use App\Entity\Currency;
 use App\Entity\InventoryDocument;
+use App\Entity\InventoryReason;
 use App\Entity\Product;
 use App\Entity\Purchase;
 use App\Entity\PurchaseEntry;
@@ -14,12 +15,20 @@ use App\Entity\Unit;
 use App\Entity\User\RoleEnum;
 use App\Entity\User\User;
 use App\Entity\Warehouse;
+use App\Entity\WarehouseStockBatch;
+use App\Enum\CostingMethodEnum;
 use App\Enum\InventoryDirection;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
+use App\Enum\InventoryReasonType;
 use App\Enum\ProductKindEnum;
+use App\Service\Inventory\PurchaseReceiptUseCase;
+use App\Service\Inventory\WriteOffAdjustmentUseCase;
+use App\Service\InventoryPostingService;
 use DateTime;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -114,6 +123,85 @@ class PurchaseReceiptControllerTest extends WebTestCase
 
 		self::assertInstanceOf(Purchase::class, $receivedPurchase);
 		self::assertSame(PurchaseStatus::RECEIVED, $receivedPurchase->getStatus());
+	}
+
+	#[TestWith([false], 'selected batch covers the return')]
+	#[TestWith([true], 'selected batch partly consumed, other purchase still available')]
+	public function testSupplierReturnPostsOnlyAgainstSelectedPurchaseEntry(bool $partlyConsumed): void
+	{
+		$this->client->loginUser($this->createUser('supplier-return-' . uniqid() . '@example.com'));
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct('supplier-return-' . uniqid());
+		$store->setCostingMethod(CostingMethodEnum::FIFO);
+		$receipts = static::getContainer()->get(PurchaseReceiptUseCase::class);
+		$posting = static::getContainer()->get(InventoryPostingService::class);
+		$selected = $this->createPurchase($store, $warehouse, $product, PurchaseStatus::ORDERED, '2', '0');
+		$entry = $selected->getPurchaseEntries()->first();
+		$entry->setUnitCost('6000')->setUnitCostBase('6000')->setTotalCost('12000')->setTotalCostBase('12000');
+		$selected->setTotalAmount('12000')->setTotalAmountBase('12000');
+		$this->entityManager->flush();
+		$posting->post($receipts->createDraft($selected));
+
+		if ($partlyConsumed) {
+			$reason = (new InventoryReason())->setStore($store)->setName('Damaged')->setType(InventoryReasonType::DAMAGE);
+			$this->entityManager->persist($reason);
+			$writeOff = static::getContainer()->get(WriteOffAdjustmentUseCase::class);
+			$posting->post($writeOff->createWriteOffDraft($store, $product, $warehouse, '1', $reason));
+		}
+
+		$older = $this->createPurchase($store, $warehouse, $product, PurchaseStatus::ORDERED, '2', '0');
+		$older->setDocumentDate(new DateTimeImmutable('yesterday'));
+		$olderEntry = $older->getPurchaseEntries()->first();
+		$olderEntry->setUnitCost('0')->setUnitCostBase('0')->setTotalCost('0')->setTotalCostBase('0');
+		$older->setTotalAmount('0')->setTotalAmountBase('0');
+		$this->entityManager->flush();
+		$posting->post($receipts->createDraft($older));
+
+		$baseUrl = sprintf('/admin/store/%d/inventory-document/', $store->getId());
+		$crawler = $this->client->request('GET', $baseUrl . 'supplier-return/new');
+		$form = $crawler->selectButton('Create supplier return draft')->form();
+		$form['inventory_supplier_return_operation[purchaseEntry]'] = (string) $entry->getId();
+		$form['inventory_supplier_return_operation[quantity]'] = '2';
+		$this->client->submit($form);
+
+		$document = $this->entityManager->getRepository(InventoryDocument::class)->findOneBy([
+			'purchase' => $selected, 'type' => InventoryDocumentType::SUPPLIER_RETURN,
+		]);
+		self::assertInstanceOf(InventoryDocument::class, $document);
+		self::assertResponseRedirects($baseUrl . '?id=' . $document->getId());
+		$crawler = $this->client->request('GET', $baseUrl . $document->getId() . '/show');
+		$this->client->submit($crawler->selectButton('Post')->form());
+		self::assertResponseRedirects($baseUrl . '?id=' . $document->getId());
+
+		$this->entityManager->clear();
+		$document = $this->entityManager->find(InventoryDocument::class, $document->getId());
+		$line = $document->getLines()->first();
+		$batches = $this->entityManager->getRepository(WarehouseStockBatch::class);
+		$selectedBatch = $batches->findOneBy(['purchaseEntry' => $entry]);
+		$olderBatch = $batches->findOneBy(['purchaseEntry' => $olderEntry]);
+		self::assertSame('2.0000', $olderBatch->getRemainingQuantity());
+		if ($partlyConsumed) {
+			self::assertSame(InventoryDocumentStatus::DRAFT, $document->getStatus());
+			self::assertCount(0, $line->getStockMovements());
+			self::assertSame('0.0000', $line->getPurchaseEntry()->getReturnedQuantity());
+			self::assertSame('1.0000', $selectedBatch->getRemainingQuantity());
+			self::assertSame('3.0000', $selectedBatch->getWarehouseStock()->getQuantityOnHand());
+			$this->client->followRedirect();
+			self::assertSelectorTextContains('body', 'Not enough available stock from the selected purchase line.');
+
+			return;
+		}
+
+		self::assertSame(InventoryDocumentStatus::POSTED, $document->getStatus());
+		self::assertSame('2.0000', $line->getPurchaseEntry()->getReturnedQuantity());
+		self::assertSame('0.0000', $selectedBatch->getRemainingQuantity());
+		self::assertSame('2.0000', $selectedBatch->getWarehouseStock()->getQuantityOnHand());
+		self::assertCount(1, $line->getStockMovements());
+		$movement = $line->getStockMovements()->first();
+		self::assertSame($selectedBatch, $movement->getWarehouseStockBatch());
+		self::assertSame('-2.0000', $movement->getQuantityChange());
+		self::assertSame('6000.0000', $movement->getUnitCost());
+		self::assertSame(12000.0, -(float) $movement->getQuantityChange() * (float) $movement->getUnitCost());
+		self::assertSame('2.0000', $movement->getBalanceAfter());
 	}
 
 	public function testReceiveActionRejectsInvalidCsrfToken(): void
