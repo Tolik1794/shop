@@ -35,6 +35,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Route('/admin/store/{store_id}/inventory-document', name: 'app_admin_inventory_document_'), IsGranted('inventory_document.view')]
 class InventoryDocumentController extends AbstractAdvancedController
@@ -49,6 +50,7 @@ class InventoryDocumentController extends AbstractAdvancedController
 		private readonly InventoryTransferUseCase $inventoryTransferUseCase,
 		private readonly CustomerReturnUseCase $customerReturnUseCase,
 		private readonly SupplierReturnUseCase $supplierReturnUseCase,
+		private readonly TranslatorInterface $translator,
 	)
 	{
 	}
@@ -370,7 +372,7 @@ class InventoryDocumentController extends AbstractAdvancedController
 
 			return $this->quickActionResponse($request, $store, $inventoryDocument, Response::HTTP_CONFLICT);
 		} catch (RuntimeException $exception) {
-			$this->addFlash('danger', $exception->getMessage());
+			$this->addFlash('danger', $this->translator->trans($exception->getMessage()));
 
 			return $this->quickActionResponse($request, $store, $inventoryDocument, Response::HTTP_UNPROCESSABLE_ENTITY);
 		}

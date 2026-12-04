@@ -14,6 +14,7 @@ use App\Entity\StockReservation;
 use App\Entity\StockReservationStatus;
 use App\Entity\Store;
 use App\Entity\User\User;
+use App\Exception\ConcurrencyConflictException;
 use App\Exception\StockOperationException;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
@@ -174,7 +175,10 @@ class OrderManager extends AbstractManager
 		}
 
 		$this->entityManager->wrapInTransaction(function () use ($order): void {
-			$this->concurrencyGuard->lock($order);
+			$draftShipments = $this->lockOrderWithDraftShipments($order);
+			if ($order->getStatus() === OrderStatus::DRAFT) {
+				$this->cancelLockedDraftShipments($order, $draftShipments);
+			}
 			$context = $this->transitionContext();
 			$this->statusTransitionService->apply($order, 'confirm', $context);
 			$this->saveOrder($order);
@@ -222,8 +226,9 @@ class OrderManager extends AbstractManager
 	public function returnToDraft(Order $order): void
 	{
 		$this->entityManager->wrapInTransaction(function () use ($order): void {
-			$this->concurrencyGuard->lock($order);
+			$draftShipments = $this->lockOrderWithDraftShipments($order);
 			$this->statusTransitionService->apply($order, 'return_to_draft', $this->transitionContext());
+			$this->cancelLockedDraftShipments($order, $draftShipments);
 			foreach ($order->getOrderEntries() as $orderEntry) {
 				$this->productionDemandService->cancelPlannedDemand($orderEntry, $this->transitionContext());
 			}
@@ -245,7 +250,7 @@ class OrderManager extends AbstractManager
 	public function rollbackStatus(Order $order): void
 	{
 		$this->entityManager->wrapInTransaction(function () use ($order): void {
-			$this->concurrencyGuard->lock($order);
+			$draftShipments = $this->lockOrderWithDraftShipments($order);
 			$targetHistoryEntry = $this->rollbackTargetHistoryEntry($order);
 			$targetStatus = $this->rollbackTargetStatus($targetHistoryEntry);
 
@@ -280,6 +285,7 @@ class OrderManager extends AbstractManager
 			}
 
 			if ($targetStatus === OrderStatus::DRAFT) {
+				$this->cancelLockedDraftShipments($order, $draftShipments);
 				foreach ($order->getOrderEntries() as $orderEntry) {
 					$this->productionDemandService->cancelPlannedDemand($orderEntry, $context);
 				}
@@ -558,6 +564,40 @@ class OrderManager extends AbstractManager
 			}
 
 			$this->stockReservationService->reserveForOrderEntry($orderEntry, $warehouseStock);
+		}
+	}
+
+	/** @return InventoryDocument[] */
+	private function lockOrderWithDraftShipments(Order $order): array
+	{
+		$draftShipments = $this->draftSaleShipmentDocuments($order);
+		$this->concurrencyGuard->lockAll([$order, ...$draftShipments]);
+
+		return $draftShipments;
+	}
+
+	/**
+	 * Reject a draft created while acquiring the locks, since locking it now would invert the lock
+	 * order used by inventory posting. Persist the transition before cancellation re-reads the order.
+	 *
+	 * @param InventoryDocument[] $lockedDraftShipments
+	 */
+	private function cancelLockedDraftShipments(Order $order, array $lockedDraftShipments): void
+	{
+		$draftShipments = $this->draftSaleShipmentDocuments($order);
+		if ($draftShipments === []) {
+			return;
+		}
+
+		foreach ($draftShipments as $document) {
+			if (!in_array($document, $lockedDraftShipments, true)) {
+				throw new ConcurrencyConflictException();
+			}
+		}
+
+		$this->entityManager->flush();
+		foreach ($draftShipments as $document) {
+			$this->inventoryPostingService->cancel($document);
 		}
 	}
 

@@ -99,12 +99,14 @@ $this->statusTransitionService->apply(
 Наприклад:
 
 - `confirm`: `draft -> confirmed`
-- `return_to_draft`: `confirmed -> draft`
+- `return_to_draft`: `confirmed`, `awaiting_stock` або `ready_to_ship` → `draft`
 - `cancel`: будь-який нескасований статус `-> canceled`
 
 Важливо: зворотний перехід не з’являється автоматично. Якщо бізнес дозволяє повернення назад, для нього треба окремо створити окремий transition key з власними правилами.
 
 Для `OrderWorkflowDefinition::cancel` after-action pipeline також запускає створення draft `CUSTOMER_RETURN`, але тільки для рядків із `shippedQuantity - returnedQuantity > 0`. Дія не проводить складський документ і пропускає позиції, які вже мають відкритий draft customer return line у цьому замовленні.
+
+`OrderManager` під час `return_to_draft` і `rollback_status` до `draft` скасовує відкриті `SALE_SHIPMENT` та звільняє резерви в одній транзакції. Він блокує чернетки перед замовленням, у тому самому порядку, що й при проведенні відвантаження. `InventoryPostingService` перевіряє актуальний статус заблокованого замовлення перед списанням. Підтвердження чернетки замовлення також скасовує відкриті відвантаження, які могли залишитися від попередньої версії застосунку.
 
 Order status-only actions (`cancel`, `mark_delivered`, `complete`, `rollback_status`) зберігають тільки workflow state/history і свої явні side effects. Вони не запускають повторну підготовку рядків замовлення, щоб не перевіряти доступність партії складу, яка могла бути валідно спожита відвантаженням. Якщо дія має окремий stock side effect, наприклад відновлення резервів при rollback у `ready_to_ship`, ця перевірка виконується окремо і лишається валідною.
 

@@ -15,14 +15,18 @@ use App\Entity\User\RoleEnum;
 use App\Entity\User\User;
 use App\Entity\Warehouse;
 use App\Entity\WarehouseStock;
+use App\Entity\WarehouseStockBatch;
 use App\Enum\InventoryDirection;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
 use App\Enum\ProductKindEnum;
 use DateTime;
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\DomCrawler\Form;
 use Symfony\Component\HttpFoundation\Response;
 
 class OrderShipmentControllerTest extends WebTestCase
@@ -136,6 +140,122 @@ class OrderShipmentControllerTest extends WebTestCase
 
 		self::assertInstanceOf(Order::class, $deliveredOrder);
 		self::assertSame(OrderStatus::DELIVERED, $deliveredOrder->getStatus());
+	}
+
+	#[DataProvider('returnToDraftActions')]
+	public function testReturnToDraftInvalidatesShipmentAndAllowsNewShipmentAfterConfirmation(string $action, int $submissions): void
+	{
+		$this->client->loginUser($this->createUser('shipment-reset-' . uniqid() . '@example.com'));
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct('shipment-reset-' . uniqid());
+		$order = $this->createOrder($store, $warehouse, $product, OrderStatus::DRAFT, '2.0000', '0.0000');
+		$stock = $this->createWarehouseStock($warehouse, $product, '2.0000', '6.0000');
+		$batch = (new WarehouseStockBatch())
+			->setInitialQuantity('2.0000')
+			->setRemainingQuantity('2.0000')
+			->setUnitCost('6.0000')
+			->setReceivedAt(new DateTimeImmutable());
+		$stock->addWarehouseStockBatch($batch);
+		$this->entityManager->persist($batch);
+		$this->entityManager->flush();
+
+		$orderPath = sprintf('/admin/store/%d/order/%d/show', $store->getId(), $order->getId());
+		$this->submitQuickAction($this->client->request('GET', $orderPath)->selectButton('Confirm')->form());
+		self::assertResponseIsSuccessful();
+		self::assertSame('2.0000', $this->entityManager->find(WarehouseStock::class, $stock->getId())->getReservedQuantity());
+		$oldShipment = $this->createShipmentThroughAdmin($orderPath, $order);
+		$oldShipmentPath = sprintf('/admin/store/%d/inventory-document/%d/show', $store->getId(), $oldShipment->getId());
+		$oldPostForm = $this->client->request('GET', $oldShipmentPath)->selectButton('Post')->form();
+
+		for ($submission = 0; $submission < $submissions; ++$submission) {
+			$this->submitQuickAction($this->client->request('GET', $orderPath)->selectButton($action)->form());
+			self::assertResponseIsSuccessful();
+		}
+
+		$this->entityManager->clear();
+		$oldShipment = $this->entityManager->find(InventoryDocument::class, $oldShipment->getId());
+		self::assertSame(InventoryDocumentStatus::CANCELED, $oldShipment->getStatus());
+		self::assertSame(0, $this->client->request('GET', $oldShipmentPath)->selectButton('Post')->count());
+		$this->submitQuickAction($oldPostForm);
+		self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+
+		$this->entityManager->clear();
+		$order = $this->entityManager->find(Order::class, $order->getId());
+		$stock = $this->entityManager->find(WarehouseStock::class, $stock->getId());
+		$batch = $this->entityManager->find(WarehouseStockBatch::class, $batch->getId());
+		$oldShipment = $this->entityManager->find(InventoryDocument::class, $oldShipment->getId());
+		self::assertSame(OrderStatus::DRAFT, $order->getStatus());
+		self::assertSame('0.0000', $order->getOrderEntries()->first()->getShippedQuantity());
+		self::assertSame('2.0000', $stock->getQuantityOnHand());
+		self::assertSame('0.0000', $stock->getReservedQuantity());
+		self::assertSame('2.0000', $batch->getRemainingQuantity());
+		self::assertCount(0, $oldShipment->getLines()->first()->getStockMovements());
+
+		$this->submitQuickAction($this->client->request('GET', $orderPath)->selectButton('Confirm')->form());
+		self::assertResponseIsSuccessful();
+		$this->submitQuickAction($oldPostForm);
+		self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+		$newShipment = $this->createShipmentThroughAdmin($orderPath, $order);
+		self::assertNotSame($oldShipment->getId(), $newShipment->getId());
+		$newShipmentPath = sprintf('/admin/store/%d/inventory-document/%d/show', $store->getId(), $newShipment->getId());
+		$this->submitQuickAction($this->client->request('GET', $newShipmentPath)->selectButton('Post')->form());
+		self::assertResponseIsSuccessful();
+
+		$this->entityManager->clear();
+		$newShipment = $this->entityManager->find(InventoryDocument::class, $newShipment->getId());
+		$order = $this->entityManager->find(Order::class, $order->getId());
+		$stock = $this->entityManager->find(WarehouseStock::class, $stock->getId());
+		$batch = $this->entityManager->find(WarehouseStockBatch::class, $batch->getId());
+		self::assertSame(InventoryDocumentStatus::POSTED, $newShipment->getStatus());
+		self::assertSame(OrderStatus::SHIPPED, $order->getStatus());
+		self::assertSame('2.0000', $order->getOrderEntries()->first()->getShippedQuantity());
+		self::assertSame('0.0000', $stock->getQuantityOnHand());
+		self::assertSame('0.0000', $batch->getRemainingQuantity());
+		self::assertCount(1, $newShipment->getLines()->first()->getStockMovements());
+	}
+
+	public static function returnToDraftActions(): iterable
+	{
+		yield 'return to draft' => ['Return to draft', 1];
+		yield 'rollback through confirmed' => ['Rollback status', 2];
+	}
+
+	public function testPostRejectsLegacyShipmentDraftWhileOrderIsDraft(): void
+	{
+		$this->client->loginUser($this->createUser('legacy-shipment-' . uniqid() . '@example.com'));
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct('legacy-shipment-' . uniqid());
+		$order = $this->createOrder($store, $warehouse, $product, OrderStatus::READY_TO_SHIP, '2.0000', '0.0000');
+		$stock = $this->createWarehouseStock($warehouse, $product, '2.0000', '6.0000');
+		$orderPath = sprintf('/admin/store/%d/order/%d/show', $store->getId(), $order->getId());
+		$shipment = $this->createShipmentThroughAdmin($orderPath, $order);
+		$shipmentPath = sprintf('/admin/store/%d/inventory-document/%d/show', $store->getId(), $shipment->getId());
+		$postForm = $this->client->request('GET', $shipmentPath)->selectButton('Post')->form();
+		$this->entityManager->clear();
+		$order = $this->entityManager->find(Order::class, $order->getId());
+		$order->setStatus(OrderStatus::DRAFT);
+		$this->entityManager->flush();
+
+		$this->submitQuickAction($postForm);
+		self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+		$data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertSame('Cannot post a shipment for a draft order.', $data['flashes'][0]['message'] ?? null);
+
+		$this->entityManager->clear();
+		$order = $this->entityManager->find(Order::class, $order->getId());
+		$shipment = $this->entityManager->find(InventoryDocument::class, $shipment->getId());
+		$stock = $this->entityManager->find(WarehouseStock::class, $stock->getId());
+		self::assertSame(OrderStatus::DRAFT, $order->getStatus());
+		self::assertSame('0.0000', $order->getOrderEntries()->first()->getShippedQuantity());
+		self::assertSame(InventoryDocumentStatus::DRAFT, $shipment->getStatus());
+		self::assertSame('2.0000', $stock->getQuantityOnHand());
+		self::assertCount(0, $shipment->getLines()->first()->getStockMovements());
+
+		$this->submitQuickAction($this->client->request('GET', $orderPath)->selectButton('Confirm')->form());
+		self::assertResponseIsSuccessful();
+		$this->submitQuickAction($postForm);
+		self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+		$this->entityManager->clear();
+		$shipment = $this->entityManager->find(InventoryDocument::class, $shipment->getId());
+		self::assertSame(InventoryDocumentStatus::CANCELED, $shipment->getStatus());
 	}
 
 	public function testShipActionRejectsInvalidCsrfToken(): void
@@ -318,6 +438,28 @@ class OrderShipmentControllerTest extends WebTestCase
 
 		self::assertInstanceOf(Order::class, $refusedOrder);
 		self::assertSame('2.0000', $refusedOrder->getOrderEntries()->first()->getCanceledQuantity());
+	}
+
+	private function createShipmentThroughAdmin(string $orderPath, Order $order): InventoryDocument
+	{
+		$this->submitQuickAction($this->client->request('GET', $orderPath)->selectButton('Create shipment')->form());
+		self::assertResponseIsSuccessful();
+		$shipment = $this->entityManager->getRepository(InventoryDocument::class)->findOneBy([
+			'order' => $order,
+			'type' => InventoryDocumentType::SALE_SHIPMENT,
+			'status' => InventoryDocumentStatus::DRAFT,
+		]);
+		self::assertInstanceOf(InventoryDocument::class, $shipment);
+
+		return $shipment;
+	}
+
+	private function submitQuickAction(Form $form): void
+	{
+		$this->client->request($form->getMethod(), $form->getUri(), $form->getValues(), [], [
+			'HTTP_ACCEPT' => 'application/json',
+			'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+		]);
 	}
 
 	private function createUser(string $email): User

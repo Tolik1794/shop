@@ -992,6 +992,8 @@ Concurrent write protection requires an active transaction.: 'Для захис�
 Order already has a draft shipment. Review or post it before creating another one.: 'Замовлення вже має чернетку відвантаження. Перевірте або проведіть її перед створенням нової.'
 Purchase already has a draft receipt. Review or post it before creating another one.: 'Закупівля вже має чернетку приймання. Перевірте або проведіть її перед створенням нової.'
 Cannot post a shipment for a canceled order.: 'Неможливо провести відвантаження для скасованого замовлення.'
+Cannot post a shipment for a draft order.: 'Неможливо провести відвантаження для замовлення в статусі чернетки.'
+Only draft inventory documents can be posted.: 'Проводити можна лише чернетки складських документів.'
 Cancel the shipping declaration before canceling this document.: 'Спершу скасуйте декларацію доставки, перш ніж відміняти цей документ.'
 This shipment was handed to the carrier and can no longer be canceled.: 'Відправлення вже передане перевізнику, документ більше не можна відмінити.'
 Stores: 'Магазини'

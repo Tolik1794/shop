@@ -8,6 +8,7 @@ use App\Entity\InventoryDocument;
 use App\Entity\InventoryDocumentLine;
 use App\Entity\Order;
 use App\Entity\OrderEntry;
+use App\Entity\OrderStatus;
 use App\Entity\Product;
 use App\Entity\StockReservation;
 use App\Entity\StockReservationStatus;
@@ -144,6 +145,7 @@ class StockReservationServiceTest extends KernelTestCase
 		$product = $firstEntry->getProduct();
 		$warehouse = $firstEntry->getWarehouse();
 		self::assertInstanceOf(Order::class, $order);
+		$order->setStatus(OrderStatus::READY_TO_SHIP);
 		self::assertInstanceOf(Product::class, $product);
 		self::assertInstanceOf(Warehouse::class, $warehouse);
 

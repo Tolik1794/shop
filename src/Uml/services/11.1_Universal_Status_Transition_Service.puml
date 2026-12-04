@@ -154,7 +154,12 @@ note right of TransitionDefinition
 
   Example:
   - confirm: draft -> confirmed
-  - return_to_draft: confirmed -> draft
+  - return_to_draft: confirmed, awaiting_stock, ready_to_ship -> draft
+
+  OrderManager cancels open shipment drafts and releases reservations
+  in the same transaction when transitioning or rolling back to draft.
+  Confirmation also cancels legacy shipment drafts left on draft orders.
+  InventoryPostingService rejects sale shipments for draft orders.
 
   Forward and backward transitions are separate business rules.
   A reverse transition is not automatically the mirror of forward one.

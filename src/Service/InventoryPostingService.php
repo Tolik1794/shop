@@ -566,9 +566,8 @@ class InventoryPostingService
 	}
 
 	/**
-	 * A sale shipment moves stock out for an order. Once the order is canceled its reservations are
-	 * released and a leftover shipment draft must not be posted, otherwise stock would leave the
-	 * warehouse for an order that no longer exists. Returns to a canceled order stay allowed.
+	 * Orders in draft or canceled status release reservations. A leftover sale shipment draft must
+	 * not move stock for either status. Returns to a canceled order stay allowed.
 	 */
 	private function assertOrderAllowsShipment(InventoryDocument $document): void
 	{
@@ -577,7 +576,10 @@ class InventoryPostingService
 		}
 
 		$order = $document->getOrder();
-		if ($order instanceof Order && $order->getStatus() === OrderStatus::CANCELED) {
+		if ($order?->getStatus() === OrderStatus::DRAFT) {
+			throw new RuntimeException('Cannot post a shipment for a draft order.');
+		}
+		if ($order?->getStatus() === OrderStatus::CANCELED) {
 			throw new RuntimeException('Cannot post a shipment for a canceled order.');
 		}
 	}
