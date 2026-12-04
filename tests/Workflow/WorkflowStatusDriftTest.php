@@ -17,6 +17,10 @@ class WorkflowStatusDriftTest extends TestCase
 			'src/DataFixtures/ProductFixtures.php',
 			'src/DataFixtures/StoreFixtures.php',
 			'src/DataFixtures/UnitFixtures.php',
+			// Owns the feed's active/inactive status, not a workflow document.
+			'src/Manager/ProductFeedManager.php',
+			// Sales channel configuration uses an active/inactive status.
+			'src/Manager/SalesChannelManager.php',
 			// Owns the storefront integration lifecycle status (active/inactive/revoked), not a workflow document.
 			'src/Manager/StorefrontIntegrationManager.php',
 			'src/Manager/TaxAccrualManager.php',

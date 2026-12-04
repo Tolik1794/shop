@@ -36,7 +36,7 @@ class OrderHistoryChangeSetBuilderTest extends KernelTestCase
 
 	public function testBuildsOrderAndEntryChangesWithDecimalNormalization(): void
 	{
-		$currency = $this->persistCurrency('H' . substr(uniqid(), -2), 'History currency');
+		$currency = $this->persistCurrency('H00', 'History currency');
 		$store = $this->persistStore('history-builder-' . uniqid(), $currency);
 		$product = $this->persistProduct($store);
 		$order = $this->orderManager->createDraft($store);
@@ -70,8 +70,9 @@ class OrderHistoryChangeSetBuilderTest extends KernelTestCase
 
 	private function persistCurrency(string $code, string $name): Currency
 	{
-		while ($this->entityManager->find(Currency::class, $code) instanceof Currency) {
-			$code = 'H' . substr(strtoupper(bin2hex(random_bytes(2))), 0, 2);
+		$currency = $this->entityManager->find(Currency::class, $code);
+		if ($currency instanceof Currency) {
+			return $currency;
 		}
 
 		$currency = (new Currency())

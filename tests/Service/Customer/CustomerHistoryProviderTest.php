@@ -76,13 +76,15 @@ class CustomerHistoryProviderTest extends KernelTestCase
 
 	private function persistStore(string $slug): Store
 	{
-		$currency = (new Currency())
-			->setCode($this->uniqueCurrencyCode())
-			->setName('History currency')
-			->setSymbol('$')
-			->setDecimalPlaces(2);
-
-		$this->entityManager->persist($currency);
+		$currency = $this->entityManager->find(Currency::class, 'H00');
+		if (!$currency instanceof Currency) {
+			$currency = (new Currency())
+				->setCode('H00')
+				->setName('History currency')
+				->setSymbol('$')
+				->setDecimalPlaces(2);
+			$this->entityManager->persist($currency);
+		}
 
 		$store = (new Store())
 			->setName($slug)
@@ -112,14 +114,5 @@ class CustomerHistoryProviderTest extends KernelTestCase
 		$this->entityManager->flush();
 
 		return $user;
-	}
-
-	private function uniqueCurrencyCode(): string
-	{
-		do {
-			$code = 'H' . strtoupper(substr(base_convert((string) random_int(36, 1295), 10, 36), -2));
-		} while ($this->entityManager->getRepository(Currency::class)->find($code) instanceof Currency);
-
-		return $code;
 	}
 }

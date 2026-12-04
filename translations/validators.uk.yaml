@@ -39,4 +39,6 @@
 'There is already an account with this nickname': 'Обліковий запис із таким нікнеймом вже існує'
 'There is already an name for this category.': 'Категорія з такою назвою вже існує.'
 'An integration with this name already exists for the store.': 'Інтеграція з такою назвою для цього магазину вже існує.'
+'A product feed with this name already exists for the store.': 'Товарний фід з такою назвою для цього магазину вже існує.'
 'The webhook URL must use HTTPS. In dev, only http://host.docker.internal:3000 is allowed.': 'URL вебхука має використовувати HTTPS. У dev дозволено лише http://host.docker.internal:3000.'
+sales_channel.invalid_token: 'API-токен має містити лише друковані символи без пробілів.'

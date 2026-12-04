@@ -31,6 +31,20 @@ http://localhost:8088
 
 Порт можна змінити через змінну `SHOP_HTTP_PORT`.
 
+### AI agent sandbox
+
+Ізольований контейнер з allowlist-доступом (без `.env` і секретів). Усередині: **Claude Code**, **Codex**, **Grok Build**.
+Усе лежить у `docker/agent/` (включно з локальним станом `.agent-sandbox/`).
+
+```bash
+./docker/agent/agent-shell.sh verify
+ANTHROPIC_API_KEY=... ./docker/agent/agent-shell.sh claude
+OPENAI_API_KEY=...    ./docker/agent/agent-shell.sh codex
+XAI_API_KEY=...       ./docker/agent/agent-shell.sh grok
+```
+
+Деталі: [docker/agent/README.md](docker/agent/README.md).
+
 ### Корисні команди
 
 Перевірити Symfony container:

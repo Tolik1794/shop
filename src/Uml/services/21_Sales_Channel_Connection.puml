@@ -1,0 +1,31 @@
+@startuml
+title Sales channel connection check - stage 2 in progress
+
+actor "Authorized administrator" as User
+participant SalesChannelController as Caller
+participant SalesChannelManager as Manager
+participant SalesChannelConnectionChecker as Checker
+participant SalesChannelProviderRegistry as Registry
+participant PromProvider as Provider
+participant "Prom API" as Prom
+participant ExternalApiRequestRecorder as Recorder
+
+User -> Caller: POST test (CSRF)
+Caller -> Manager: testConnection(channel)
+Manager -> Checker: check(provider, decrypted token, safe context)
+Checker -> Registry: getOrNull(provider)
+Registry --> Checker: provider
+Checker -> Provider: testConnection(token)
+Provider -> Prom: GET /products/list?limit=1
+Prom --> Provider: status + response
+Provider --> Checker: safe result
+Checker -> Recorder: status, duration, safe metadata
+Recorder --> Checker: recorded
+Checker --> Manager: safe result
+Manager --> Caller: safe result
+
+note over Checker, Recorder
+  No credentials or response body are written to the log.
+  The admin action is store-scoped and permission protected.
+end note
+@enduml

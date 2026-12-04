@@ -1,0 +1,26 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ 'product_feed.link.title'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: 'product_feed.link.title'|trans,
+		subtitle: 'product_feed.link.subtitle'|trans
+	}) }}
+{% endblock %}
+
+{% block main_content %}
+	<main class="content">
+		<div class="container-fluid p-0">
+			<div class="alert alert-warning">{{ 'product_feed.link.once'|trans }}</div>
+			<div class="card">
+				<div class="card-header"><h5 class="card-title mb-0">{{ entity.name }}</h5></div>
+				<div class="card-body">
+					<label class="form-label">{{ 'product_feed.link.url'|trans }}</label>
+					<textarea class="form-control font-monospace mb-3" rows="3" readonly>{{ url('product_feed_show', {publicId: entity.publicId, token: token, _locale: 'en'}) }}</textarea>
+					<a class="btn btn-primary" href="{{ path('app_admin_product_feed_index', {store_id: store.id}) }}">{{ 'product_feed.link.done'|trans }}</a>
+				</div>
+			</div>
+		</div>
+	</main>
+{% endblock %}

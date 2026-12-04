@@ -96,6 +96,11 @@ package "13 Storefront integrations" as Storefront {
     entity StorefrontIntegration
 }
 
+package "14 Sales channels" as SalesChannels {
+    entity ProductFeed
+    entity SalesChannel
+}
+
 Store ||--o{ Product
 Store ||--o{ Warehouse
 Store ||--o{ Order
@@ -108,6 +113,8 @@ Store ||--o{ ProductionOrder
 Store ||--o{ StatusHistory
 Store |o--o{ ExternalApiRequestLog
 Store ||--o{ StorefrontIntegration
+Store ||--o{ ProductFeed
+Store ||--o{ SalesChannel
 StorefrontIntegration |o--o{ Order
 
 Currency ||--o{ Store : base currency

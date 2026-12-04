@@ -73,6 +73,105 @@ Do not change lock files unless dependency changes were explicitly requested.
 - After editing styles or JavaScript, run or suggest running `yarn encore dev` inside Docker to recompile assets.
 - Do not run destructive Docker, database, or filesystem commands.
 
+## Isolated AI agent sandbox
+
+This project has a hard-isolated agent environment (`./docker/agent/agent-shell.sh`, image `shop-agent`).
+All agent tooling and local state live under `docker/agent/` (including `docker/agent/.agent-sandbox/`).
+Human setup details: `docker/agent/README.md`. Soft ignore files (`.aiignore`) are not a security boundary.
+
+### How to detect sandbox mode
+
+You are in the agent sandbox when:
+
+- Working directory is `/workspace`, or
+- `AGENTS.md` is readable but `.env`, `.git`, `vendor/`, and `docker-compose.yml` are missing.
+
+In sandbox mode, follow this section in addition to all other project rules.
+
+### What you can see and edit (allowlist)
+
+Live **read-write** mounts (edits persist on the host):
+
+- `src/`, `templates/`, `tests/`, `assets/`
+- `migrations/`, `translations/`, `docs/`
+- `public/images/`
+
+Staged **copies** at start (readable; edits inside the container do **not** reliably persist to the host project root):
+
+- Root meta files such as `AGENTS.md`, `CLAUDE.md`, `README.md`, `PROJECT_OVERVIEW.md`
+- `composer.json`, `composer.lock`, `package.json`, `yarn.lock`, `webpack.config.js`, `phpunit.xml.dist`, `symfony.lock`, `.aiignore`
+- `bin/console` and a snapshot of `config/` **without** secrets (`packages/`, `routes/`, selected config files only)
+
+Agent-local state (gitignored on host, under `docker/agent/.agent-sandbox/`):
+
+- `/home/agent`, `/workspace/.claude`, `/workspace/.codex`, `/workspace/.tmp`
+
+### What you must assume is invisible (deny)
+
+Do not expect, open, or ask to mount:
+
+- `.env`, `.env.*`, `.env.local`, `.env.prod*`
+- `config/secrets/`, keys, dumps, production secrets
+- `.git/` (no history, blame, commit, or push from sandbox)
+- `vendor/`, `node_modules/`, `var/`
+- `docker/`, `docker-compose*.yml`, `docker-compose.prod.yml`
+- `public/uploads/`, `public/media/`
+- Docker socket (`/var/run/docker.sock`)
+- Host home, SSH keys, or other projects
+
+Missing paths are intentional isolation, not a broken workspace. Do not try to bypass isolation (installing tools to reach host Docker, probing for secrets, recreating `.env` from guesses).
+
+### Runtime and network limits
+
+- No access to project Postgres, Redis, or the `shop_php` / `shop_nginx` containers.
+- No PHP application runtime, no Composer vendor autoload, no Node modules in sandbox by default.
+- Outbound HTTPS may work for model APIs; do not use the network to exfiltrate project data.
+- You cannot run `docker compose exec php …` from inside the sandbox.
+
+### How to work in sandbox
+
+1. Treat `/workspace` as a limited source tree. Prefer reading and editing allowlisted **live** paths listed above.
+2. Do not invent secrets, `DATABASE_URL`, or production config. If a task needs env or DB, stop and tell the human to run checks on the host/dev stack.
+3. Do not create fake `.env`, fake `vendor/`, or empty directories named like missing files.
+4. Do not run `composer install`, `yarn install`, or package updates unless the human explicitly asks and provides a non-sandbox environment for it.
+5. Prefer small diffs in `src/`, `templates/`, `tests/`, `assets/`, `translations/`, `docs/` as required by the task.
+6. Migrations: only **new** migration files when the task requires schema change; never edit already committed/executed migrations (same rule as outside sandbox).
+7. After changes, summarize files touched and **suggest** verification commands for the human to run on the host (see below). Do not claim tests passed if you could not run them.
+
+### Verification from sandbox
+
+Inside sandbox you typically **cannot** run full Symfony/PHPUnit checks. Suggest host-side commands instead (human or host agent runs them via project Docker):
+
+```bash
+docker compose exec php php bin/console lint:container
+docker compose exec php php bin/console lint:twig templates
+docker compose exec php php bin/console doctrine:schema:validate
+docker compose exec php vendor/bin/phpunit
+docker compose exec php yarn encore dev
+```
+
+If you only changed translations, also suggest:
+
+```bash
+docker compose exec php php bin/console debug:translation uk --domain=messages --only-missing
+```
+
+Never run destructive DB commands (`doctrine:migrations:migrate` without dry-run, drops, fixtures reload) unless the human explicitly approves on the host.
+
+### Host vs sandbox responsibility
+
+| Concern | Sandbox agent | Host / `shop_php` |
+|---|---|---|
+| Read/edit application code | Yes (allowlist) | Yes |
+| See `.env` / secrets | No | Yes (dev only) |
+| `vendor/bin/phpunit`, `bin/console` | No (suggest only) | Yes |
+| Git history / commit / push | No | Yes, if human asks |
+| Network to project DB | No | Yes |
+
+### Extending visible files
+
+Do not mount extra secrets. If a task needs another **editable** host path, the human must add a **directory** `:rw` bind in `docker/agent/docker-compose.yml` (or place the file under an already mounted rw tree). Do not use single-file Docker binds for new root files (Docker Desktop may create a directory with that name). Details: `docker/agent/README.md`.
+
 ## General coding rules
 
 - Prefer small, isolated changes.

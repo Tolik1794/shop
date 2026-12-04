@@ -309,11 +309,15 @@ class StockReservationServiceTest extends KernelTestCase
 
 	private function createOrderEntryAndStock(string $quantityOnHand, string $reservedQuantity, string $entryQuantity, bool $allowBackorders = false): array
 	{
-		$currency = (new Currency())
-			->setCode($this->uniqueCurrencyCode('R'))
-			->setName('Reservation currency')
-			->setSymbol('R')
-			->setDecimalPlaces(2);
+		$currency = $this->entityManager->find(Currency::class, 'R00');
+		if (!$currency instanceof Currency) {
+			$currency = (new Currency())
+				->setCode('R00')
+				->setName('Reservation currency')
+				->setSymbol('R')
+				->setDecimalPlaces(2);
+			$this->entityManager->persist($currency);
+		}
 		$store = (new Store())
 			->setName('Reservation store ' . uniqid())
 			->setSlug('reservation-store-' . uniqid())
@@ -366,7 +370,6 @@ class StockReservationServiceTest extends KernelTestCase
 			->setQuantityOnHand($quantityOnHand)
 			->setReservedQuantity($reservedQuantity);
 
-		$this->entityManager->persist($currency);
 		$this->entityManager->persist($store);
 		$this->entityManager->persist($warehouse);
 		$this->entityManager->persist($category);
@@ -378,14 +381,5 @@ class StockReservationServiceTest extends KernelTestCase
 		$this->entityManager->flush();
 
 		return [$orderEntry, $warehouseStock];
-	}
-
-	private function uniqueCurrencyCode(string $prefix): string
-	{
-		do {
-			$code = $prefix . str_pad(strtoupper(base_convert((string) random_int(0, 1295), 10, 36)), 2, '0', STR_PAD_LEFT);
-		} while ($this->entityManager->getRepository(Currency::class)->find($code) instanceof Currency);
-
-		return $code;
 	}
 }

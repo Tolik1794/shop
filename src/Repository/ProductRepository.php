@@ -86,6 +86,21 @@ class ProductRepository extends ServiceEntityRepository
 		return $qb;
 	}
 
+	/**
+	 * One keyset page of storefront-visible products with id greater than $afterId.
+	 *
+	 * @return Product[]
+	 */
+	public function findStorefrontBatch(Store $store, int $afterId, int $limit): array
+	{
+		return $this->createStorefrontListQB($store)
+			->andWhere('product.id > :afterId')
+			->setParameter('afterId', $afterId)
+			->setMaxResults($limit)
+			->getQuery()
+			->getResult();
+	}
+
 	public function findOneStorefront(Store $store, string $publicId): ?Product
 	{
 		return $this->createQueryBuilder('product')

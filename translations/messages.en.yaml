@@ -34,6 +34,7 @@ admin:
     exchange_rates: 'Exchange rates'
     external_api_requests: 'External API requests'
     storefront_integrations: 'Storefront integrations'
+    product_feeds: 'Product feeds'
     discounts: 'Discounts'
     legal_entities: 'Legal entities'
     tax_control: 'Tax control'
@@ -535,6 +536,10 @@ admin:
       description: 'Description'
       seo_title: 'SEO title'
       seo_description: 'SEO description'
+      brand: 'Brand'
+      brand_help: 'Manufacturer or trademark. Exported to marketplaces as the vendor.'
+      barcode: 'Barcode'
+      barcode_help: 'EAN/UPC or internal barcode. Exported to marketplaces.'
     images:
       title: 'Images'
       add: 'Add images'
@@ -1450,6 +1455,32 @@ external_api_request:
     response_body: 'Copy response body'
     metadata: 'Copy metadata'
 
+product_feed:
+  title: 'Product feeds'
+  subtitle: 'Secret links that export this store catalog to marketplaces in YML/XML format.'
+  empty: 'No product feeds configured.'
+  field:
+    name: 'Name'
+    status: 'Status'
+    last_fetched_at: 'Last fetched'
+  help:
+    name: 'For your own reference, for example the marketplace this link is given to.'
+  status:
+    active: 'Active'
+    inactive: 'Disabled'
+  action:
+    new: 'New product feed'
+    rotate: 'Replace link'
+    enable: 'Enable'
+    disable: 'Disable'
+  confirm:
+    rotate: 'Replace the link? The current link stops working immediately and must be updated on the marketplace.'
+  link:
+    title: 'Product feed link'
+    subtitle: 'Copy the link now. It cannot be shown again.'
+    once: 'The link is shown only once. Anyone who has it can read the catalog, prices and stock of this store.'
+    url: 'Feed link'
+    done: 'I have saved the link'
 storefront:
   integration:
     title: 'Storefront integrations'
@@ -1488,3 +1519,27 @@ storefront:
       access_token: 'Access token'
       webhook_secret: 'Webhook signing secret'
       done: 'I have saved the credentials'
+sales_channel:
+    title: Sales channels
+    new: New sales channel
+    empty: No sales channels configured.
+    field:
+        name: Name
+        provider: Marketplace
+        status: Status
+        credentials: API token
+        token: API token
+    help:
+        token: Enter a token to set or replace it. Leave blank to keep the current token.
+    status:
+        active: Active
+        inactive: Inactive
+    action:
+        test: Test connection
+    token_set: Configured
+    token_missing: Not configured
+    invalid_token: The API token must contain only printable characters without spaces.
+    message:
+        duplicate: A sales channel with this name already exists for the store.
+        connected: Connection successful.
+        connection_failed: Connection failed. Check the token, its permissions and the external request log.

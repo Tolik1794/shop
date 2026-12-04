@@ -97,7 +97,7 @@ class WarehouseStockServiceTest extends KernelTestCase
 
 	private function createWarehouseAndProduct(bool $allowBackorders = false): array
 	{
-		$currencyCode = 'W' . substr(uniqid(), -2);
+		$currencyCode = 'W00';
 		$currency = $this->entityManager->getRepository(Currency::class)->find($currencyCode);
 
 		if (!$currency instanceof Currency) {
@@ -147,14 +147,5 @@ class WarehouseStockServiceTest extends KernelTestCase
 		$this->entityManager->flush();
 
 		return [$warehouse, $product];
-	}
-
-	private function uniqueCurrencyCode(string $prefix): string
-	{
-		do {
-			$code = $prefix . str_pad(strtoupper(base_convert((string) random_int(0, 1295), 10, 36)), 2, '0', STR_PAD_LEFT);
-		} while ($this->entityManager->getRepository(Currency::class)->find($code) instanceof Currency);
-
-		return $code;
 	}
 }

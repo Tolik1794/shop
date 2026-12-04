@@ -40,7 +40,7 @@ class OrderCommentManagerTest extends KernelTestCase
 
 	public function testCommentLifecycleCreatesAppendOnlyHistory(): void
 	{
-		$currency = $this->persistCurrency($this->uniqueCurrencyCode(), 'Comment currency');
+		$currency = $this->persistCurrency('M00', 'Comment currency');
 		$store = $this->persistStore('order-comment-' . uniqid(), $currency);
 		$author = $this->persistUser('order-comment-author-' . uniqid() . '@example.com');
 		$order = $this->orderManager->createDraft($store);
@@ -77,7 +77,7 @@ class OrderCommentManagerTest extends KernelTestCase
 
 	public function testCreateStoresTypeAndImportance(): void
 	{
-		$currency = $this->persistCurrency($this->uniqueCurrencyCode(), 'Comment currency');
+		$currency = $this->persistCurrency('M00', 'Comment currency');
 		$store = $this->persistStore('order-comment-type-' . uniqid(), $currency);
 		$author = $this->persistUser('order-comment-type-author-' . uniqid() . '@example.com');
 		$order = $this->orderManager->createDraft($store);
@@ -96,7 +96,7 @@ class OrderCommentManagerTest extends KernelTestCase
 
 	public function testCountUnreadByOrdersRespectsAuthorRelevanceImportanceAndReadState(): void
 	{
-		$currency = $this->persistCurrency($this->uniqueCurrencyCode(), 'Comment currency');
+		$currency = $this->persistCurrency('M00', 'Comment currency');
 		$store = $this->persistStore('order-comment-unread-' . uniqid(), $currency);
 		$author = $this->persistUser('order-comment-unread-author-' . uniqid() . '@example.com');
 		$reader = $this->persistUser('order-comment-unread-reader-' . uniqid() . '@example.com');
@@ -132,17 +132,13 @@ class OrderCommentManagerTest extends KernelTestCase
 		self::assertSame(1, $afterNew[$orderId] ?? 0);
 	}
 
-	private function uniqueCurrencyCode(): string
-	{
-		do {
-			$code = 'M' . strtoupper(substr(base_convert((string) random_int(36, 1295), 10, 36), -2));
-		} while ($this->entityManager->getRepository(Currency::class)->find($code) instanceof Currency);
-
-		return $code;
-	}
-
 	private function persistCurrency(string $code, string $name): Currency
 	{
+		$currency = $this->entityManager->find(Currency::class, $code);
+		if ($currency instanceof Currency) {
+			return $currency;
+		}
+
 		$currency = (new Currency())
 			->setCode($code)
 			->setName($name)

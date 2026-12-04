@@ -162,7 +162,7 @@ class RecipePriceCalculatorTest extends KernelTestCase
 
 	private function persistStore(): Store
 	{
-		$code = 'W' . substr(uniqid(), -2);
+		$code = 'W00';
 		$currency = $this->entityManager->getRepository(Currency::class)->find($code);
 
 		if (!$currency instanceof Currency) {

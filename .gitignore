@@ -33,3 +33,6 @@ yarn-error.log
 ###< phpunit/phpunit ###
 
 .DS_Store
+
+# AI agent sandbox local state (auth/session/cache — never commit)
+/docker/agent/.agent-sandbox/

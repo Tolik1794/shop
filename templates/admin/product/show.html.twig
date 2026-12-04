@@ -34,6 +34,14 @@
                 <td>{{ entity.code }}</td>
             </tr>
             <tr>
+                <th>{{ 'admin.product.fields.brand'|trans }}</th>
+                <td>{{ entity.brand ?: '—' }}</td>
+            </tr>
+            <tr>
+                <th>{{ 'admin.product.fields.barcode'|trans }}</th>
+                <td>{{ entity.barcode ?: '—' }}</td>
+            </tr>
+            <tr>
                 <th>{{ 'Category'|trans }}</th>
                 <td>{{ entity.category }}</td>
             </tr>

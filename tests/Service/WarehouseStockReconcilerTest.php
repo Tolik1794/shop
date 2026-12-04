@@ -94,7 +94,11 @@ class WarehouseStockReconcilerTest extends KernelTestCase
 	private function createStockAndLine(string $storedQuantity): array
 	{
 		$suffix = substr(uniqid(), -8);
-		$currency = (new Currency())->setCode($this->uniqueCurrencyCode())->setName('Currency')->setSymbol('C')->setDecimalPlaces(2);
+		$currency = $this->entityManager->find(Currency::class, 'Z00');
+		if (!$currency instanceof Currency) {
+			$currency = (new Currency())->setCode('Z00')->setName('Currency')->setSymbol('C')->setDecimalPlaces(2);
+			$this->entityManager->persist($currency);
+		}
 		$store = (new Store())->setName('Store ' . $suffix)->setSlug('store-' . $suffix)->setPhone('+380000000000')->setEmail($suffix . '@example.com')->setBaseCurrency($currency);
 		$warehouse = (new Warehouse())->setStore($store)->setName('Warehouse ' . $suffix);
 		$category = (new Category())->setStore($store)->setName('Category ' . $suffix)->setLevel(1);
@@ -105,7 +109,7 @@ class WarehouseStockReconcilerTest extends KernelTestCase
 		$line = (new InventoryDocumentLine())->setProduct($product)->setWarehouse($warehouse)->setDirection(InventoryDirection::OUT)->setQuantity('1.0000');
 		$document->addLine($line);
 
-		foreach ([$currency, $store, $warehouse, $category, $unit, $product, $stock, $document] as $entity) {
+		foreach ([$store, $warehouse, $category, $unit, $product, $stock, $document] as $entity) {
 			$this->entityManager->persist($entity);
 		}
 		$this->entityManager->flush();
@@ -147,14 +151,5 @@ class WarehouseStockReconcilerTest extends KernelTestCase
 		$this->entityManager->persist($movement);
 
 		return $movement;
-	}
-
-	private function uniqueCurrencyCode(): string
-	{
-		do {
-			$code = 'Z' . str_pad(strtoupper(base_convert((string) random_int(0, 1295), 10, 36)), 2, '0', STR_PAD_LEFT);
-		} while ($this->entityManager->getRepository(Currency::class)->find($code) instanceof Currency);
-
-		return $code;
 	}
 }

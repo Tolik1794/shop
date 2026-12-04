@@ -81,6 +81,8 @@ final class MenuBuilder
 		$this->addSidebarLink($catalog, 'product.view', 'admin.menu.products', 'admin_product_index', $routeParameters, 'fa-box-open');
 		$this->addSidebarLink($catalog, 'category.manage', 'admin.menu.categories', 'admin_category_index', $routeParameters, 'fa-layer-group');
 		$this->addSidebarLink($catalog, 'unit.manage', 'admin.menu.units', 'app_admin_unit_index', $routeParameters, 'fa-ruler-combined');
+		$this->addSidebarLink($catalog, 'product_feed.view', 'admin.menu.product_feeds', 'app_admin_product_feed_index', $routeParameters, 'fa-rss');
+		$this->addSidebarLink($catalog, 'sales_channel.view', 'sales_channel.title', 'app_admin_sales_channel_index', $routeParameters, 'fa-store');
 		$this->addSidebarGroup($menu, $catalog);
 
 		$system = $this->createSidebarGroup('admin.menu.system', 'fa-gears', 'menu-system');

@@ -33,6 +33,14 @@ class Product
     #[ORM\Column(length: 255)]
     private ?string $code = null;
 
+    /** Manufacturer or trademark; exported to marketplace product feeds as the vendor. */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $brand = null;
+
+    /** EAN/UPC or internal barcode; exported to marketplace product feeds. */
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $barcode = null;
+
     /** URL-friendly identifier, unique within the store. */
     #[ORM\Column(length: 255)]
     private ?string $slug = null;
@@ -200,6 +208,30 @@ class Product
     public function setCode(string $code): self
     {
         $this->code = $code;
+
+        return $this;
+    }
+
+    public function getBrand(): ?string
+    {
+        return $this->brand;
+    }
+
+    public function setBrand(?string $brand): self
+    {
+        $this->brand = $brand;
+
+        return $this;
+    }
+
+    public function getBarcode(): ?string
+    {
+        return $this->barcode;
+    }
+
+    public function setBarcode(?string $barcode): self
+    {
+        $this->barcode = $barcode;
 
         return $this;
     }

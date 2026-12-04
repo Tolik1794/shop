@@ -46,6 +46,14 @@ class CategoryRepository extends ServiceEntityRepository
 			->orderBy('category.id', 'ASC');
 	}
 
+	/**
+	 * @return Category[]
+	 */
+	public function findAllStorefront(Store $store): array
+	{
+		return $this->createStorefrontListQB($store)->getQuery()->getResult();
+	}
+
 	public function findOneStorefront(Store $store, string $publicId): ?Category
 	{
 		return $this->createStorefrontListQB($store)

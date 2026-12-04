@@ -1,0 +1,70 @@
+@startuml
+
+title Shop database - Sales channels and product feeds
+
+!include ./_common.puml
+
+enum ActiveStatusEnum {
+    active
+    inactive
+    deleted
+}
+
+entity ProductFeed {
+    * id: int
+    --
+    * publicId: string(32) <<unique>>
+    * name: string(255)
+    * status: ActiveStatusEnum
+    * tokenHash: string(64) <<sha256>>
+    lastFetchedAt: DateTimeImmutable?
+    * createdAt: DateTimeImmutable
+    * updatedAt: DateTimeImmutable
+    * store: Store
+    createdBy: User?
+    updatedBy: User?
+}
+
+entity SalesChannel {
+    * id: int
+    * version: int <<optimistic lock>>
+    * store: Store
+    * name: string(255)
+    * provider: string(32)
+    * status: ActiveStatusEnum
+    encryptedToken: text?
+    * createdAt: DateTimeImmutable
+    * updatedAt: DateTimeImmutable
+}
+
+Store ||--o{ SalesChannel : connects marketplace
+ActiveStatusEnum ||--o{ SalesChannel : status
+note right of SalesChannel
+  Unique: (store_id, name)
+  Token is encrypted at rest.
+end note
+
+ActiveStatusEnum ||--o{ ProductFeed : status
+Store ||--o{ ProductFeed : exports catalog through
+User |o--o{ ProductFeed : creates/updates
+
+note right of ProductFeed
+  Unique:
+  publicId
+  (store_id, name)
+
+  A secret public URL that exports the Store's sellable
+  catalog as a YML/XML feed for marketplaces:
+  GET /feed/<publicId>/<token>.xml
+
+  Only the SHA-256 hash of the 256-bit random token is stored.
+  The plaintext link is shown once; replacing it invalidates
+  the previous link immediately.
+
+  status uses active/inactive only. An inactive feed
+  answers 404 without changing its link.
+
+  lastFetchedAt is telemetry, updated at most once per minute.
+end note
+
+@enduml

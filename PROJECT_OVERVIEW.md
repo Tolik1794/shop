@@ -36,6 +36,8 @@ An internal, multi-store shop administration system and the **system of record**
 
 **Storefront API v1** (`/api/storefront/v1`) — server-to-server contract for client sites: per-store Bearer-token auth; catalog sync via transactional outbox, HMAC-signed webhook signal, cursor-based change feed, and full snapshot; exact customer lookup; checkout preview with an authoritative pricing fingerprint; idempotent order creation (creates a draft, no stock reserved until a manager confirms); read-only delivery lookups. Errors follow RFC 9457 problem+json.
 
+**Product feeds** — per-store secret URLs (`/feed/{publicId}/{token}.xml`) that export the sellable catalog, prices and stock as a YML/XML feed for marketplaces (Prom, Rozetka) and price aggregators.
+
 **Multi-store & access control** — stores with legal entities; permission-based RBAC (stable permission codes, user groups, individual allow/deny, per-store assignment) enforced in controllers, services, and UI.
 
 **Cross-cutting** — optimistic locking plus row-level concurrency guards on all mutable business documents; status history; external API request log; Sentry observability; UI in English with Ukrainian translations.

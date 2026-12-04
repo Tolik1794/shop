@@ -95,6 +95,8 @@ entity Product {
     * publicId: string(32) <<unique>>
     * name: string(255)
     * code: string(255)
+    brand: string(255)?
+    barcode: string(64)?
     * slug: string(255)
     shortDescription: text?
     description: text?
@@ -270,6 +272,9 @@ note right of Product
   publicId, slug, descriptions, SEO fields and images are exposed
   to the storefront API. revision is bumped on every save for
   change-based sync.
+
+  brand and barcode are optional and are exported to marketplace
+  product feeds as vendor and barcode.
 
   unit is a reference to Unit to avoid inconsistent text values like:
   шт, шт., штук, pcs.

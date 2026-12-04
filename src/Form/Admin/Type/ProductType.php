@@ -30,6 +30,7 @@ use Symfony\Component\Form\FormInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\All;
 use Symfony\Component\Validator\Constraints\File;
+use Symfony\Component\Validator\Constraints\Length;
 
 class ProductType extends AbstractType
 {
@@ -45,6 +46,18 @@ class ProductType extends AbstractType
         $builder
             ->add('name')
             ->add('code')
+	        ->add('brand', TextType::class, [
+		        'required' => false,
+		        'label' => 'admin.product.fields.brand',
+		        'help' => 'admin.product.fields.brand_help',
+		        'constraints' => [new Length(max: 255)],
+	        ])
+	        ->add('barcode', TextType::class, [
+		        'required' => false,
+		        'label' => 'admin.product.fields.barcode',
+		        'help' => 'admin.product.fields.barcode_help',
+		        'constraints' => [new Length(max: 64)],
+	        ])
 	        ->add('unit', EntityType::class, [
 		        'query_builder' => fn(UnitRepository $repository)
 		            => $repository->findAvailableByStoreQB($product->getStore()),

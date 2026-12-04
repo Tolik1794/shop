@@ -1,0 +1,31 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ 'product_feed.title'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: 'product_feed.action.new'|trans,
+		subtitle: 'product_feed.subtitle'|trans
+	}) }}
+{% endblock %}
+
+{% block main_content %}
+	<main class="content">
+		<div class="container-fluid p-0">
+			{{ form_start(form) }}
+			<div class="card">
+				<div class="card-header"><h5 class="card-title mb-0">{{ 'product_feed.action.new'|trans }}</h5></div>
+				<div class="card-body">
+					{{ form_errors(form) }}
+					{{ form_row(form.name) }}
+					{{ form_widget(form._token) }}
+				</div>
+			</div>
+			{{ include('admin/_components/_form_actions.html.twig', {
+				cancel_url: path('app_admin_product_feed_index', {store_id: store.id}),
+				save_and_continue: false
+			}) }}
+			{{ form_end(form, {render_rest: false}) }}
+		</div>
+	</main>
+{% endblock %}

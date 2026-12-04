@@ -1,0 +1,62 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+
+{% block title %}{{ 'product_feed.title'|trans }}{% endblock %}
+
+{% block navbar_breadcrumb %}
+	{{ include('admin/_components/_navbar_header.html.twig', {
+		title: 'product_feed.title'|trans, help_topic: 'product-feeds',
+		subtitle: 'product_feed.subtitle'|trans
+	}) }}
+{% endblock %}
+
+{% block main_content %}
+	<main class="content">
+		<div class="container-fluid p-0">
+			{{ include('admin/_components/_quick_action_flashes.html.twig') }}
+			<div class="card">
+				<div class="card-header d-flex align-items-center gap-2">
+					<h5 class="card-title mb-0 me-auto">{{ 'product_feed.title'|trans }}</h5>
+					{% if is_granted('product_feed.manage') %}
+						<a class="btn btn-primary btn-sm" href="{{ path('app_admin_product_feed_new', {store_id: store.id}) }}">
+							<i class="fa-solid fa-plus me-1"></i>{{ 'admin.common.new'|trans }}
+						</a>
+					{% endif %}
+				</div>
+				<div class="table-responsive">
+					<table class="table table-hover mb-0">
+						<thead><tr>
+							<th>{{ 'product_feed.field.name'|trans }}</th>
+							<th>{{ 'product_feed.field.status'|trans }}</th>
+							<th>{{ 'product_feed.field.last_fetched_at'|trans }}</th>
+							<th class="text-end">{{ 'admin.common.actions'|trans }}</th>
+						</tr></thead>
+						<tbody>
+						{% for entity in feeds %}
+							<tr>
+								<td class="fw-semibold">{{ entity.name }}</td>
+								<td><span class="badge {{ entity.active ? 'bg-success' : 'bg-secondary' }}">{{ ('product_feed.status.' ~ entity.status.value)|trans }}</span></td>
+								<td class="text-muted text-nowrap">{{ entity.lastFetchedAt ? entity.lastFetchedAt|date('Y-m-d H:i') : '—' }}</td>
+								<td class="text-end text-nowrap">
+									{% if is_granted('product_feed.manage') %}
+										<form class="d-inline" method="post" action="{{ path('app_admin_product_feed_rotate', {store_id: store.id, id: entity.id}) }}" onsubmit="return confirm('{{ 'product_feed.confirm.rotate'|trans|e('js') }}');">
+											<input type="hidden" name="_token" value="{{ csrf_token('rotate_product_feed_' ~ entity.id) }}">
+											<button class="btn btn-outline-secondary btn-sm" type="submit">{{ 'product_feed.action.rotate'|trans }}</button>
+										</form>
+										<form class="d-inline" method="post" action="{{ path('app_admin_product_feed_status', {store_id: store.id, id: entity.id}) }}">
+											<input type="hidden" name="_token" value="{{ csrf_token('status_product_feed_' ~ entity.id) }}">
+											<input type="hidden" name="status" value="{{ entity.active ? 'inactive' : 'active' }}">
+											<button class="btn btn-sm {{ entity.active ? 'btn-outline-danger' : 'btn-outline-success' }}" type="submit">{{ (entity.active ? 'product_feed.action.disable' : 'product_feed.action.enable')|trans }}</button>
+										</form>
+									{% endif %}
+								</td>
+							</tr>
+						{% else %}
+							<tr><td colspan="4" class="text-center text-muted py-4">{{ 'product_feed.empty'|trans }}</td></tr>
+						{% endfor %}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</main>
+{% endblock %}

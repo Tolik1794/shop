@@ -21,6 +21,10 @@ services:
             - '../src/Entity/'
             - '../src/Kernel.php'
 
+    App\Controller\Admin\SalesChannelController:
+        arguments:
+            $profiler: '@?profiler'
+
     app.menu_builder:
         class: App\Menu\MenuBuilder
         arguments:
