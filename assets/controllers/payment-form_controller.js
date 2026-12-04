@@ -13,6 +13,8 @@ export default class extends Controller {
     ]
 
     connect() {
+        this.directionChosen = this.directionTarget.value !== ''
+        this.suggestedAmount = this.amountTarget.value
         this.toggle()
         this.bindDocumentDefaults()
     }
@@ -101,13 +103,38 @@ export default class extends Controller {
     }
 
     applyDocumentDefaults(defaults) {
+        this.documentDefaults = defaults
         if (!defaults) {
             return
         }
 
-        this.setSelectValue(this.directionTarget, defaults.direction)
+        if (!this.directionChosen) {
+            this.setSelectValue(this.directionTarget, defaults.direction)
+        }
+
         this.setSelectValue(this.currencyTarget, defaults.currency)
-        this.amountTarget.value = defaults.amount || ''
+        this.updateSuggestedAmount()
+    }
+
+    selectDirection() {
+        this.directionChosen = true
+        this.updateSuggestedAmount()
+    }
+
+    updateSuggestedAmount() {
+        const document = this.selectedDocumentType() === 'order' ? this.orderTarget : this.purchaseTarget
+        if (!document.value || !this.documentDefaults) {
+            return
+        }
+
+        if (this.amountTarget.value !== '' && this.amountTarget.value !== this.suggestedAmount) {
+            return
+        }
+
+        this.suggestedAmount = this.directionTarget.value === this.documentDefaults.direction
+            ? this.documentDefaults.amount || ''
+            : ''
+        this.amountTarget.value = this.suggestedAmount
     }
 
     setSelectValue(select, value) {
@@ -118,9 +145,7 @@ export default class extends Controller {
         select.value = value
 
         if (window.$ && window.$(select).data('select2')) {
-            window.$(select).trigger('change')
-        } else {
-            select.dispatchEvent(new Event('change', {bubbles: true}))
+            window.$(select).trigger('change.select2')
         }
     }
 }

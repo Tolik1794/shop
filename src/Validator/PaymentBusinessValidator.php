@@ -10,12 +10,14 @@ use App\Service\Payment\OrderPaymentEligibilityService;
 use App\Service\Payment\PaymentAmountLimitService;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 class PaymentBusinessValidator
 {
 	public function __construct(
 		private readonly PaymentAmountLimitService $paymentAmountLimitService,
 		private readonly OrderPaymentEligibilityService $orderPaymentEligibilityService,
+		private readonly TranslatorInterface $translator,
 	)
 	{
 	}
@@ -38,11 +40,11 @@ class PaymentBusinessValidator
 		}
 
 		if (($violation = $this->orderPaymentEligibilityService->violation($payment)) !== null) {
-			$form->addError(new FormError($violation));
+			$form->addError(new FormError($this->translator->trans($violation)));
 		}
 
 		if (($violation = $this->paymentAmountLimitService->violation($payment)) !== null) {
-			$error = new FormError($violation);
+			$error = new FormError($this->translator->trans($violation));
 			if ($form->has('amount')) {
 				$form->get('amount')->addError($error);
 			} else {

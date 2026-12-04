@@ -26,6 +26,7 @@ use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\GreaterThan;
+use Symfony\Component\Validator\Constraints\NotNull;
 
 class PaymentType extends AbstractType
 {
@@ -42,15 +43,27 @@ class PaymentType extends AbstractType
 		$store = $options['store'];
 		$payment = $builder->getData();
 		$lockPrefilledDocumentFields = $options['lock_prefilled_document_fields'];
+		$documentType = $this->documentType($payment);
 
 		$builder
 			->add('direction', EnumType::class, [
 				'class' => PaymentDirectionEnum::class,
 				'choice_label' => fn (PaymentDirectionEnum $choice): string => $choice->value,
 				'disabled' => $lockPrefilledDocumentFields,
+				...($documentType === null && !$lockPrefilledDocumentFields ? [
+					'data' => null,
+					'placeholder' => 'Select payment direction',
+				] : []),
+				'constraints' => [new NotNull(message: 'Select direction.')],
+				'setter' => static function (Payment $payment, ?PaymentDirectionEnum $direction): void {
+					if ($direction !== null) {
+						$payment->setDirection($direction);
+					}
+				},
 				'attr' => [
 					'class' => 'select2',
 					'data-payment-form-target' => 'direction',
+					'data-action' => 'change->payment-form#selectDirection',
 				],
 			])
 			->add('type', EnumType::class, [
@@ -96,7 +109,7 @@ class PaymentType extends AbstractType
 				'expanded' => true,
 				'mapped' => false,
 				'required' => false,
-				'data' => $this->documentType($payment),
+				'data' => $documentType,
 				'placeholder_attr' => [
 					'data-payment-form-target' => 'documentType',
 					'data-action' => 'change->payment-form#toggle',

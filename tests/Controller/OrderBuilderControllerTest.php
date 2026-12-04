@@ -47,6 +47,7 @@ use App\Enum\TaxSystemEnum;
 use DateTime;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Response;
@@ -549,6 +550,93 @@ class OrderBuilderControllerTest extends WebTestCase
 			'order_payment_action=refund',
 			$this->client->getCrawler()->selectLink('Add outgoing refund')->link()->getUri(),
 		);
+	}
+
+	public function testManualOrderRefundPersistsAsOutgoingAndReducesNetPaidAmount(): void
+	{
+		$this->client->loginUser($this->createUser('manual-refund-' . uniqid() . '@example.com'));
+		$store = $this->createStore('manual-refund-' . uniqid());
+		$order = $this->createOrder($store, 'SO-' . uniqid(), OrderStatus::CONFIRMED, PaymentStatusEnum::PARTIALLY_PAID);
+		$incomingPayment = (new Payment())
+			->setStore($store)
+			->setOrder($order)
+			->setCurrency($store->getBaseCurrency())
+			->setAmount('50.0000')
+			->setAmountBase('50.0000');
+		$this->entityManager->persist($incomingPayment);
+		$this->entityManager->flush();
+
+		$this->submitManualOrderPayment($order, 'outgoing');
+
+		self::assertResponseRedirects();
+		$entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		$entityManager->clear();
+		$refund = $entityManager->getRepository(Payment::class)->findOneBy([
+			'order' => $order->getId(),
+			'direction' => PaymentDirectionEnum::OUTGOING,
+		]);
+		self::assertInstanceOf(Payment::class, $refund);
+		self::assertSame(PaymentDirectionEnum::OUTGOING, $refund->getDirection());
+		self::assertSame('10.0000', $refund->getAmount());
+		self::assertSame('10.0000', $refund->getAmountBase());
+		self::assertSame('40.0000', $refund->getOrder()?->getPaidAmountBase());
+		self::assertSame(2, $entityManager->getRepository(Payment::class)->count(['order' => $order->getId()]));
+	}
+
+	#[DataProvider('invalidManualPaymentDirections')]
+	public function testManualOrderPaymentRejectsInvalidDirection(
+		OrderStatus $status,
+		string $direction,
+		string $message,
+	): void
+	{
+		$this->client->loginUser($this->createUser('manual-payment-rejected-' . uniqid() . '@example.com'));
+		$store = $this->createStore('manual-payment-rejected-' . uniqid());
+		$order = $this->createOrder($store, 'SO-' . uniqid(), $status);
+
+		$this->submitManualOrderPayment($order, $direction);
+
+		self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+		self::assertSelectorTextContains('form[name="payment"]', $message);
+		self::assertSelectorExists(sprintf('#payment_direction option[value="%s"][selected]', $direction));
+		$entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		self::assertSame(0, $entityManager->getRepository(Payment::class)->count(['order' => $order->getId()]));
+	}
+
+	public static function invalidManualPaymentDirections(): iterable
+	{
+		yield 'refund on unpaid order' => [
+			OrderStatus::CONFIRMED,
+			'outgoing',
+			'Refund amount cannot exceed net paid order amount.',
+		];
+		yield 'incoming on canceled order' => [
+			OrderStatus::CANCELED,
+			'incoming',
+			'Order payments are allowed only after draft and before cancellation.',
+		];
+		yield 'empty direction' => [OrderStatus::CONFIRMED, '', 'Select direction.'];
+	}
+
+	private function submitManualOrderPayment(Order $order, string $direction): void
+	{
+		$url = sprintf('/admin/store/%d/payment/new', $order->getStore()->getId());
+		$crawler = $this->client->request('GET', $url);
+		self::assertResponseIsSuccessful();
+		self::assertSelectorExists('#payment_direction option[value=""]');
+		self::assertSelectorNotExists('#payment_direction option[value="incoming"][selected]');
+
+		$this->client->request('POST', $url, ['payment' => [
+			'direction' => $direction,
+			'type' => 'cash',
+			'amount' => '10.0000',
+			'paidAt' => '2026-05-18T10:00',
+			'currency' => $order->getCurrency()?->getCode(),
+			'documentType' => 'order',
+			'order' => (string) $order->getId(),
+			'idempotencyKey' => $crawler->filter('#payment_idempotencyKey')->attr('value'),
+			'_token' => $crawler->filter('#payment__token')->attr('value'),
+		]]);
 	}
 
 	public function testOrderQuickStatusActionReturnsHistoryAndPaymentsFragments(): void
