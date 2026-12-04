@@ -24,6 +24,7 @@ use App\Enum\ProductKindEnum;
 use App\Exception\StockOperationException;
 use App\Manager\UserManager;
 use App\Service\Concurrency\ConcurrencyGuard;
+use App\Service\Order\OrderEntryProgressCalculator;
 use App\Service\Order\StockReplenishmentQueue;
 use App\Service\Pricing\AutoCatalogPriceUpdater;
 use App\Service\Pricing\MarkupPricingService;
@@ -47,6 +48,7 @@ class InventoryPostingService
 		private readonly StockReplenishmentQueue $replenishmentQueue,
 		private readonly MarkupPricingService $markupPricingService,
 		private readonly AutoCatalogPriceUpdater $autoCatalogPriceUpdater,
+		private readonly OrderEntryProgressCalculator $entryProgressCalculator,
 	)
 	{
 	}
@@ -576,11 +578,36 @@ class InventoryPostingService
 		}
 
 		$order = $document->getOrder();
-		if ($order?->getStatus() === OrderStatus::DRAFT) {
+		if (!$order instanceof Order) {
+			return;
+		}
+
+		if ($order->getStatus() === OrderStatus::DRAFT) {
 			throw new RuntimeException('Cannot post a shipment for a draft order.');
 		}
-		if ($order?->getStatus() === OrderStatus::CANCELED) {
+		if ($order->getStatus() === OrderStatus::CANCELED) {
 			throw new RuntimeException('Cannot post a shipment for a canceled order.');
+		}
+
+		$entries = [];
+		$requested = [];
+		foreach ($document->getLines() as $line) {
+			$entry = $line->getOrderEntry();
+			if (!$entry instanceof OrderEntry || $entry->getOrder() !== $order) {
+				throw new RuntimeException('Shipment lines must be linked to a position from the same order.');
+			}
+
+			$key = spl_object_id($entry);
+			$entries[$key] = $entry;
+			$requested[$key] = ($requested[$key] ?? 0.0) + $this->numberValue($line->getQuantity());
+		}
+
+		$this->concurrencyGuard->lockAll($entries);
+		foreach ($entries as $key => $entry) {
+			$remaining = (float) $this->entryProgressCalculator->calculate($entry)->remaining;
+			if ($requested[$key] > $remaining + 0.00005) {
+				throw new RuntimeException('Requested shipment quantity cannot exceed the remaining quantity of a position.');
+			}
 		}
 	}
 

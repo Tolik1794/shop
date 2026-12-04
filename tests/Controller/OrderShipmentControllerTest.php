@@ -9,10 +9,12 @@ use App\Entity\Order;
 use App\Entity\OrderEntry;
 use App\Entity\OrderStatus;
 use App\Entity\Product;
+use App\Entity\StockMovement;
 use App\Entity\Store;
 use App\Entity\Unit;
 use App\Entity\User\RoleEnum;
 use App\Entity\User\User;
+use App\Entity\User\UserGroup;
 use App\Entity\Warehouse;
 use App\Entity\WarehouseStock;
 use App\Entity\WarehouseStockBatch;
@@ -20,6 +22,7 @@ use App\Enum\InventoryDirection;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
 use App\Enum\ProductKindEnum;
+use App\Service\StockReservationService;
 use DateTime;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -462,7 +465,81 @@ class OrderShipmentControllerTest extends WebTestCase
 		]);
 	}
 
-	private function createUser(string $email): User
+	public static function draftQuantitiesAfterRefusal(): iterable
+	{
+		yield 'full draft exceeds remaining unit' => ['2', false];
+		yield 'partial draft still fits' => ['1', true];
+	}
+
+	#[DataProvider('draftQuantitiesAfterRefusal')]
+	public function testPostingAfterManagerRefusesOneUnit(string $draftQuantity, bool $canPost): void
+	{
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct(uniqid('refusal-'));
+		$manager = $this->createStoreUser($store, 'manager');
+		$stockkeeper = $this->createStoreUser($store, 'stockkeeper');
+		$order = $this->createOrder($store, $warehouse, $product, OrderStatus::READY_TO_SHIP, '2.0000', '0.0000');
+		$entry = $order->getOrderEntries()->first();
+		$stock = $this->createWarehouseStock($warehouse, $product, '2.0000', '6.0000');
+		static::getContainer()->get(StockReservationService::class)->reserve($entry, $stock, '2.0000');
+		$orderUrl = sprintf('/admin/store/%d/order/%d/show', $store->getId(), $order->getId());
+
+		$this->client->loginUser($stockkeeper);
+		$crawler = $this->client->request('GET', $orderUrl);
+		$this->client->submit($crawler->selectButton('Create shipment')->form(), ['lines' => [$entry->getId() => $draftQuantity]]);
+		self::assertResponseRedirects();
+		$document = $this->entityManager->getRepository(InventoryDocument::class)->findOneBy(['order' => $order]);
+		self::assertInstanceOf(InventoryDocument::class, $document);
+		self::assertSame($draftQuantity . '.0000', $document->getLines()->first()->getQuantity());
+
+		$this->client->loginUser($manager);
+		$crawler = $this->client->request('GET', $orderUrl);
+		$this->client->submit($crawler->selectButton('Confirm refusal')->form(), ['quantity' => '1']);
+		self::assertResponseRedirects();
+
+		$this->entityManager->clear();
+		$stock = $this->entityManager->find(WarehouseStock::class, $stock->getId());
+		self::assertSame('2.0000', $stock->getQuantityOnHand());
+		self::assertSame('1.0000', $stock->getReservedQuantity());
+		self::assertSame(0, $this->entityManager->getRepository(StockMovement::class)->count(['warehouseStock' => $stock]));
+
+		$this->client->loginUser($stockkeeper);
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/inventory-document/%d/show', $store->getId(), $document->getId()));
+		$form = $crawler->selectButton('Post')->form();
+		$this->client->xmlHttpRequest($form->getMethod(), $form->getUri(), $form->getPhpValues(), [], ['HTTP_ACCEPT' => 'application/json']);
+		self::assertResponseStatusCodeSame($canPost ? Response::HTTP_OK : Response::HTTP_UNPROCESSABLE_ENTITY);
+		$response = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+		self::assertContains(
+			$canPost ? 'Inventory document posted.' : 'Requested shipment quantity cannot exceed the remaining quantity of a position.',
+			array_column($response['flashes'], 'message'),
+		);
+
+		$this->entityManager->clear();
+		$document = $this->entityManager->find(InventoryDocument::class, $document->getId());
+		$stock = $this->entityManager->find(WarehouseStock::class, $stock->getId());
+		$entry = $this->entityManager->find(OrderEntry::class, $entry->getId());
+		self::assertSame('1.0000', $entry->getCanceledQuantity());
+		self::assertSame($canPost ? '1.0000' : '0.0000', $entry->getShippedQuantity());
+		self::assertSame($canPost ? OrderStatus::SHIPPED : OrderStatus::READY_TO_SHIP, $entry->getOrder()->getStatus());
+		self::assertSame($canPost ? InventoryDocumentStatus::POSTED : InventoryDocumentStatus::DRAFT, $document->getStatus());
+		self::assertSame($canPost ? '1.0000' : '2.0000', $stock->getQuantityOnHand());
+		self::assertSame($canPost ? '0.0000' : '1.0000', $stock->getReservedQuantity());
+		self::assertSame($canPost ? 1 : 0, $this->entityManager->getRepository(StockMovement::class)->count([
+			'warehouseStock' => $stock,
+		]));
+	}
+
+	private function createStoreUser(Store $store, string $groupCode): User
+	{
+		$group = $this->entityManager->getRepository(UserGroup::class)->findOneBy(['code' => $groupCode]);
+		self::assertInstanceOf(UserGroup::class, $group);
+		$user = $this->createUser(uniqid($groupCode) . '@example.com', RoleEnum::ROLE_USER);
+		$user->addGroup($group)->addManagerStore($store);
+		$this->entityManager->flush();
+
+		return $user;
+	}
+
+	private function createUser(string $email, RoleEnum $role = RoleEnum::ROLE_SUPER_ADMIN): User
 	{
 		$user = (new User())
 			->setEmail($email)
@@ -471,7 +548,7 @@ class OrderShipmentControllerTest extends WebTestCase
 			->setLastName('User')
 			->setDateOfBirth(new DateTime('1990-01-01'))
 			->setPassword('password')
-			->setRoles([RoleEnum::ROLE_SUPER_ADMIN->name]);
+			->setRoles([$role->name]);
 
 		$this->entityManager->persist($user);
 		$this->entityManager->flush();

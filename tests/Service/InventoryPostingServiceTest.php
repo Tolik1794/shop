@@ -35,6 +35,7 @@ use App\Service\BusinessDocumentStatusSynchronizer;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\DocumentProgressRecalculator;
 use App\Service\InventoryPostingService;
+use App\Service\Order\OrderEntryProgressCalculator;
 use App\Service\Order\StockReplenishmentQueue;
 use App\Service\Pricing\AutoCatalogPriceUpdater;
 use App\Service\Pricing\MarkupPricingService;
@@ -116,6 +117,7 @@ class InventoryPostingServiceTest extends TestCase
 			$this->replenishmentQueue = new StockReplenishmentQueue(),
 			new MarkupPricingService(),
 			$this->autoCatalogPriceUpdater,
+			new OrderEntryProgressCalculator(),
 		);
 	}
 
@@ -131,6 +133,25 @@ class InventoryPostingServiceTest extends TestCase
 		$this->expectException(RuntimeException::class);
 		$this->expectExceptionMessage('Cannot post a shipment for a canceled order.');
 
+		$this->inventoryPostingService->post($document);
+	}
+
+	public function testSplitShipmentLinesCannotExceedRemainingAfterPreviousShipment(): void
+	{
+		[$store, $warehouse, $product] = $this->storeWarehouseAndProduct(ProductKindEnum::FINISHED_PRODUCT);
+		$order = (new Order())->setStore($store)->setStatus(OrderStatus::PARTIALLY_SHIPPED);
+		$entry = (new OrderEntry())->setProduct($product)->setWarehouse($warehouse)
+			->setQuantity('2.0000')->setShippedQuantity('1.0000');
+		$order->addOrderEntry($entry);
+		$document = $this->document($store)->setOrder($order)->setType(InventoryDocumentType::SALE_SHIPMENT);
+		foreach (['0.5000', '0.5001'] as $quantity) {
+			$document->addLine($this->line($product, $warehouse, InventoryDirection::OUT, $quantity, '10.0000')
+				->setOrderEntry($entry));
+		}
+
+		$this->warehouseStockService->expects($this->never())->method('findOrCreate');
+		$this->expectException(RuntimeException::class);
+		$this->expectExceptionMessage('Requested shipment quantity cannot exceed the remaining quantity of a position.');
 		$this->inventoryPostingService->post($document);
 	}
 

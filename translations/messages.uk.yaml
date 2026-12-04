@@ -994,6 +994,8 @@ Purchase already has a draft receipt. Review or post it before creating another 
 Cannot post a shipment for a canceled order.: 'Неможливо провести відвантаження для скасованого замовлення.'
 Cannot post a shipment for a draft order.: 'Неможливо провести відвантаження для замовлення в статусі чернетки.'
 Only draft inventory documents can be posted.: 'Проводити можна лише чернетки складських документів.'
+Shipment lines must be linked to a position from the same order.: 'Рядки відвантаження мають бути прив’язані до позицій цього замовлення.'
+Requested shipment quantity cannot exceed the remaining quantity of a position.: 'Кількість до відвантаження перевищує залишок позиції замовлення.'
 Cancel the shipping declaration before canceling this document.: 'Спершу скасуйте декларацію доставки, перш ніж відміняти цей документ.'
 This shipment was handed to the carrier and can no longer be canceled.: 'Відправлення вже передане перевізнику, документ більше не можна відмінити.'
 Stores: 'Магазини'
