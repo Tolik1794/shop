@@ -16,7 +16,8 @@
 		: (entity.purchase ? 'purchase' : form.documentType.vars.data) %}
 	{% set is_manual_document_selection = not entity.order and not entity.purchase %}
 
-	<main class="content" data-controller="select-two{{ form.order.vars.disabled ? '' : ' payment-form' }}">
+	<main class="content" data-controller="select-two{{ form.order.vars.disabled ? '' : ' payment-form' }}"
+		  data-payment-form-initial-amount-value="{{ form.vars.submitted ? '' : form.amount.vars.value }}">
 		<div class="container-fluid p-0">
 			{{ form_start(form, {attr: {'data-select-two-target': 'form'}}) }}
 			<div class="row">
@@ -36,6 +37,9 @@
 								{{ form_row(form.direction) }}
 								{{ form_row(form.type) }}
 								{{ form_row(form.amount) }}
+								<div class="form-text d-none" data-payment-form-target="currencyHint" role="status">
+									{{ 'Currency changed. Enter the payment amount in the selected currency.'|trans }}
+								</div>
 								{{ form_row(form.paidAt) }}
 								{{ form_row(form.currency) }}
 							</div>

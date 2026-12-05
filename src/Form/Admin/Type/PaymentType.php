@@ -82,6 +82,7 @@ class PaymentType extends AbstractType
 					'min' => 0.0001,
 					'step' => '0.0001',
 					'data-payment-form-target' => 'amount',
+					'data-action' => 'input->payment-form#editAmount',
 				],
 				'constraints' => [
 					new GreaterThan([
@@ -101,6 +102,7 @@ class PaymentType extends AbstractType
 				'attr' => [
 					'class' => 'select2',
 					'data-payment-form-target' => 'currency',
+					'data-action' => 'change->payment-form#changeCurrency',
 				],
 			])
 			->add('documentType', ChoiceType::class, [

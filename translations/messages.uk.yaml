@@ -1946,3 +1946,5 @@ sales_channel:
         duplicate: Канал продажу з такою назвою вже існує в магазині.
         connected: З'єднання успішне.
         connection_failed: Не вдалося підключитися. Перевірте токен, його права та журнал зовнішніх запитів.
+'No exchange rate for %from% → %to% on %date%. Add the rate or change the payment currency or date.': 'На %date% немає курсу %from% → %to%. Додайте курс або змініть валюту чи дату платежу.'
+'Currency changed. Enter the payment amount in the selected currency.': 'Валюту змінено. Введіть суму платежу у вибраній валюті.'

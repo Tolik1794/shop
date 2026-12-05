@@ -4,6 +4,7 @@ namespace App\Tests\Controller;
 
 use App\Entity\Category;
 use App\Entity\Currency;
+use App\Entity\ExchangeRate;
 use App\Entity\InventoryDocument;
 use App\Entity\Order;
 use App\Entity\OrderEntry;
@@ -435,6 +436,58 @@ class OrderShipmentControllerTest extends WebTestCase
 			'order' => $order,
 			'type' => InventoryDocumentType::CUSTOMER_RETURN,
 		]));
+	}
+
+	public function testPaymentWithoutRatePreservesFormAndCanBeRetriedWithValidDate(): void
+	{
+		$this->client->loginUser($this->createUser('payment-rate-' . uniqid() . '@example.com'));
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct('payment-rate-' . uniqid());
+		$order = $this->createOrder($store, $warehouse, $product, OrderStatus::READY_TO_SHIP, '2.0000', '0.0000');
+		$euro = $this->entityManager->find(Currency::class, 'EUR');
+		if ($euro === null) {
+			$euro = (new Currency())->setCode('EUR')->setName('Euro')->setSymbol('EUR')->setDecimalPlaces(2);
+			$this->entityManager->persist($euro);
+		}
+		$this->entityManager->persist((new ExchangeRate())
+			->setFromCurrency($euro)
+			->setToCurrency($store->getBaseCurrency())
+			->setStore($store)
+			->setRate('40.00000000')
+			->setValidFrom(new DateTimeImmutable('2000-01-02 00:00:00')));
+		$this->entityManager->flush();
+		$orderId = $order->getId();
+
+		$crawler = $this->client->request('GET', sprintf('/uk/admin/store/%d/payment/new?order_id=%d', $store->getId(), $orderId));
+		self::assertResponseIsSuccessful();
+		$crawler = $this->client->submit($crawler->filter('form[name="payment"] button[type="submit"]')->first()->form(), [
+			'payment[amount]' => '0.25',
+			'payment[currency]' => 'EUR',
+			'payment[paidAt]' => '2000-01-01T12:00',
+			'payment[comment]' => 'Synthetic payment note',
+			'payment[externalReference]' => 'synthetic-rate-reference',
+		]);
+
+		self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+		self::assertSelectorTextContains('.form-error', 'На 2000-01-01 немає курсу EUR → UAH.');
+		self::assertSame(0.25, (float) $crawler->filter('#payment_amount')->attr('value'));
+		self::assertSelectorExists('#payment_currency option[value="EUR"][selected]');
+		self::assertSelectorTextContains('#payment_comment', 'Synthetic payment note');
+		self::assertInputValueSame('payment[externalReference]', 'synthetic-rate-reference');
+		self::assertSelectorExists('[data-payment-form-initial-amount-value=""]');
+		self::assertSame(0, static::getContainer()->get(EntityManagerInterface::class)
+			->getRepository(Payment::class)->count(['order' => $orderId]));
+
+		$this->client->submit($crawler->filter('form[name="payment"] button[type="submit"]')->first()->form(), [
+			'payment[paidAt]' => '2000-01-02T12:00',
+		]);
+		self::assertResponseRedirects();
+		$payments = static::getContainer()->get(EntityManagerInterface::class)
+			->getRepository(Payment::class)->findBy(['order' => $orderId]);
+		self::assertCount(1, $payments);
+		self::assertSame('10.0000', $payments[0]->getAmountBase());
+		self::assertSame('40.00000000', $payments[0]->getExchangeRateToBase());
+		self::assertSame('Synthetic payment note', $payments[0]->getComment());
+		self::assertSame('synthetic-rate-reference', $payments[0]->getExternalReference());
 	}
 
 	public function testPaymentsTabRecordsRefundAfterPostingFullCustomerReturn(): void

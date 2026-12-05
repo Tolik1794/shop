@@ -115,16 +115,22 @@ class PaymentManager extends AbstractManager
 
 	public function savePayment(Payment $payment, ?Order $previousOrder = null, ?Purchase $previousPurchase = null): void
 	{
-		$this->entityManager->wrapInTransaction(function () use ($payment, $previousOrder, $previousPurchase): void {
-			if ($payment->getId() !== null) {
-				throw new RuntimeException('Recorded payments cannot be edited. Use reversal correction flow.');
-			}
+		if ($payment->getId() !== null) {
+			throw new RuntimeException('Recorded payments cannot be edited. Use reversal correction flow.');
+		}
 
-			$this->assertValidTarget($payment);
+		$this->assertValidTarget($payment);
+		$exchangeRateToBase = $this->resolvePaymentRate($payment);
+
+		$this->entityManager->wrapInTransaction(function () use ($payment, $previousOrder, $previousPurchase, $exchangeRateToBase): void {
 			$this->concurrencyGuard->lockAll($this->documentsToRecalculate($payment, $previousOrder, $previousPurchase));
 			$this->assertNotDuplicate($payment);
 			$this->assertOrderPaymentAllowed($payment);
-			$this->preparePayment($payment);
+			if ($exchangeRateToBase !== null) {
+				$payment
+					->setExchangeRateToBase($exchangeRateToBase)
+					->setAmountBase($this->money->money($this->money->mul((string) $payment->getAmount(), $exchangeRateToBase)));
+			}
 			$this->paymentAmountLimitService->assertWithinLimits($payment, true);
 
 			$actor = $this->currentActor();
@@ -286,21 +292,17 @@ class PaymentManager extends AbstractManager
 		}
 	}
 
-	private function preparePayment(Payment $payment): void
+	private function resolvePaymentRate(Payment $payment): ?string
 	{
 		$currency = $payment->getCurrency();
 		$store = $payment->getStore();
 		$baseCurrency = $store?->getBaseCurrency();
 
 		if (!$currency || !$store || !$baseCurrency) {
-			return;
+			return null;
 		}
 
-		$exchangeRateToBase = $this->exchangeRateResolver->resolve($currency, $baseCurrency, $store, $payment->getPaidAt());
-
-		$payment
-			->setExchangeRateToBase($exchangeRateToBase)
-			->setAmountBase($this->money->money($this->money->mul((string) $payment->getAmount(), (string) $exchangeRateToBase)));
+		return $this->exchangeRateResolver->resolve($currency, $baseCurrency, $store, $payment->getPaidAt());
 	}
 
 	private function syncOwningCollections(Payment $payment, ?Order $previousOrder, ?Purchase $previousPurchase): void

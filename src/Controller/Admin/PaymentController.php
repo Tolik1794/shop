@@ -7,6 +7,7 @@ use App\Entity\Payment;
 use App\Entity\Purchase;
 use App\Entity\Store;
 use App\Exception\ConcurrencyConflictException;
+use App\Exception\ExchangeRateNotFoundException;
 use App\Form\Admin\FilterType\PaymentFilterType;
 use App\Form\Admin\Type\PaymentType;
 use App\Manager\PaymentManager;
@@ -25,6 +26,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Route('/admin/store/{store_id}/payment', name: 'app_admin_payment_'), IsGranted('payment.view')]
 class PaymentController extends AbstractAdvancedController
@@ -90,6 +92,7 @@ class PaymentController extends AbstractAdvancedController
 	#[IsGranted('payment.create')]
 	public function new(
 		Request $request,
+		TranslatorInterface $translator,
 		#[MapEntity(expr: 'repository.find(store_id)')]
 		Store $store,
 	): Response
@@ -103,9 +106,21 @@ class PaymentController extends AbstractAdvancedController
 		);
 		$form->handleRequest($request);
 
-		if ($form->isSubmitted() && $this->paymentBusinessValidator->validate($payment, $store, $form) && $form->isValid()) {
+		if ($form->isSubmitted() && $form->isValid()) {
 			try {
+				if (!$this->paymentBusinessValidator->validate($payment, $store, $form)) {
+					return $this->renderForm($payment, $form, Response::HTTP_UNPROCESSABLE_ENTITY);
+				}
+
 				$this->paymentManager->savePayment($payment);
+			} catch (ExchangeRateNotFoundException $exception) {
+				$form->addError(new FormError($translator->trans('No exchange rate for %from% → %to% on %date%. Add the rate or change the payment currency or date.', [
+					'%from%' => $exception->fromCurrency,
+					'%to%' => $exception->toCurrency,
+					'%date%' => $exception->date->format('Y-m-d'),
+				])));
+
+				return $this->renderForm($payment, $form, Response::HTTP_UNPROCESSABLE_ENTITY);
 			} catch (ConcurrencyConflictException $exception) {
 				$form->addError(new FormError($exception->getMessage()));
 

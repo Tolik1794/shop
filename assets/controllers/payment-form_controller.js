@@ -10,11 +10,17 @@ export default class extends Controller {
         'direction',
         'amount',
         'currency',
+        'currencyHint',
     ]
+
+    static values = {initialAmount: String}
 
     connect() {
         this.directionChosen = this.directionTarget.value !== ''
-        this.suggestedAmount = this.amountTarget.value
+        this.suggestedAmount = this.initialAmountValue === this.amountTarget.value && this.initialAmountValue !== ''
+            ? this.initialAmountValue
+            : null
+        this.suggestedCurrency = this.currencyTarget.value
         this.toggle()
         this.bindDocumentDefaults()
     }
@@ -121,9 +127,25 @@ export default class extends Controller {
         this.updateSuggestedAmount()
     }
 
+    editAmount() {
+        this.suggestedAmount = null
+        this.currencyHintTarget.classList.add('d-none')
+    }
+
+    changeCurrency() {
+        if (this.currencyTarget.value === this.suggestedCurrency || !this.suggestedAmount
+            || this.amountTarget.value !== this.suggestedAmount || !this.selectedDocumentType()) {
+            return
+        }
+
+        this.amountTarget.value = ''
+        this.suggestedAmount = null
+        this.currencyHintTarget.classList.remove('d-none')
+    }
+
     updateSuggestedAmount() {
         const document = this.selectedDocumentType() === 'order' ? this.orderTarget : this.purchaseTarget
-        if (!document.value || !this.documentDefaults) {
+        if (!document.value || !this.documentDefaults || this.currencyTarget.value !== this.documentDefaults.currency) {
             return
         }
 
@@ -135,6 +157,8 @@ export default class extends Controller {
             ? this.documentDefaults.amount || ''
             : ''
         this.amountTarget.value = this.suggestedAmount
+        this.suggestedCurrency = this.currencyTarget.value
+        this.currencyHintTarget.classList.add('d-none')
     }
 
     setSelectValue(select, value) {

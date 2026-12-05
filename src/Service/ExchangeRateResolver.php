@@ -4,9 +4,9 @@ namespace App\Service;
 
 use App\Entity\Currency;
 use App\Entity\Store;
+use App\Exception\ExchangeRateNotFoundException;
 use App\Repository\ExchangeRateRepository;
 use DateTimeImmutable;
-use RuntimeException;
 
 class ExchangeRateResolver
 {
@@ -28,11 +28,7 @@ class ExchangeRateResolver
 		$exchangeRate = $this->exchangeRateRepository->findRateForDate($fromCurrency, $toCurrency, $store, $date);
 
 		if (!$exchangeRate) {
-			throw new RuntimeException(sprintf(
-				'Exchange rate %s -> %s was not found.',
-				$fromCurrency->getCode(),
-				$toCurrency->getCode()
-			));
+			throw new ExchangeRateNotFoundException((string) $fromCurrency->getCode(), (string) $toCurrency->getCode(), $date);
 		}
 
 		return (string)$exchangeRate->getRate();
