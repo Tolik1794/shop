@@ -252,6 +252,10 @@ class InventoryPostingService
 		if ($document->getType() === InventoryDocumentType::REVERSAL && ($originalLine = $this->originalLineForReversal($line)) instanceof InventoryDocumentLine) {
 			$movements = $this->warehouseStockBatchPostingService->createReversalMovements($line, $warehouseStock, $originalLine, $oldQuantity);
 			if ($movements !== null) {
+				if ($document->getStore()?->getCostingMethod() === CostingMethodEnum::FIFO) {
+					$this->updateFifoCostAfterReversal($warehouseStock);
+				}
+
 				$this->entityManager->persist($warehouseStock);
 
 				return;
@@ -265,6 +269,22 @@ class InventoryPostingService
 		}
 
 		$this->entityManager->persist($warehouseStock);
+	}
+
+	private function updateFifoCostAfterReversal(WarehouseStock $warehouseStock): void
+	{
+		$batchQuantity = 0.0;
+		$batchValue = 0.0;
+
+		foreach ($warehouseStock->getWarehouseStockBatches() as $batch) {
+			$remaining = $this->numberValue($batch->getRemainingQuantity());
+			$batchQuantity += $remaining;
+			$batchValue += $remaining * $this->numberValue($batch->getUnitCost());
+		}
+
+		if ($batchQuantity > 0 && abs($batchQuantity - $this->numberValue($warehouseStock->getQuantityOnHand())) < 0.00005) {
+			$warehouseStock->setAverageCost($this->formatMoney($batchValue / $batchQuantity));
+		}
 	}
 
 	private function completeReservationsForShipment(InventoryDocumentLine $line, bool $lock = true): void

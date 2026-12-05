@@ -19,7 +19,9 @@ use App\Entity\User\RoleEnum;
 use App\Entity\User\User;
 use App\Entity\Warehouse;
 use App\Entity\WarehouseStock;
+use App\Entity\WarehouseStockBatch;
 use App\Entity\Product;
+use App\Enum\CostingMethodEnum;
 use App\Enum\InventoryDirection;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
@@ -323,6 +325,70 @@ class InventoryDocumentControllerTest extends WebTestCase
 		self::assertInstanceOf(InventoryDocument::class, $postedDocument);
 		self::assertSame(InventoryDocumentStatus::POSTED, $postedDocument->getStatus());
 		self::assertCount(1, $postedDocument->getLines()->first()->getStockMovements());
+	}
+
+	#[DataProvider('reversalCostingMethods')]
+	public function testStockCostAfterReversingAnIncomingDocument(CostingMethodEnum $method, string $expectedCost): void
+	{
+		$this->client->loginUser($this->createUser('inventory-reversal-' . uniqid() . '@example.com'));
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct('inventory-reversal-' . uniqid());
+		$store->setCostingMethod($method);
+		$documentPaths = [];
+
+		foreach (['100.0000', '300.0000'] as $unitCost) {
+			$document = $this->createInventoryDocument($store, $warehouse, $product, 'ID-REV-' . uniqid());
+			$total = bcmul('10', $unitCost, 4);
+			$document->setTotalAmount($total)->setTotalAmountBase($total);
+			$document->getLines()->first()
+				->setQuantity('10.0000')
+				->setUnitPrice($unitCost)
+				->setUnitPriceBase($unitCost)
+				->setTotalPrice($total)
+				->setTotalPriceBase($total);
+			$this->entityManager->flush();
+			$documentPaths[] = sprintf('/admin/store/%d/inventory-document/%d/show', $store->getId(), $document->getId());
+		}
+
+		foreach ($documentPaths as $path) {
+			$crawler = $this->client->request('GET', $path);
+			self::assertResponseIsSuccessful();
+			$this->client->submit($crawler->selectButton('Post')->form());
+			self::assertResponseRedirects();
+		}
+
+		$crawler = $this->client->request('GET', $documentPaths[1]);
+		self::assertResponseIsSuccessful();
+		$this->client->submit($crawler->selectButton('Cancel')->form());
+		self::assertResponseRedirects();
+
+		$this->entityManager->clear();
+		$stock = $this->entityManager->getRepository(WarehouseStock::class)->findOneBy([
+			'warehouse' => $warehouse->getId(),
+			'product' => $product->getId(),
+		]);
+		self::assertInstanceOf(WarehouseStock::class, $stock);
+		self::assertSame('10.0000', $stock->getQuantityOnHand());
+		$batches = $this->entityManager->getRepository(WarehouseStockBatch::class)->findOpenByWarehouseStock($stock);
+		self::assertCount(1, $batches);
+		self::assertSame('10.0000', $batches[0]->getRemainingQuantity());
+		self::assertSame('100.0000', $batches[0]->getUnitCost());
+		self::assertSame('1000.0000', bcmul($batches[0]->getRemainingQuantity(), $batches[0]->getUnitCost(), 4));
+
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/warehouse/stock/%d/show', $store->getId(), $stock->getId()));
+		self::assertResponseIsSuccessful();
+		self::assertSame($expectedCost, $crawler->filter('tr')->reduce(
+			static fn ($row): bool => $row->filter('th')->count() === 1 && $row->filter('th')->text() === 'Average cost',
+		)->filter('td')->text());
+		self::assertSame($expectedCost . '00', $stock->getAverageCost());
+		if ($method === CostingMethodEnum::FIFO) {
+			self::assertSame('1000.0000', bcmul($stock->getQuantityOnHand(), $stock->getAverageCost(), 4));
+		}
+	}
+
+	public static function reversalCostingMethods(): iterable
+	{
+		yield 'FIFO values the remaining batch' => [CostingMethodEnum::FIFO, '100.00'];
+		yield 'moving average keeps its previous cost' => [CostingMethodEnum::AVERAGE_COST, '200.00'];
 	}
 
 	private function createUser(string $email): User

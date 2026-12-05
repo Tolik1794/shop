@@ -223,6 +223,7 @@ note right of WarehouseStock
   (product_id, warehouse_id)
 
   quantityOnHand and averageCost should be updated only through posted StockMovement records.
+  After a FIFO reversal, averageCost is weighted by open batch quantities when they cover quantityOnHand.
   reservedQuantity can be stored for speed or calculated from active StockReservation rows.
   availableQuantity should be calculated as quantityOnHand - reservedQuantity.
 end note
