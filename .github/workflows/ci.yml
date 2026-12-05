@@ -67,6 +67,9 @@ jobs:
         # --no-check-publish: this is a type:project app (no name/description), not a published package.
         run: composer validate --strict --no-check-publish
 
+      - name: Create CI dotenv file
+        run: printf '%s\n' '# Values are supplied by the CI job environment.' > .env
+
       - name: Install PHP dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
