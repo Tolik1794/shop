@@ -1128,6 +1128,74 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertSelectorExists('[data-order-form-target~="entries"] .order-entry-total.col-md-4');
 	}
 
+	public function testDashboardCountsOrderOnlyAfterConfirmation(): void
+	{
+		$this->client->loginUser($this->createUser('dashboard-order-admin-' . uniqid() . '@example.com'));
+		$store = $this->createStore('dashboard-order-store-' . uniqid());
+		$otherStore = $this->createStore('dashboard-other-store-' . uniqid());
+		$customer = $this->createCustomer($store);
+		$product = $this->createProduct($store);
+		$product->setBaseSalePrice('8000.0000');
+		$warehouse = $this->createWarehouse($store);
+		$this->createWarehouseStock($warehouse, $product, '1.0000');
+
+		foreach ([$store, $otherStore] as $fixtureStore) {
+			$this->entityManager->persist((new Order())
+				->setStore($fixtureStore)
+				->setCurrency($fixtureStore->getBaseCurrency())
+				->setNumber('SO-dashboard-' . uniqid())
+				->setStatus(OrderStatus::CONFIRMED)
+				->setTotalAmount('1000.0000')
+				->setTotalAmountBase('1000.0000')
+				->setPaidAmountBase('200.0000')
+				->setPaymentStatus(PaymentStatusEnum::PARTIALLY_PAID));
+		}
+		$this->entityManager->flush();
+
+		$from = new DateTimeImmutable('yesterday');
+		$to = new DateTimeImmutable('tomorrow');
+		$dashboardPath = sprintf('/admin/store/%d/main?from=%s&to=%s', $store->getId(), $from->format('Y-m-d'), $to->format('Y-m-d'));
+		$this->assertDashboardOrderMetrics($dashboardPath, '1', '1 000.00 UAH', '800.00 UAH');
+
+		$newOrderPath = sprintf('/admin/store/%d/order/new', $store->getId());
+		$crawler = $this->client->request('GET', $newOrderPath);
+		$this->client->request('POST', $newOrderPath, [
+			'order' => [
+				'customer' => $customer->getId(),
+				'customerPhone' => $customer->getPhone(),
+				'customerName' => $customer->getName(),
+				'customerLastName' => $customer->getLastName(),
+				'currency' => $store->getBaseCurrency()->getCode(),
+				'orderEntries' => [
+					[
+						'product' => $product->getId(),
+						'fulfillmentSource' => OrderEntryFulfillmentSource::STOCK->value,
+						'warehouse' => $warehouse->getId(),
+						'quantity' => '1',
+						'unitPrice' => '8000.0000',
+					],
+				],
+				'_token' => $crawler->filter('input[name="order[_token]"]')->attr('value'),
+			],
+		]);
+		self::assertResponseRedirects(sprintf('/admin/store/%d/order/', $store->getId()));
+
+		$order = static::getContainer()->get(EntityManagerInterface::class)->getRepository(Order::class)->findOneBy([
+			'store' => $store,
+			'customer' => $customer,
+		]);
+		self::assertInstanceOf(Order::class, $order);
+		self::assertSame(OrderStatus::DRAFT, $order->getStatus());
+		self::assertSame('8000.0000', $order->getTotalAmountBase());
+		$this->assertDashboardOrderMetrics($dashboardPath, '1', '1 000.00 UAH', '800.00 UAH');
+
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/order/%d/show', $store->getId(), $order->getId()));
+		$form = $crawler->filter('form[data-action="submit->reload-card#submitQuickAction"]')->first()->form();
+		$this->client->submit($form, [], ['HTTP_ACCEPT' => 'application/json', 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
+		self::assertResponseIsSuccessful();
+		$this->assertDashboardOrderMetrics($dashboardPath, '2', '4 500.00 UAH', '8 800.00 UAH');
+	}
+
 	public function testExplicitNoDiscountDoesNotApplyDefaultRule(): void
 	{
 		$this->client->loginUser($this->createUser('order-builder-no-discount-admin-' . uniqid() . '@example.com'));
@@ -2390,6 +2458,15 @@ class OrderBuilderControllerTest extends WebTestCase
 		self::assertSelectorTextContains('body', 'No comments.');
 		self::assertSelectorNotExists('[data-order-discussion-comment]');
 		self::assertSelectorTextContains('body', 'Comment deleted');
+	}
+
+	private function assertDashboardOrderMetrics(string $path, string $count, string $average, string $unpaid): void
+	{
+		$crawler = $this->client->request('GET', $path);
+		self::assertResponseIsSuccessful();
+		self::assertSame($count, $crawler->filterXPath('//div[normalize-space(.)="Orders"]/following-sibling::h4')->text());
+		self::assertSame($average, $crawler->filterXPath('//div[normalize-space(.)="Average order value"]/following-sibling::h4')->text());
+		self::assertSame($unpaid, $crawler->filterXPath('//div[normalize-space(.)="Unpaid orders"]/following-sibling::h4')->text());
 	}
 
 	private function createUser(string $email): User

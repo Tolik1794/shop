@@ -15,16 +15,16 @@ final class StoreDashboardQuery
 	public function countOrders(Store $store, DateTimeImmutable $from, DateTimeImmutable $toExclusive): int
 	{
 		return (int) $this->connection->fetchOne(
-			'SELECT COUNT(o.id) FROM orders o WHERE o.store_id = :storeId AND o.created_at >= :fromDate AND o.created_at < :toDate AND o.status <> :canceled',
-			$this->dateRangeParams($store, $from, $toExclusive) + ['canceled' => 'canceled'],
+			"SELECT COUNT(o.id) FROM orders o WHERE o.store_id = :storeId AND o.created_at >= :fromDate AND o.created_at < :toDate AND o.status NOT IN ('draft', 'canceled')",
+			$this->dateRangeParams($store, $from, $toExclusive),
 		);
 	}
 
 	public function sumOrders(Store $store, DateTimeImmutable $from, DateTimeImmutable $toExclusive): float
 	{
 		return (float) $this->connection->fetchOne(
-			'SELECT COALESCE(SUM(o.total_amount_base), 0) FROM orders o WHERE o.store_id = :storeId AND o.created_at >= :fromDate AND o.created_at < :toDate AND o.status <> :canceled',
-			$this->dateRangeParams($store, $from, $toExclusive) + ['canceled' => 'canceled'],
+			"SELECT COALESCE(SUM(o.total_amount_base), 0) FROM orders o WHERE o.store_id = :storeId AND o.created_at >= :fromDate AND o.created_at < :toDate AND o.status NOT IN ('draft', 'canceled')",
+			$this->dateRangeParams($store, $from, $toExclusive),
 		);
 	}
 
@@ -73,7 +73,7 @@ final class StoreDashboardQuery
 			"SELECT COALESCE(SUM(o.total_amount_base - o.paid_amount_base), 0)
 			 FROM orders o
 			 WHERE o.store_id = :storeId
-			   AND o.status <> 'canceled'
+			   AND o.status NOT IN ('draft', 'canceled')
 			   AND o.payment_status IN ('unpaid', 'partially_paid')",
 			['storeId' => $store->getId()],
 		);
