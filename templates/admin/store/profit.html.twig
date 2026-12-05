@@ -1,0 +1,41 @@
+{% extends 'admin/_store_components/layout.html.twig' %}
+{% block title %}{{ 'Store profit and planning'|trans }}{% endblock %}
+{% block main_content %}
+<main class="content">
+    <h1>{{ 'Store profit and planning'|trans }}</h1>
+    <p>{{ store().name }} · {{ from|date('Y-m-d') }} – {{ to|date('Y-m-d') }} · {{ store().baseCurrency.code }}</p>
+    {% for section, metrics in {'Profit and loss':['Realized revenue','Cost of goods sold','Gross profit','Operating profit'], 'Cash and inventory':['Net cash flow','Closing inventory']} %}
+        <h2>{{ section|trans }}</h2><dl>{% for label in metrics %}
+            <dt>{{ label|trans }}</dt><dd>{{ period[label] is null ? 'Incomplete data'|trans : period[label]|money }}</dd>
+        {% endfor %}</dl>
+    {% endfor %}
+    <h2>{{ 'Period plan'|trans }}</h2>
+    {{ form_start(plan) }}{{ form_widget(plan) }}<button class="btn btn-primary">{{ 'Calculate'|trans }}</button>{{ form_end(plan) }}
+    <dl>{% for label, value in projection %}
+        <dt>{{ label|trans }}</dt><dd>{% if value is null %}{{ label starts with 'Break-even' and projection['Unit margin'] is not null and projection['Unit margin'] <= 0 ? 'No positive margin'|trans : 'Incomplete data'|trans }}{% elseif label ends with 'hours' %}{{ value // 60 }} {{ 'h'|trans }} {{ value % 60 }} {{ 'min'|trans }}{% else %}{{ value }}{% endif %}</dd>
+    {% endfor %}</dl>
+    <h2>{{ 'Expenses and active work'|trans }}</h2>
+    <dl>{% for label in ['Planned active minutes','Actual active minutes'] %}<dt>{{ label|trans }}</dt>
+        <dd>{{ period[label] ?? 'Incomplete data'|trans }}</dd>{% endfor %}</dl>
+    <table class="table"><thead><tr>{% for label in ['Accrual date','Category','Entry type','Expense amount','Payment date (empty if unpaid)','Planned active minutes','Actual active minutes','Hourly rate','Order ID','Stock batch ID'] %}<th>{{ label|trans }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for entry in period.entries %}<tr>
+        <td>{{ entry.accrued_on }}</td><td>{{ entry.category }}</td>
+        <td>{{ {'fixed':'Fixed expense','variable':'Variable expense','once':'One-time expense','hourly':'Hourly work','own':'Own labor'}[entry.kind]|trans }}</td>
+        {% for field in ['amount','paid_on','planned_minutes','actual_minutes','hourly_rate','sale_id','batch_id'] %}<td>{{ entry[field] ?? '—' }}</td>{% endfor %}
+    </tr>
+    {% set missingTime = entry.kind in ['own','hourly'] and entry.actual_minutes is null %}
+    {% if is_granted('dashboard.costs.manage') and (missingTime or (entry.kind != 'own' and entry.paid_on is null)) %}
+        <tr><td colspan="10"><form method="post" action="{{ path('admin_store_profit_complete', {store_id: store().id, id: entry.id}|merge({plan: app.request.query.all('plan')})) }}">
+            <input type="hidden" name="version" value="{{ entry.version }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('complete-cost-' ~ entry.id) }}">
+            {% if missingTime %}<label>{{ 'Actual active minutes'|trans }} <input required type="number" min="0" name="actualMinutes"></label>{% endif %}
+            {% if entry.kind != 'own' %}<label>{{ 'Payment date (empty if unpaid)'|trans }} <input type="date" name="paidOn" {% if not missingTime %}required{% endif %}></label>{% endif %}
+            <button class="btn btn-secondary">{{ 'Complete entry'|trans }}</button>
+        </form></td></tr>
+    {% endif %}
+    {% endfor %}</tbody></table>
+    {% if is_granted('dashboard.costs.manage') %}
+        {{ form_start(form) }}{{ form_widget(form) }}<button class="btn btn-primary">{{ 'Record entry'|trans }}</button>{{ form_end(form) }}
+    {% endif %}
+</main>
+{% endblock %}

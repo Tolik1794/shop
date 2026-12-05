@@ -18,6 +18,7 @@ final class PermissionCatalog
 		'store.edit' => ['Stores', 'Edit stores', 'Can edit assigned stores.'],
 		'dashboard.view' => ['Dashboard', 'View dashboard', 'Can view store analytics dashboard.'],
 		'dashboard.financial' => ['Dashboard', 'View financial analytics', 'Can view revenue, cost and margin analytics.'],
+		'dashboard.costs.manage' => ['Dashboard', 'Record operating costs', 'Record store expenses and active work.'],
 		'order.view' => ['Orders', 'View orders', 'Can view sales orders.'],
 		'order.create' => ['Orders', 'Create orders', 'Can create sales orders.'],
 		'order.edit' => ['Orders', 'Edit orders', 'Can edit sales orders.'],
@@ -107,7 +108,7 @@ final class PermissionCatalog
 		'admin' => [
 			'rbac.view', 'rbac.manage', 'user.view', 'user.edit',
 			'store.view', 'store.view_all', 'store.create', 'store.edit',
-			'dashboard.view', 'dashboard.financial',
+			'dashboard.view', 'dashboard.financial', 'dashboard.costs.manage',
 			'order.view', 'order.create', 'order.edit', 'order.confirm', 'order.cancel', 'order.rollback', 'order.ship', 'order.return', 'order.refuse', 'order.mark_delivered', 'order.complete', 'order.comment.manage', 'order.discount.override', 'order.delivery_payer.manage',
 			'purchase.view', 'purchase.create', 'purchase.edit', 'purchase.order', 'purchase.receive', 'purchase.complete', 'purchase.cancel',
 			'payment.view', 'payment.create', 'payment.reverse',
@@ -125,7 +126,7 @@ final class PermissionCatalog
 		'store_admin' => [
 			'user.view', 'user.edit',
 			'store.view', 'store.edit',
-			'dashboard.view', 'dashboard.financial',
+			'dashboard.view', 'dashboard.financial', 'dashboard.costs.manage',
 			'order.view', 'order.create', 'order.edit', 'order.confirm', 'order.cancel', 'order.rollback', 'order.ship', 'order.return', 'order.refuse', 'order.mark_delivered', 'order.complete', 'order.comment.manage', 'order.discount.override', 'order.delivery_payer.manage',
 			'purchase.view', 'purchase.create', 'purchase.edit', 'purchase.order', 'purchase.receive', 'purchase.complete', 'purchase.cancel',
 			'payment.view', 'payment.create', 'payment.reverse',

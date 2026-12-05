@@ -42,6 +42,7 @@
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                 <div>
                     <h1 class="h3 mb-1">{{ 'admin.dashboard.title'|trans }}</h1>
+                    {% if dashboard.canViewFinancial %}<a href="{{ path('admin_store_profit', {store_id: store().id, plan: {from: dashboard.range.from, to: dashboard.range.to}}) }}">{{ 'Store profit and planning'|trans }}</a>{% endif %}
                     <div class="text-muted">
                         {{ store().name }} · {{ dashboard.range.fromLabel }} - {{ dashboard.range.toLabel }}
                     </div>

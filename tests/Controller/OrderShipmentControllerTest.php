@@ -694,6 +694,84 @@ class OrderShipmentControllerTest extends WebTestCase
 		return [$store, $warehouse, $product];
 	}
 
+	public function testOperatingReportFromDashboard(): void
+	{
+		$this->client->loginUser($this->createUser('profit-' . uniqid() . '@example.com'));
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct('profit-' . uniqid());
+		$order = $this->createOrder($store, $warehouse, $product, OrderStatus::SHIPPED, '12', '12');
+		$entry = $order->getOrderEntries()->first()->setTotalPriceBase('71880');
+		$stock = $this->createWarehouseStock($warehouse, $product, '2', '3866');
+		foreach ([[InventoryDocumentType::PRODUCTION, 14], [InventoryDocumentType::SALE_SHIPMENT, -12]] as [$type, $quantity]) {
+			$document = (new InventoryDocument())->setStore($store)->setType($type)->setStatus(InventoryDocumentStatus::POSTED)->setNumber(uniqid());
+			$line = (new \App\Entity\InventoryDocumentLine())->setWarehouse($warehouse)->setProduct($product)->setQuantity((string) abs($quantity));
+			if ($quantity < 0) {
+				$line->setOrderEntry($entry)->setTotalPriceBase('71880');
+			}
+			$document->addLine($line);
+			$this->entityManager->persist($document);
+			$this->entityManager->persist((new \App\Entity\StockMovement())->setWarehouseStock($stock)->setInventoryDocumentLine($line)
+				->setUnitCost('3866')->setQuantityChange((string) $quantity));
+		}
+		foreach (['incoming' => '71880', 'outgoing' => '54124'] as $direction => $amount) {
+			$this->entityManager->persist((new \App\Entity\Payment())->setStore($store)->setCurrency($store->getBaseCurrency())
+				->setDirection(\App\Enum\PaymentDirectionEnum::from($direction))->setAmountBase($amount)->setAmount($amount));
+		}
+		$this->entityManager->flush();
+		$page = $this->client->request('GET', sprintf('/admin/store/%d/main', $store->getId()));
+		$page = $this->client->click($page->selectLink('Store profit and planning')->link());
+		self::assertResponseIsSuccessful();
+		foreach (['71 880.00','46 392.00','25 488.00','7 732.00','17 756.00','Incomplete data'] as $expected) {
+			self::assertSelectorTextContains('main.content', $expected);
+		}
+		$plan = ['price'=>'5990','cost'=>'3866','fixed'=>'6402.34','variable'=>'1364.20','produced'=>'14','sold'=>'12',
+			'productionMinutes'=>'25','saleMinutes'=>'20','fixedMinutes'=>'300'];
+		$fields = [];
+		foreach ($plan as $key => $value) {
+			$fields['plan[' . $key . ']'] = $value;
+		}
+		$page = $this->client->submit($page->selectButton('Calculate')->form(), $fields);
+		self::assertResponseIsSuccessful();
+		self::assertSame('9', $page->filterXPath('//dt[text()="Break-even units"]/following-sibling::dd[1]')->text());
+		self::assertSelectorTextContains('main.content', '14 h 50 min');
+		$page = $this->client->submit($page->selectButton('Calculate')->form(), ['plan[price]'=>'5230.20']);
+		self::assertSame('No positive margin', $page->filterXPath('//dt[text()="Break-even units"]/following-sibling::dd[1]')->text());
+		$page = $this->client->submit($page->selectButton('Calculate')->form(), ['plan[price]'=>'3866']);
+		self::assertSelectorTextContains('main.content','No positive margin');
+		foreach ([['fixed', 'Rent', ['amount'=>'6402.34']], ['own','Assembly',['plannedMinutes'=>'350','actualMinutes'=>'360']]] as [$kind,$category,$values]) {
+			$values += ['kind'=>$kind,'category'=>$category,'accruedOn'=>date('Y-m-d')];
+			$fields = [];
+			foreach ($values as $key => $value) {
+				$fields['operating_entry[' . $key . ']'] = $value;
+			}
+			$this->client->submit($page->selectButton('Record entry')->form(), $fields);
+			self::assertResponseRedirects();
+			$page = $this->client->followRedirect();
+		}
+		self::assertSelectorTextContains('main.content','19 085.66');
+		$settlement = $page->selectButton('Complete entry')->form();
+		$this->client->submit($settlement, ['paidOn'=>date('Y-m-d')]);
+		self::assertResponseRedirects();
+		$this->client->followRedirect();
+		self::assertSelectorTextContains('main.content','11 353.66');
+		$this->client->submit($settlement, ['paidOn'=>date('Y-m-d')]);
+		self::assertResponseStatusCodeSame(409);
+		foreach ([1 => '23 364.00', 11 => '0.00'] as $quantity => $expectedGross) {
+			$em = static::getContainer()->get(EntityManagerInterface::class);
+			$document = (new InventoryDocument())->setStore($em->getReference(Store::class, $store->getId()))
+				->setType(InventoryDocumentType::CUSTOMER_RETURN)->setStatus(InventoryDocumentStatus::POSTED)->setNumber(uniqid());
+			$line = (new \App\Entity\InventoryDocumentLine())->setWarehouse($em->getReference(Warehouse::class,$warehouse->getId()))
+				->setProduct($em->getReference(Product::class,$product->getId()))->setQuantity((string)$quantity)
+				->setOrderEntry($em->getReference(OrderEntry::class,$entry->getId()));
+			$document->addLine($line);
+			$em->persist($document);
+			$em->persist((new \App\Entity\StockMovement())->setWarehouseStock($em->getReference(WarehouseStock::class,$stock->getId()))
+				->setInventoryDocumentLine($line)->setUnitCost('3866')->setQuantityChange((string)$quantity));
+			$em->flush();
+			$page = $this->client->request('GET',sprintf('/admin/store/%d/profit',$store->getId()));
+			self::assertSame($expectedGross, $page->filterXPath('//dt[text()="Gross profit"]/following-sibling::dd[1]')->text());
+		}
+	}
+
 	private function createOrder(
 		Store $store,
 		Warehouse $warehouse,

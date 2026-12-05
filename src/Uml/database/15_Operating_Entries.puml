@@ -1,0 +1,20 @@
+@startuml
+entity OperatingEntry {
+  * id : integer
+  * version : integer
+  * store_id : FK
+  * category : varchar
+  * kind : fixed / variable / once / hourly / own
+  * accrued_on : date
+  amount : decimal
+  paid_on : date
+  planned_minutes : integer
+  actual_minutes : integer
+  hourly_rate : decimal
+  sale_id : FK
+  batch_id : FK
+}
+Store ||--o{ OperatingEntry
+Order |o--o{ OperatingEntry
+WarehouseStockBatch |o--o{ OperatingEntry
+@enduml

@@ -1,0 +1,7 @@
+# Store operating report
+
+The store dashboard links to the financial report for its selected period. OperatingReport values movements in the store's base currency. Shipment quantities consume sale-line snapshots and FIFO movement costs. Customer returns credit the proportional order-line selling price and restore the recorded inbound cost. Reversals use the original document type and the signed movement. The detailed debt and refund workflows tracked by #56, #67 and #71 are independent of this report.
+
+Cash uses the signed payment ledger on payment dates plus settled operating entries. Inventory sums historical movements through the closing date, so historical reporting requires recorded opening stock movements. Imported opening balances without movements cannot be reconstructed. The operating result requires at least one expense and actual work record. Explicit zero inputs distinguish a confirmed zero from missing data. Users are responsible for entering all applicable expenses.
+
+OperatingEntryManager validates store references and records expenses and labor. Completing a pending entry checks its version and fills only a missing payment date or actual duration. Planning is a single-product scenario in the URL. Fixed costs and fixed minutes apply to the selected period. Break-even hours assume one produced unit for each sale. Period hours use the independently entered production and sales volumes.
