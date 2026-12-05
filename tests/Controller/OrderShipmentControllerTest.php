@@ -490,6 +490,131 @@ class OrderShipmentControllerTest extends WebTestCase
 		self::assertSame('synthetic-rate-reference', $payments[0]->getExternalReference());
 	}
 
+	#[DataProvider('customerReturnBalances')]
+	public function testPostingCustomerReturnUpdatesOrderAndPaymentBalances(
+		string $returnQuantity,
+		string $paid,
+		string $goods,
+		string $due,
+		string $refund,
+		PaymentStatusEnum $status,
+	): void {
+		$this->client->loginUser($this->createUser('order-return-balance-' . uniqid() . '@example.com'));
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct('order-return-balance-' . uniqid());
+		$order = $this->createOrder($store, $warehouse, $product, OrderStatus::READY_TO_SHIP, '2.0000', '0.0000');
+		$order->setTotalAmount('800.0000')->setTotalAmountBase('800.0000')->setDiscountAmount('200.0000')
+			->setPaidAmountBase($paid)->setDeliveryCost('33.0000')->setCodEnabled(true)->setCodFee('11.0000');
+		$order->getOrderEntries()->first()
+			->setUnitPrice('500.0000')->setUnitPriceBase('500.0000')->setDiscountAmount('200.0000')
+			->setTotalPrice('800.0000')->setTotalPriceBase('800.0000');
+		if ((float) $paid > 0) {
+			$this->entityManager->persist((new Payment())
+				->setStore($store)->setOrder($order)->setCurrency($store->getBaseCurrency())
+				->setAmount($paid)->setAmountBase($paid));
+		}
+		$this->createWarehouseStock($warehouse, $product, '2.0000', '6.0000');
+
+		$storeId = $store->getId();
+		$orderId = $order->getId();
+		$orderPath = sprintf('/admin/store/%d/order/%d/show', $storeId, $orderId);
+		$inventoryPath = sprintf('/admin/store/%d/inventory-document', $storeId);
+		$shipment = $this->createShipmentThroughAdmin($orderPath, $order);
+		$crawler = $this->client->request('GET', sprintf('%s/%d/show', $inventoryPath, $shipment->getId()));
+		$this->client->submit($crawler->selectButton('Post')->form());
+		self::assertResponseRedirects();
+
+		$crawler = $this->client->request('GET', $orderPath);
+		$form = $crawler->filter('[id^="order-return-modal-"] form')->form(['quantity' => $returnQuantity]);
+		$this->submitQuickAction($form);
+		self::assertResponseIsSuccessful();
+		$manager = static::getContainer()->get(EntityManagerInterface::class);
+		$return = $manager->getRepository(InventoryDocument::class)->findOneBy([
+			'order' => $orderId,
+			'type' => InventoryDocumentType::CUSTOMER_RETURN,
+		]);
+		self::assertInstanceOf(InventoryDocument::class, $return);
+		$returnPath = sprintf('%s/%d/show', $inventoryPath, $return->getId());
+
+		$this->client->request('GET', $orderPath);
+		self::assertSelectorTextNotContains('.order-show-payment-breakdown', 'Goods total after returns');
+		$crawler = $this->client->request('GET', $returnPath);
+		$this->client->submit($crawler->selectButton('Post')->form());
+		self::assertResponseRedirects();
+
+		$crawler = $this->client->request('GET', $orderPath);
+		self::assertResponseIsSuccessful();
+		$breakdown = $crawler->filter('.order-show-payment-breakdown');
+		self::assertSame('800.00 UAH', $breakdown->filterXPath('.//dt[text()="Original goods total"]/following-sibling::dd')->text());
+		self::assertSame($goods . ' UAH', $breakdown->filterXPath('.//dt[text()="Goods total after returns"]/following-sibling::dd')->text());
+		self::assertStringContainsString('33.00 UAH', $breakdown->text());
+		self::assertStringContainsString('11.00 UAH', $breakdown->text());
+		self::assertSelectorTextContains('.order-show-money-list__balance', $due . ' UAH');
+		$refundRow = $breakdown->filterXPath('.//dt[text()="Available for refund"]/following-sibling::dd');
+		if ((float) $refund > 0) {
+			self::assertSame($refund . ' UAH', $refundRow->text());
+		} else {
+			self::assertCount(0, $refundRow);
+		}
+		$manager = static::getContainer()->get(EntityManagerInterface::class);
+		$savedOrder = $manager->find(Order::class, $orderId);
+		self::assertSame('800.0000', $savedOrder->getTotalAmountBase());
+		self::assertSame($status, $savedOrder->getPaymentStatus());
+
+		$crawler = $this->client->request('GET', sprintf('/admin/store/%d/payment/order/%d/document', $storeId, $orderId));
+		self::assertResponseIsSuccessful();
+		self::assertCount((float) $paid > 0 ? 1 : 0, $crawler->filter('.document-payment-card'));
+		self::assertCount((float) $due > 0 ? 1 : 0, $crawler->selectLink('Add incoming payment'));
+		self::assertCount((float) $refund > 0 ? 1 : 0, $crawler->selectLink('Add outgoing refund'));
+		if ((float) $due > 0 || (float) $refund > 0) {
+			$action = (float) $due > 0 ? 'Add incoming payment' : 'Add outgoing refund';
+			$amount = max((float) $due, (float) $refund);
+			$actionLink = $crawler->selectLink($action)->link();
+			$crawler = $this->client->click($actionLink);
+			self::assertSame($amount, (float) $crawler->filter('#payment_amount')->attr('value'));
+			if ((float) $refund > 0) {
+				$crawler = $this->client->request('GET', sprintf(
+					'/admin/store/%d/payment/new?order_id=%d&order_payment_action=refund',
+					$storeId,
+					$orderId,
+				));
+			}
+			$this->client->submit($crawler->selectButton('Save')->form(), ['payment[amount]' => (string) ($amount + 1)]);
+			self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+			if ((float) $refund > 0 && $returnQuantity === '1') {
+				self::assertSelectorTextContains('form[name="payment"]', 'Refund amount cannot exceed order overpayment.');
+				$crawler = $this->client->click($actionLink);
+				$this->client->submit($crawler->selectButton('Save')->form());
+				self::assertResponseRedirects();
+				$manager = static::getContainer()->get(EntityManagerInterface::class);
+				$savedOrder = $manager->find(Order::class, $orderId);
+				self::assertSame('400.0000', $savedOrder->getPaidAmountBase());
+				self::assertSame(PaymentStatusEnum::PAID, $savedOrder->getPaymentStatus());
+			}
+		}
+
+		if ($returnQuantity === '2' && $paid === '200.0000') {
+			$crawler = $this->client->request('GET', $returnPath);
+			$this->client->submit($crawler->selectButton('Cancel')->form());
+			self::assertResponseRedirects();
+			$crawler = $this->client->request('GET', $orderPath);
+			self::assertResponseIsSuccessful();
+			self::assertSelectorTextNotContains('.order-show-payment-breakdown', 'Available for refund');
+			self::assertSelectorTextContains('.order-show-money-list__balance', '644.00 UAH');
+			$manager = static::getContainer()->get(EntityManagerInterface::class);
+			self::assertSame(PaymentStatusEnum::PARTIALLY_PAID, $manager->find(Order::class, $orderId)->getPaymentStatus());
+		}
+	}
+
+	public static function customerReturnBalances(): iterable
+	{
+		yield 'partial return, unpaid' => ['1', '0.0000', '400.00', '400.00', '0.00', PaymentStatusEnum::UNPAID];
+		yield 'partial return, partially paid' => ['1', '200.0000', '400.00', '200.00', '0.00', PaymentStatusEnum::PARTIALLY_PAID];
+		yield 'partial return, fully paid' => ['1', '800.0000', '400.00', '0.00', '400.00', PaymentStatusEnum::OVERPAID];
+		yield 'full return, unpaid' => ['2', '0.0000', '0.00', '0.00', '0.00', PaymentStatusEnum::UNPAID];
+		yield 'full return, partially paid' => ['2', '200.0000', '0.00', '0.00', '200.00', PaymentStatusEnum::OVERPAID];
+		yield 'full return, fully paid' => ['2', '800.0000', '0.00', '0.00', '800.00', PaymentStatusEnum::OVERPAID];
+	}
+
 	public function testPaymentsTabRecordsRefundAfterPostingFullCustomerReturn(): void
 	{
 		$admin = $this->createUser('order-return-refund-' . uniqid() . '@example.com');

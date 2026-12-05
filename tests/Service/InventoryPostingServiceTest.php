@@ -36,6 +36,7 @@ use App\Service\BusinessDocumentStatusSynchronizer;
 use App\Service\Concurrency\ConcurrencyGuard;
 use App\Service\DocumentProgressRecalculator;
 use App\Service\InventoryPostingService;
+use App\Service\Payment\PaymentRecalculationService;
 use App\Service\Order\OrderEntryProgressCalculator;
 use App\Service\Order\StockReplenishmentQueue;
 use App\Service\Pricing\AutoCatalogPriceUpdater;
@@ -112,7 +113,10 @@ class InventoryPostingServiceTest extends TestCase
 				$this->concurrencyGuard,
 			),
 			$this->userManager,
-			new DocumentProgressRecalculator(new BusinessDocumentStatusSynchronizer($this->warehouseStockRepository, $this->statusHistoryRecorder, $this->orderHistoryRecorder)),
+			new DocumentProgressRecalculator(
+				new BusinessDocumentStatusSynchronizer($this->warehouseStockRepository, $this->statusHistoryRecorder, $this->orderHistoryRecorder),
+				$this->createStub(PaymentRecalculationService::class),
+			),
 			$this->stockReservationService,
 			$this->statusHistoryRecorder,
 			$this->concurrencyGuard,

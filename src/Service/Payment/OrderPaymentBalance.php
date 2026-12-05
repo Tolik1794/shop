@@ -18,19 +18,25 @@ class OrderPaymentBalance
 	/** @return array{total: string, totalBase: string} */
 	public function goodsTotals(Order $order): array
 	{
+		if ($this->eligibility->isFullyReturned($order)) {
+			return ['total' => '0.0000', 'totalBase' => '0.0000'];
+		}
+
 		$total = (string) $order->getTotalAmount();
 		$totalBase = (string) $order->getTotalAmountBase();
 
 		foreach ($order->getOrderEntries() as $entry) {
 			$quantity = (string) $entry->getQuantity();
-			$refused = $this->money->min($quantity, (string) $entry->getCanceledQuantity());
-			if (!$this->money->isPositive($refused)) {
+			$excluded = $this->money->min($quantity, $this->money->add(
+				$this->money->normalize($entry->getCanceledQuantity()),
+				$this->money->normalize($entry->getReturnedQuantity()),
+			));
+			if (!$this->money->isPositive($excluded)) {
 				continue;
 			}
 
-			$refusedShare = $this->money->div($refused, $quantity);
-			$total = $this->money->sub($total, $this->money->mul((string) $entry->getTotalPrice(), $refusedShare));
-			$totalBase = $this->money->sub($totalBase, $this->money->mul((string) $entry->getTotalPriceBase(), $refusedShare));
+			$total = $this->money->sub($total, $this->money->div($this->money->mul((string) $entry->getTotalPrice(), $excluded), $quantity));
+			$totalBase = $this->money->sub($totalBase, $this->money->div($this->money->mul((string) $entry->getTotalPriceBase(), $excluded), $quantity));
 		}
 
 		return [
@@ -39,9 +45,24 @@ class OrderPaymentBalance
 		];
 	}
 
-	public function dueBase(Order $order): string
+	public function hasPostedReturns(Order $order): bool
 	{
 		if ($this->eligibility->isFullyReturned($order)) {
+			return true;
+		}
+
+		foreach ($order->getOrderEntries() as $entry) {
+			if ($this->money->isPositive($this->money->normalize($entry->getReturnedQuantity()))) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	public function dueBase(Order $order): string
+	{
+		if ($order->getStatus() === OrderStatus::CANCELED && $this->hasPostedReturns($order)) {
 			return '0';
 		}
 
@@ -58,22 +79,22 @@ class OrderPaymentBalance
 			return $paid;
 		}
 
-		return $this->refusalSurplusBase($order) ?? '0';
+		return $this->adjustmentSurplusBase($order) ?? '0';
 	}
 
 	public function refundLimitBase(Order $order): string
 	{
 		if ($order->getStatus() !== OrderStatus::CANCELED && !$this->eligibility->isFullyReturned($order)) {
-			return $this->refusalSurplusBase($order) ?? (string) $order->getPaidAmountBase();
+			return $this->adjustmentSurplusBase($order) ?? (string) $order->getPaidAmountBase();
 		}
 
 		return (string) $order->getPaidAmountBase();
 	}
 
-	private function refusalSurplusBase(Order $order): ?string
+	private function adjustmentSurplusBase(Order $order): ?string
 	{
 		$totalBase = $this->goodsTotals($order)['totalBase'];
-		if ($this->money->compare($totalBase, (string) $order->getTotalAmountBase()) >= 0) {
+		if ($this->money->compare($totalBase, (string) $order->getTotalAmountBase()) >= 0 && !$this->hasPostedReturns($order)) {
 			return null;
 		}
 

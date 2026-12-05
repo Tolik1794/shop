@@ -3,6 +3,7 @@
 namespace App\Service\Payment;
 
 use App\Entity\Order;
+use App\Entity\OrderStatus;
 
 class OrderCustomerPaymentSummaryService
 {
@@ -25,9 +26,14 @@ class OrderCustomerPaymentSummaryService
 		$paidAmountBase = $this->money($order->getPaidAmountBase());
 		$deliveryCostBase = $this->multiplyMoneyByRate($deliveryCost, $exchangeRate);
 		$codFeeBase = $showCodFee ? $this->multiplyMoneyByRate($codFee, $exchangeRate) : '0.0000';
-		$customerTotal = $this->addMoney($goodsTotal, $deliveryCost, $codFee);
-		$customerTotalBase = $this->addMoney($goodsTotalBase, $deliveryCostBase, $codFeeBase);
+		$hasPostedReturns = $this->balance->hasPostedReturns($order);
+		$customerTotal = $hasPostedReturns ? $goodsTotal : $this->addMoney($goodsTotal, $deliveryCost, $codFee);
+		$customerTotalBase = $hasPostedReturns ? $goodsTotalBase : $this->addMoney($goodsTotalBase, $deliveryCostBase, $codFeeBase);
+		if ($hasPostedReturns && $order->getStatus() === OrderStatus::CANCELED) {
+			$customerTotal = $customerTotalBase = '0.0000';
+		}
 		$paidAmount = $this->documentAmountFromBase($paidAmountBase, $exchangeRate);
+		$customerBalanceBase = $this->subtractMoneyFloor($customerTotalBase, $paidAmountBase);
 
 		return new OrderCustomerPaymentSummary(
 			goodsTotal: $goodsTotal,
@@ -40,14 +46,18 @@ class OrderCustomerPaymentSummaryService
 			customerTotalBase: $customerTotalBase,
 			paidAmount: $paidAmount,
 			paidAmountBase: $paidAmountBase,
-			customerBalance: $this->subtractMoneyFloor($customerTotal, $paidAmount),
-			customerBalanceBase: $this->subtractMoneyFloor($customerTotalBase, $paidAmountBase),
+			customerBalance: $hasPostedReturns
+				? $this->documentAmountFromBase($customerBalanceBase, $exchangeRate)
+				: $this->subtractMoneyFloor($customerTotal, $paidAmount),
+			customerBalanceBase: $customerBalanceBase,
 			currencyCode: $currencyCode,
 			baseCurrencyCode: $baseCurrencyCode,
 			exchangeRate: $exchangeRate,
 			showBaseCurrencyRows: $currencyCode !== $baseCurrencyCode || !$this->isOneRate($exchangeRate),
 			showCodFee: $showCodFee,
 			showDiscount: $this->moneyInt($order->getDiscountAmount()) > 0,
+			hasPostedReturns: $hasPostedReturns,
+			refundAvailable: $hasPostedReturns ? $this->documentAmountFromBase($this->balance->refundActionBase($order), $exchangeRate) : '0.0000',
 		);
 	}
 

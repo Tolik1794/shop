@@ -23,6 +23,8 @@ readonly class OrderCustomerPaymentSummary
 		public bool $showBaseCurrencyRows,
 		public bool $showCodFee,
 		public bool $showDiscount,
+		public bool $hasPostedReturns,
+		public string $refundAvailable,
 	)
 	{
 	}

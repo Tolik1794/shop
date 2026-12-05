@@ -12,11 +12,15 @@ use App\Entity\PurchaseEntry;
 use App\Enum\InventoryDirection;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
+use App\Service\Payment\PaymentRecalculationService;
 use App\Workflow\TransitionContext;
 
 class DocumentProgressRecalculator
 {
-	public function __construct(private readonly BusinessDocumentStatusSynchronizer $statusSynchronizer)
+	public function __construct(
+		private readonly BusinessDocumentStatusSynchronizer $statusSynchronizer,
+		private readonly PaymentRecalculationService $paymentRecalculationService,
+	)
 	{
 	}
 
@@ -24,6 +28,9 @@ class DocumentProgressRecalculator
 	{
 		if ($document->getOrder() instanceof Order) {
 			$this->recalculateOrder($document->getOrder(), $context);
+			if ($document->getType() === InventoryDocumentType::CUSTOMER_RETURN && $document->getPostedAt() !== null) {
+				$this->paymentRecalculationService->recalculate($document->getOrder());
+			}
 		}
 
 		if ($document->getPurchase() instanceof Purchase) {

@@ -5,6 +5,7 @@ namespace App\Tests\Service\Payment;
 use App\Entity\Currency;
 use App\Entity\Order;
 use App\Entity\OrderEntry;
+use App\Entity\OrderStatus;
 use App\Entity\Store;
 use App\Service\Money\MoneyCalculator;
 use App\Service\Payment\OrderCustomerPaymentSummaryService;
@@ -36,6 +37,53 @@ class OrderCustomerPaymentSummaryServiceTest extends TestCase
 		self::assertSame('178.0000', $summary->customerTotal);
 		self::assertSame('7120.0000', $summary->customerTotalBase);
 		self::assertSame('210.0000', $order->getTotalAmount());
+	}
+
+	public function testReturnAndRefusalUseDiscountedSnapshotsInBothCurrencies(): void
+	{
+		$order = $this->order()
+			->setCurrency($this->currency('USD'))
+			->setExchangeRateToBase('40.00000000')
+			->setTotalAmount('210.0000')
+			->setTotalAmountBase('8400.0000')
+			->setPaidAmountBase('5000.0000')
+			->setDeliveryCost('10.0000')
+			->setCodEnabled(true)
+			->setCodFee('5.0000')
+			->addOrderEntry((new OrderEntry())
+				->setQuantity('2.5000')
+				->setCanceledQuantity('0.5000')
+				->setReturnedQuantity('0.7500')
+				->setTotalPrice('210.0000')
+				->setTotalPriceBase('8400.0000'));
+
+		$summary = $this->service()->summarize($order);
+		self::assertTrue($summary->hasPostedReturns);
+		self::assertSame('105.0000', $summary->customerTotal);
+		self::assertSame('4200.0000', $summary->customerTotalBase);
+		self::assertSame('0.0000', $summary->customerBalance);
+		self::assertSame('20.0000', $summary->refundAvailable);
+		self::assertSame('400.0000', $summary->deliveryCostBase);
+		self::assertSame('200.0000', $summary->codFeeBase);
+	}
+
+	public function testCanceledOrderWithPartialReturnHasRefundAndNoBalanceDue(): void
+	{
+		$order = $this->order()
+			->setStatus(OrderStatus::CANCELED)
+			->setTotalAmount('100.0000')
+			->setTotalAmountBase('100.0000')
+			->setPaidAmountBase('20.0000')
+			->addOrderEntry((new OrderEntry())
+				->setQuantity('2.0000')
+				->setReturnedQuantity('1.0000')
+				->setTotalPrice('100.0000')
+				->setTotalPriceBase('100.0000'));
+
+		$summary = $this->service()->summarize($order);
+		self::assertSame('50.0000', $summary->goodsTotal);
+		self::assertSame('0.0000', $summary->customerBalance);
+		self::assertSame('20.0000', $summary->refundAvailable);
 	}
 
 	public function testIncludesDeliveryAndCodFeeInCustomerTotalOnly(): void

@@ -7,7 +7,7 @@
 {% set delivery_address = entity.deliveryAddress|default('')|trim %}
 {% set customer_payment_summary = customer_payment_summary|default(null) %}
 {% set payment_summary = payment_summary|default(null) %}
-{% set fully_returned = payment_summary.fullyReturned|default(false) %}
+{% set has_posted_returns = customer_payment_summary.hasPostedReturns|default(false) %}
 {% set payment_review = payment_review|default(null) %}
 {% set payment_currency_code = customer_payment_summary ? customer_payment_summary.currencyCode : currency_code %}
 {% set base_currency_code = customer_payment_summary ? customer_payment_summary.baseCurrencyCode : currency_code %}
@@ -203,13 +203,19 @@
                     </div>
                 {% endif %}
 	                <dl class="order-show-money-list order-show-payment-breakdown">
+	                    {% if has_posted_returns %}
+	                        <div>
+	                            <dt>{{ 'Original goods total'|trans }}</dt>
+	                            <dd>{{ entity.totalAmount|money }} {{ payment_currency_code }}</dd>
+	                        </div>
+	                    {% endif %}
 	                    <div>
-	                        <dt>{{ 'admin.order.payment.goods'|trans({'%count%': entity.orderEntries|length}) }}</dt>
+	                        <dt>{{ has_posted_returns ? 'Goods total after returns'|trans : 'admin.order.payment.goods'|trans({'%count%': entity.orderEntries|length}) }}</dt>
 	                        <dd>{{ goods_total|money }} {{ payment_currency_code }}</dd>
 	                    </div>
 	                    {% if show_discount %}
 	                        <div>
-	                            <dt>{{ 'admin.order.fields.discount'|trans }}</dt>
+	                            <dt>{{ has_posted_returns ? 'Original discount'|trans : 'admin.order.fields.discount'|trans }}</dt>
 	                            <dd>{{ entity.discountAmount|money }} {{ payment_currency_code }}</dd>
 	                        </div>
 	                    {% endif %}
@@ -225,7 +231,7 @@
 	                    {% endif %}
 	                    <div class="order-show-money-list__total">
 	                        <dt>{{ 'admin.order.fields.amount_to_pay'|trans }}</dt>
-	                        <dd>{{ (fully_returned ? payment_summary.amountDue : customer_total)|money }} {{ payment_currency_code }}</dd>
+	                        <dd>{{ customer_total|money }} {{ payment_currency_code }}</dd>
 	                    </div>
 	                    <div>
 	                        <dt>{{ 'admin.order.fields.paid_amount'|trans }}</dt>
@@ -233,13 +239,22 @@
 	                    </div>
 	                    <div class="order-show-money-list__balance">
 	                        <dt>{{ 'admin.order.fields.remaining'|trans }}</dt>
-	                        <dd>{{ (fully_returned ? payment_summary.amountDue : customer_balance)|money }} {{ payment_currency_code }}</dd>
+	                        <dd>{{ customer_balance|money }} {{ payment_currency_code }}</dd>
 	                    </div>
+	                    {% if has_posted_returns and customer_payment_summary.refundAvailable > 0 %}
+	                        <div>
+	                            <dt>{{ 'Available for refund'|trans }}</dt>
+	                            <dd>{{ customer_payment_summary.refundAvailable|money }} {{ payment_currency_code }}</dd>
+	                        </div>
+	                    {% endif %}
 	                    <div>
 	                        <dt>{{ 'admin.order.fields.paid_at'|trans }}</dt>
 	                        <dd>{{ entity.paidAt ? entity.paidAt|date('d.m.Y H:i') : dash_text }}</dd>
 	                    </div>
 	                </dl>
+	                {% if has_posted_returns %}
+	                    <p class="small text-muted">{{ 'Delivery and COD costs are shown separately from the goods balance after a return.'|trans }}</p>
+	                {% endif %}
 	                <div class="order-show-payment-meta">
 	                    <span>{{ 'admin.common.currency'|trans }} {{ payment_currency_code }} · {{ 'admin.order.fields.exchange_rate'|trans }} {{ exchange_rate ?: dash_text }}</span>
 	                    <details class="order-show-base-money" {% if show_base_currency_rows %}open{% endif %}>
@@ -247,7 +262,7 @@
 	                        <dl class="order-show-money-list">
 	                            <div>
 	                                <dt>{{ 'admin.order.fields.amount_due_base'|trans }}</dt>
-	                                <dd>{{ (fully_returned ? payment_summary.amountDueBase : customer_total_base)|money }} {{ base_currency_code }}</dd>
+	                                <dd>{{ customer_total_base|money }} {{ base_currency_code }}</dd>
 	                            </div>
 	                            <div>
 	                                <dt>{{ 'admin.order.fields.paid_amount_base'|trans }}</dt>
@@ -255,7 +270,7 @@
 	                            </div>
 	                            <div>
 	                                <dt>{{ 'admin.order.fields.remaining_base'|trans }}</dt>
-	                                <dd>{{ (fully_returned ? payment_summary.amountDueBase : customer_balance_base)|money }} {{ base_currency_code }}</dd>
+	                                <dd>{{ customer_balance_base|money }} {{ base_currency_code }}</dd>
 	                            </div>
 	                            <div>
 	                                <dt>{{ 'admin.order.fields.total_base'|trans }}</dt>

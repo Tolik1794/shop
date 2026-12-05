@@ -14,6 +14,8 @@ This service must not create `Payment` rows. Payment creation and reversal remai
 
 After a full posted customer return, the remaining amount due is zero. A positive net paid amount is available for an explicit outgoing refund in Payments. The original receipt stays in the ledger, and the outgoing payment reduces the available amount. The same rules apply when a delivered or completed order retains its status and posted return quantities cover all its non-canceled items.
 
+For a partial posted customer return, the balance subtracts the returned share of each discounted line snapshot in both currencies. The order card shows the original goods total, adjusted goods total, recorded delivery and COD costs, and any refundable surplus separately. Order payment defaults and limits use the adjusted goods total. Posting or reversing a customer return recalculates payment status from the existing ledger inside the inventory transaction.
+
 On the standalone admin payment form, document search suggestions supply the ordinary payment direction and remaining amount. An explicit direction takes precedence. Selecting the opposite direction leaves the refund amount to the operator, and existing eligibility and amount checks validate the submitted operation.
 
 ## Purchase balance
