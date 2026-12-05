@@ -8,6 +8,9 @@
 {% endset %}
 
 {% set secondary_actions %}
+	{% if write_off_available is not null %}
+		<a class="dropdown-item" href="{{ path('app_admin_inventory_document_write_off_edit', {store_id: entity.store.id, id: entity.id}) }}">{{ 'Edit write-off quantity'|trans }}</a>
+	{% endif %}
 	{% if entity.status.value != 'canceled' %}
 		{% if entity.activeShippingDeclaration is null %}
 			<form method="post" action="{{ path('app_admin_inventory_document_cancel', {store_id: app.request.attributes.get('store_id'), id: entity.id}) }}" class="m-0" data-action="submit->reload-card#submitQuickAction" data-confirm-message="{{ 'Cancel inventory document?'|trans }}">
@@ -149,7 +152,12 @@
 					<td>{{ line.product.name }} <span class="text-muted">({{ line.product.code }})</span></td>
 					<td>{{ line.warehouse.name }}</td>
 					<td>{{ is_sale_shipment and line.direction.value == 'out' ? 'admin.inventory_document.direction.sale_shipment_out'|trans : ('admin.inventory_document.direction.' ~ line.direction.value)|trans }}</td>
-					<td class="text-end inventory-document-number">{{ line.quantity|quantity(line.product) }}</td>
+					<td class="text-end inventory-document-number">
+						{{ line.quantity|quantity(line.product) }}
+						{% if write_off_available is not null %}
+							<div class="small text-muted">{{ 'Available stock: %quantity%'|trans({'%quantity%': write_off_available|quantity(line.product)}) }}</div>
+						{% endif %}
+					</td>
 					<td class="text-end inventory-document-number">{{ line.unitPrice is not null ? line.unitPrice|money : '—' }}</td>
 					<td class="text-end inventory-document-number">{{ line.totalPrice is not null ? line.totalPrice|money : '—' }}</td>
 				</tr>

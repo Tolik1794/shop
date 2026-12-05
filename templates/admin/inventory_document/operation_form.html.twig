@@ -1,6 +1,6 @@
 {% extends 'admin/_store_components/layout.html.twig' %}
 
-{% block title %}{{ title }}{% endblock %}
+{% block title %}{{ title|trans }}{% endblock %}
 
 {% block navbar_breadcrumb %}
 	{{ include('admin/_components/_breadcrumb.html.twig', {
@@ -21,11 +21,13 @@
 			<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
 				<div>
 					<h1 class="h3 mb-1">{{ title|trans }}</h1>
-					<div class="text-muted">{{ 'The document will be created as a draft. Post it after reviewing the lines.'|trans }}</div>
+					{% if write_off_line is not defined %}
+						<div class="text-muted">{{ 'The document will be created as a draft. Post it after reviewing the lines.'|trans }}</div>
+					{% endif %}
 				</div>
 				<div class="d-flex flex-wrap gap-2">
 					<button form="inventory-operation-form" type="submit" class="btn btn-primary">{{ submit_label|trans }}</button>
-					<a href="{{ path('app_admin_inventory_document_index', {store_id: app.request.attributes.get('store_id')}) }}" class="btn btn-light">{{ 'Cancel'|trans }}</a>
+					<a href="{{ path('app_admin_inventory_document_index', {store_id: app.request.attributes.get('store_id')}|merge(write_off_line is defined ? {id: write_off_line.inventoryDocument.id} : {})) }}" class="btn btn-light">{{ 'Cancel'|trans }}</a>
 				</div>
 			</div>
 
@@ -39,6 +41,10 @@
 								<h5 class="card-title mb-0">{{ 'General'|trans }}</h5>
 							</div>
 							<div class="card-body">
+								{% if write_off_line is defined %}
+									<p class="mb-2">{{ write_off_line.product.name }} · {{ write_off_line.warehouse.name }}</p>
+									<p class="text-muted">{{ 'Available stock: %quantity%'|trans({'%quantity%': write_off_available|quantity(write_off_line.product)}) }}</p>
+								{% endif %}
 								{% for name, widget in form %}
 									{% if name not in ['lines', '_token'] %}
 										{{ form_row(widget) }}

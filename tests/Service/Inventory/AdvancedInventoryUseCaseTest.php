@@ -285,7 +285,12 @@ class AdvancedInventoryUseCaseTest extends TestCase
 		[$store, $warehouse, $product] = $this->storeWarehouseAndProduct();
 		$writeOffReason = $this->reason($store, InventoryReasonType::WRITE_OFF);
 		$adjustmentReason = $this->reason($store, InventoryReasonType::STOCK_ADJUSTMENT);
-		$useCase = new WriteOffAdjustmentUseCase($this->entityManagerExpectingDraftPersist(2), $this->postingService());
+		$useCase = new WriteOffAdjustmentUseCase(
+			$this->entityManagerExpectingDraftPersist(2),
+			$this->postingService(),
+			$this->createStub(ConcurrencyGuard::class),
+			$this->createStub(WarehouseStockRepository::class),
+		);
 
 		$writeOff = $useCase->createWriteOffDraft($store, $product, $warehouse, '1.0000', $writeOffReason, 'WOF-1');
 		$adjustment = $useCase->createStockAdjustmentDraft($store, $adjustmentReason, [[

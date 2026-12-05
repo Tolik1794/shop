@@ -17,6 +17,7 @@ use App\Entity\StockMovement;
 use App\Entity\Unit;
 use App\Entity\User\RoleEnum;
 use App\Entity\User\User;
+use App\Entity\User\UserGroup;
 use App\Entity\Warehouse;
 use App\Entity\WarehouseStock;
 use App\Entity\WarehouseStockBatch;
@@ -97,6 +98,87 @@ class InventoryDocumentControllerTest extends WebTestCase
 		self::assertSame(InventoryDocumentStatus::DRAFT, $document->getStatus());
 		self::assertCount(1, $document->getLines());
 		self::assertSame(InventoryDirection::OUT, $document->getLines()->first()->getDirection());
+	}
+
+	public function testStockkeeperCorrectsOwnWriteOffAfterPostingFails(): void
+	{
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct(uniqid('write-off-stockkeeper-'));
+		[$otherStore] = $this->createStoreWarehouseAndProduct(uniqid('write-off-other-'));
+		$reason = $this->createInventoryReason($store, 'Damage ' . uniqid(), InventoryReasonType::DAMAGE);
+		$stock = $this->createWarehouseStock($warehouse, $product, '20.0000', '3.0000');
+		$adjustment = $this->createInventoryDocument($store, $warehouse, $product, uniqid('ADJ-'));
+		$stockkeeper = $this->createStockkeeper($store);
+		$peer = $this->createStockkeeper($store);
+		$adjustment->setCreatedBy($stockkeeper);
+		$this->entityManager->flush();
+		$this->client->loginUser($stockkeeper);
+		$basePath = sprintf('/admin/store/%d/inventory-document/', $store->getId());
+
+		$crawler = $this->client->request('GET', $basePath . 'write-off/new');
+		$this->client->submit($crawler->selectButton('Create write-off draft')->form([
+			'inventory_write_off_operation[product]' => (string) $product->getId(),
+			'inventory_write_off_operation[warehouse]' => (string) $warehouse->getId(),
+			'inventory_write_off_operation[reason]' => (string) $reason->getId(),
+			'inventory_write_off_operation[quantity]' => '21',
+			'inventory_write_off_operation[number]' => uniqid('WOF-'),
+		]));
+		$document = $this->entityManager->getRepository(InventoryDocument::class)->findOneBy(['reason' => $reason]);
+		self::assertInstanceOf(InventoryDocument::class, $document);
+		self::assertSame($stockkeeper->getId(), $document->getCreatedBy()?->getId());
+		$indexPath = $basePath . '?id=' . $document->getId();
+		self::assertResponseRedirects($indexPath);
+
+		$crawler = $this->client->followRedirect();
+		$this->client->submit($crawler->selectButton('Post')->form(), [], ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
+		self::assertResponseStatusCodeSame(422);
+		$payload = json_decode($this->client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
+		self::assertSame('Quantity on hand cannot be negative.', $payload['flashes'][0]['message']);
+		self::assertStringContainsString('Available stock: 20', $payload['fragments']['card']);
+		self::assertStringContainsString('Edit write-off quantity', $payload['fragments']['card']);
+		$entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		self::assertSame('20.0000', $entityManager->find(WarehouseStock::class, $stock->getId())->getQuantityOnHand());
+		self::assertSame(InventoryDocumentStatus::DRAFT, $entityManager->find(InventoryDocument::class, $document->getId())->getStatus());
+
+		$crawler = $this->client->request('GET', $indexPath);
+		$editLink = $crawler->selectLink('Edit write-off quantity')->link();
+		$editPath = $basePath . $document->getId() . '/write-off/edit';
+		$crawler = $this->client->click($editLink);
+		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('main', 'Available stock: 20');
+		$crawler = $this->client->submit($crawler->selectButton('Save')->form(), ['form[_token]' => 'invalid']);
+		self::assertResponseStatusCodeSame(422);
+		$editForm = $crawler->selectButton('Save')->form(['form[quantity]' => '20']);
+		$this->client->submit($editForm);
+		self::assertResponseRedirects($indexPath);
+		$edited = static::getContainer()->get(EntityManagerInterface::class)->find(InventoryDocument::class, $document->getId());
+		self::assertSame('20.0000', $edited->getLines()->first()->getQuantity());
+
+		$this->client->submit($editForm, ['form[quantity]' => '19']);
+		self::assertResponseStatusCodeSame(409);
+		$this->client->request('GET', $basePath . $adjustment->getId() . '/write-off/edit');
+		self::assertResponseStatusCodeSame(403);
+		$this->client->request('GET', sprintf('/admin/store/%d/inventory-document/%d/write-off/edit', $otherStore->getId(), $document->getId()));
+		self::assertResponseStatusCodeSame(403);
+
+		$this->client->loginUser($peer);
+		$this->client->request('GET', $indexPath);
+		self::assertSelectorNotExists(sprintf('a[href="%s"]', $editPath));
+		$this->client->submit($editForm);
+		self::assertResponseStatusCodeSame(403);
+
+		$this->client->loginUser($stockkeeper);
+		$crawler = $this->client->request('GET', $indexPath);
+		$this->client->submit($crawler->selectButton('Post')->form(), [], ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest']);
+		self::assertResponseIsSuccessful();
+		$entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		$posted = $entityManager->find(InventoryDocument::class, $document->getId());
+		self::assertSame(InventoryDocumentStatus::POSTED, $posted->getStatus());
+		self::assertCount(1, $posted->getLines()->first()->getStockMovements());
+		self::assertSame('0.0000', $entityManager->find(WarehouseStock::class, $stock->getId())->getQuantityOnHand());
+		$this->client->request('GET', $indexPath);
+		self::assertSelectorNotExists(sprintf('a[href="%s"]', $editPath));
+		$this->client->submit($editForm);
+		self::assertResponseStatusCodeSame(403);
 	}
 
 	public function testManualOperationFormsRender(): void
@@ -403,6 +485,17 @@ class InventoryDocumentControllerTest extends WebTestCase
 			->setRoles([RoleEnum::ROLE_SUPER_ADMIN->name]);
 
 		$this->entityManager->persist($user);
+		$this->entityManager->flush();
+
+		return $user;
+	}
+
+	private function createStockkeeper(Store $store): User
+	{
+		$group = $this->entityManager->getRepository(UserGroup::class)->findOneBy(['code' => 'stockkeeper']);
+		self::assertInstanceOf(UserGroup::class, $group);
+		$user = $this->createUser(uniqid('stockkeeper-') . '@example.com');
+		$user->setRoles([RoleEnum::ROLE_USER->name])->addGroup($group)->addManagerStore($store);
 		$this->entityManager->flush();
 
 		return $user;

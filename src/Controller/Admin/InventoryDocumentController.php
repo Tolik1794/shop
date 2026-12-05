@@ -8,8 +8,10 @@ use App\Dto\Admin\Inventory\InventorySupplierReturnOperation;
 use App\Dto\Admin\Inventory\InventoryTransferOperation;
 use App\Dto\Admin\Inventory\InventoryWriteOffOperation;
 use App\Entity\InventoryDocument;
+use App\Entity\InventoryDocumentLine;
 use App\Entity\StatusHistoryEntityType;
 use App\Entity\Store;
+use App\Entity\User\User;
 use App\Exception\ConcurrencyConflictException;
 use App\Form\Admin\FilterType\InventoryDocumentFilterType;
 use App\Form\Admin\Type\InventoryCustomerReturnOperationType;
@@ -31,10 +33,15 @@ use RuntimeException;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
+use Symfony\Component\Form\Extension\Core\Type\NumberType;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Validator\Constraints\Positive;
+use Symfony\Component\Validator\Constraints\NotBlank;
+use Symfony\Component\Validator\Constraints\LessThan;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Route('/admin/store/{store_id}/inventory-document', name: 'app_admin_inventory_document_'), IsGranted('inventory_document.view')]
@@ -121,6 +128,7 @@ class InventoryDocumentController extends AbstractAdvancedController
 					$this->decimalString($operation->quantity),
 					$operation->reason,
 					$this->blankToNull($operation->number),
+					$this->getUser(),
 				);
 				$this->addFlash('success', 'Write-off draft created.');
 
@@ -131,6 +139,64 @@ class InventoryDocumentController extends AbstractAdvancedController
 		}
 
 		return $this->renderOperationForm($form, 'New write-off', 'Create write-off draft', $form->isSubmitted() ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK);
+	}
+
+	#[Route('/{id}/write-off/edit', name: 'write_off_edit', methods: ['GET', 'POST'])]
+	#[IsGranted('inventory_document.create')]
+	public function editWriteOff(
+		Request $request,
+		#[MapEntity(expr: 'repository.find(store_id)')]
+		Store $store,
+		InventoryDocument $inventoryDocument,
+	): Response
+	{
+		$this->denyInventoryDocumentOutsideStore($inventoryDocument, $store);
+		$actor = $this->getUser();
+		$line = $this->editableWriteOffLine($inventoryDocument);
+		if (!$actor instanceof User || $line === null) {
+			throw $this->createAccessDeniedException();
+		}
+
+		$available = $this->writeOffAdjustmentUseCase->availableQuantity($line);
+		$form = $this->createFormBuilder(['quantity' => $line->getQuantity()], [
+			'csrf_token_id' => 'edit_write_off_' . $inventoryDocument->getId(),
+		])
+			->add('quantity', NumberType::class, [
+				'html5' => true,
+				'scale' => 4,
+				'input' => 'string',
+				'attr' => ['min' => '0.0001', 'step' => '0.0001'],
+				'constraints' => [new NotBlank(), new Positive(), new LessThan(10000000000)],
+			])
+			->add('version', HiddenType::class, ['mapped' => false, 'data' => (string) $inventoryDocument->getVersion()])
+			->getForm()
+			->handleRequest($request);
+
+		$status = $form->isSubmitted() ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK;
+		if ($form->isSubmitted() && $form->isValid()) {
+			try {
+				$this->writeOffAdjustmentUseCase->updateWriteOffQuantity(
+					$inventoryDocument,
+					$actor,
+					$form->get('quantity')->getData(),
+					$form->get('version')->getData(),
+				);
+				$this->addFlash('success', 'Write-off quantity saved.');
+
+				return $this->redirectToInventoryDocumentIndex($store, $inventoryDocument);
+			} catch (ConcurrencyConflictException $exception) {
+				$form->addError(new FormError($this->translator->trans($exception->getMessage())));
+				$status = Response::HTTP_CONFLICT;
+			}
+		}
+
+		return $this->render('admin/inventory_document/operation_form.html.twig', [
+			'form' => $form->createView(),
+			'title' => 'Edit write-off quantity',
+			'submit_label' => 'Save',
+			'write_off_line' => $line,
+			'write_off_available' => $available,
+		], new Response(status: $status));
 	}
 
 	#[Route('/stock-adjustment/new', name: 'stock_adjustment_new', methods: ['GET', 'POST'])]
@@ -298,10 +364,7 @@ class InventoryDocumentController extends AbstractAdvancedController
 	{
 		$inventoryDocument = $this->findInventoryDocumentForStore($store, (int) $inventoryDocument->getId());
 
-		return $this->render('admin/inventory_document/show.html.twig', [
-			'entity' => $inventoryDocument,
-			'query_params' => $request->query->all(),
-		]);
+		return $this->render('admin/inventory_document/show.html.twig', $this->cardContext($request, $inventoryDocument));
 	}
 
 	#[Route('/{id}/history', name: 'history', methods: ['GET'])]
@@ -415,10 +478,7 @@ class InventoryDocumentController extends AbstractAdvancedController
 		$inventoryDocument = $this->findInventoryDocumentForStore($store, (int) $inventoryDocument->getId());
 
 		return $this->quickActionJsonResponse($request, [
-			'card' => $this->renderView('admin/inventory_document/show.html.twig', [
-				'entity' => $inventoryDocument,
-				'query_params' => $request->query->all(),
-			]),
+			'card' => $this->renderView('admin/inventory_document/show.html.twig', $this->cardContext($request, $inventoryDocument)),
 			'history' => $this->renderView('admin/inventory_document/history.html.twig', [
 				'entity' => $inventoryDocument,
 				'status_history_entries' => $this->statusHistoryRepository->findTimelineFor($store, StatusHistoryEntityType::INVENTORY_DOCUMENT, (int) $inventoryDocument->getId()),
@@ -428,6 +488,26 @@ class InventoryDocumentController extends AbstractAdvancedController
 				'first_entity' => $inventoryDocument,
 			]),
 		], $status);
+	}
+
+	private function editableWriteOffLine(InventoryDocument $document): ?InventoryDocumentLine
+	{
+		$actor = $this->getUser();
+
+		return $actor instanceof User && $this->isGranted('inventory_document.create')
+			? $this->writeOffAdjustmentUseCase->editableWriteOffLine($document, $actor)
+			: null;
+	}
+
+	private function cardContext(Request $request, InventoryDocument $document): array
+	{
+		$line = $this->editableWriteOffLine($document);
+
+		return [
+			'entity' => $document,
+			'query_params' => $request->query->all(),
+			'write_off_available' => $line === null ? null : $this->writeOffAdjustmentUseCase->availableQuantity($line),
+		];
 	}
 
 	private function renderOperationForm(FormInterface $form, string $title, string $submitLabel, int $status): Response
