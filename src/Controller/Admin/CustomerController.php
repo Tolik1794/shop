@@ -12,10 +12,13 @@ use App\Service\FilterFormHandler;
 use App\Tools\AbstractAdvancedController;
 use Knp\Component\Pager\PaginatorInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
+use Symfony\Component\Form\FormError;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 #[Route('/admin/store/{store_id}/customer', name: 'app_admin_customer_'), IsGranted('customer.view')]
 class CustomerController extends AbstractAdvancedController
@@ -23,6 +26,7 @@ class CustomerController extends AbstractAdvancedController
 	public function __construct(
 		private readonly CustomerManager $customerManager,
 		private readonly CustomerHistoryProvider $customerHistoryProvider,
+		private readonly TranslatorInterface $translator,
 	)
 	{
 	}
@@ -86,9 +90,7 @@ class CustomerController extends AbstractAdvancedController
 		$form = $this->createForm(CustomerType::class, $customer, ['method' => 'POST', 'store' => $store]);
 		$form->handleRequest($request);
 
-		if ($form->isSubmitted() && $form->isValid()) {
-			$this->customerManager->save($customer);
-
+		if ($form->isSubmitted() && $form->isValid() && $this->saveCustomer($customer, $store, $form)) {
 			return $this->stayOrRedirect(
 				route: 'app_admin_customer_index',
 				parameters: ['store_id' => $store->getId()],
@@ -116,9 +118,7 @@ class CustomerController extends AbstractAdvancedController
 		$form = $this->createForm(CustomerType::class, $customer, ['method' => 'POST', 'store' => $store]);
 		$form->handleRequest($request);
 
-		if ($form->isSubmitted() && $form->isValid()) {
-			$this->customerManager->save($customer);
-
+		if ($form->isSubmitted() && $form->isValid() && $this->saveCustomer($customer, $store, $form)) {
 			return $this->stayOrRedirect('app_admin_customer_index', ['store_id' => $store->getId()]);
 		}
 
@@ -159,6 +159,19 @@ class CustomerController extends AbstractAdvancedController
 		}
 
 		return $this->redirectToRoute('app_admin_customer_index', ['store_id' => $store->getId()]);
+	}
+
+	private function saveCustomer(Customer $customer, Store $store, FormInterface $form): bool
+	{
+		if ($this->customerManager->saveWithUniquePhone($customer, $store)) {
+			return true;
+		}
+
+		$form->get('phone')->addError(new FormError($this->translator->trans(
+			'A customer in this store already uses this phone number. Local and international formats count as the same number.',
+		)));
+
+		return false;
 	}
 
 	private function denyCustomerOutsideStore(Customer $customer, Store $store): void
