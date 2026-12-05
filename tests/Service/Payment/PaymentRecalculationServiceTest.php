@@ -10,6 +10,7 @@ use App\Enum\PaymentStatusEnum;
 use App\Enum\PaymentTypeEnum;
 use App\Service\Money\MoneyCalculator;
 use App\Service\Payment\OrderPaymentBalance;
+use App\Service\Payment\OrderPaymentEligibilityService;
 use App\Service\Payment\PaymentRecalculationService;
 use DateTimeImmutable;
 use PHPUnit\Framework\TestCase;
@@ -20,7 +21,7 @@ class PaymentRecalculationServiceTest extends TestCase
 
 	protected function setUp(): void
 	{
-		$this->service = new PaymentRecalculationService(new OrderPaymentBalance(new MoneyCalculator()));
+		$this->service = new PaymentRecalculationService(new OrderPaymentBalance(new MoneyCalculator(), new OrderPaymentEligibilityService()));
 	}
 
 	public function testOrderMovesThroughPartialPaidAndOverpaidStates(): void

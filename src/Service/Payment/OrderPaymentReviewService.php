@@ -35,6 +35,7 @@ class OrderPaymentReviewService
 	{
 		$exchangeRateToBase = $this->numberValue($order->getExchangeRateToBase());
 		$paidAmountBase = $this->numberValue($order->getPaidAmountBase());
+		$fullyReturned = $this->orderPaymentEligibilityService->isFullyReturned($order);
 		$amountDueBase = $this->numberValue($this->balance->dueBase($order));
 
 		return new OrderPaymentSummary(
@@ -42,6 +43,7 @@ class OrderPaymentReviewService
 			amountDueBase: $this->formatMoney($amountDueBase),
 			paidAmount: $this->formatMoney($this->documentAmount($paidAmountBase, $exchangeRateToBase)),
 			paidAmountBase: $this->formatMoney($paidAmountBase),
+			fullyReturned: $fullyReturned,
 		);
 	}
 

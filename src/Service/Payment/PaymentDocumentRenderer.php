@@ -127,6 +127,7 @@ class PaymentDocumentRenderer
 			'payment_actions' => $paymentActions,
 			'payment_action_urls' => $paymentActionUrls,
 			'payment_review' => $document instanceof Order ? $this->orderPaymentReviewService->canceledPaidReview($document) : null,
+			'payment_summary' => $document instanceof Order ? $this->orderPaymentReviewService->paymentSummary($document) : null,
 		]);
 	}
 }

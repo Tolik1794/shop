@@ -8,7 +8,10 @@ use App\Service\Money\MoneyCalculator;
 
 class OrderPaymentBalance
 {
-	public function __construct(private readonly MoneyCalculator $money)
+	public function __construct(
+		private readonly MoneyCalculator $money,
+		private readonly OrderPaymentEligibilityService $eligibility,
+	)
 	{
 	}
 
@@ -38,6 +41,10 @@ class OrderPaymentBalance
 
 	public function dueBase(Order $order): string
 	{
+		if ($this->eligibility->isFullyReturned($order)) {
+			return '0';
+		}
+
 		return $this->money->atLeastZero($this->money->sub(
 			$this->goodsTotals($order)['totalBase'],
 			(string) $order->getPaidAmountBase(),
@@ -47,7 +54,7 @@ class OrderPaymentBalance
 	public function refundActionBase(Order $order): string
 	{
 		$paid = (string) $order->getPaidAmountBase();
-		if ($order->getStatus() === OrderStatus::CANCELED) {
+		if ($order->getStatus() === OrderStatus::CANCELED || $this->eligibility->isFullyReturned($order)) {
 			return $paid;
 		}
 
@@ -56,7 +63,7 @@ class OrderPaymentBalance
 
 	public function refundLimitBase(Order $order): string
 	{
-		if ($order->getStatus() !== OrderStatus::CANCELED) {
+		if ($order->getStatus() !== OrderStatus::CANCELED && !$this->eligibility->isFullyReturned($order)) {
 			return $this->refusalSurplusBase($order) ?? (string) $order->getPaidAmountBase();
 		}
 

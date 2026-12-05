@@ -3,9 +3,11 @@
 namespace App\Tests\Service\Payment;
 
 use App\Entity\Order;
+use App\Entity\OrderEntry;
 use App\Entity\OrderStatus;
 use App\Service\Money\MoneyCalculator;
 use App\Service\Payment\OrderPaymentBalance;
+use App\Entity\Payment;
 use App\Service\Payment\OrderPaymentEligibilityService;
 use App\Service\Payment\OrderPaymentReviewService;
 use PHPUnit\Framework\TestCase;
@@ -91,8 +93,33 @@ class OrderPaymentReviewServiceTest extends TestCase
 		self::assertFalse($actions->hasAny());
 	}
 
+	public function testFullPostedReturnOnCompletedOrderAllowsRefundOnly(): void
+	{
+		$order = (new Order())
+			->setStatus(OrderStatus::COMPLETED)
+			->setTotalAmountBase('8000.0000')
+			->setPaidAmountBase('500.0000')
+			->setExchangeRateToBase('1.00000000');
+		$entry = (new OrderEntry())->setQuantity('2.0000')->setReturnedQuantity('1.0000');
+		$order->addOrderEntry($entry);
+		$service = $this->service();
+		$payment = (new Payment())->setOrder($order);
+		$eligibility = new OrderPaymentEligibilityService();
+
+		self::assertNotNull($service->paymentActions($order)->incoming);
+		self::assertNull($service->paymentActions($order)->refund);
+		self::assertSame('7500.0000', $service->paymentSummary($order)->amountDueBase);
+		self::assertNull($eligibility->violation($payment));
+
+		$entry->setReturnedQuantity('2.0000');
+		self::assertNull($service->paymentActions($order)->incoming);
+		self::assertSame('500.0000', $service->paymentActions($order)->refund?->amountBase);
+		self::assertSame('0.0000', $service->paymentSummary($order)->amountDueBase);
+		self::assertSame(OrderPaymentEligibilityService::RETURNED_ORDER_PAYMENT_MESSAGE, $eligibility->violation($payment));
+	}
+
 	private function service(): OrderPaymentReviewService
 	{
-		return new OrderPaymentReviewService(new OrderPaymentEligibilityService(), new OrderPaymentBalance(new MoneyCalculator()));
+		return new OrderPaymentReviewService(new OrderPaymentEligibilityService(), new OrderPaymentBalance(new MoneyCalculator(), new OrderPaymentEligibilityService()));
 	}
 }

@@ -9,6 +9,7 @@ use App\Entity\Store;
 use App\Service\Money\MoneyCalculator;
 use App\Service\Payment\OrderCustomerPaymentSummaryService;
 use App\Service\Payment\OrderPaymentBalance;
+use App\Service\Payment\OrderPaymentEligibilityService;
 use PHPUnit\Framework\TestCase;
 
 class OrderCustomerPaymentSummaryServiceTest extends TestCase
@@ -138,6 +139,6 @@ class OrderCustomerPaymentSummaryServiceTest extends TestCase
 
 	private function service(): OrderCustomerPaymentSummaryService
 	{
-		return new OrderCustomerPaymentSummaryService(new OrderPaymentBalance(new MoneyCalculator()));
+		return new OrderCustomerPaymentSummaryService(new OrderPaymentBalance(new MoneyCalculator(), new OrderPaymentEligibilityService()));
 	}
 }

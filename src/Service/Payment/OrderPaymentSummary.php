@@ -9,6 +9,7 @@ readonly class OrderPaymentSummary
 		public string $amountDueBase,
 		public string $paidAmount,
 		public string $paidAmountBase,
+		public bool $fullyReturned = false,
 	)
 	{
 	}

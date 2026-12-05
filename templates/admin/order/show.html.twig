@@ -7,6 +7,7 @@
 {% set delivery_address = entity.deliveryAddress|default('')|trim %}
 {% set customer_payment_summary = customer_payment_summary|default(null) %}
 {% set payment_summary = payment_summary|default(null) %}
+{% set fully_returned = payment_summary.fullyReturned|default(false) %}
 {% set payment_review = payment_review|default(null) %}
 {% set payment_currency_code = customer_payment_summary ? customer_payment_summary.currencyCode : currency_code %}
 {% set base_currency_code = customer_payment_summary ? customer_payment_summary.baseCurrencyCode : currency_code %}
@@ -224,7 +225,7 @@
 	                    {% endif %}
 	                    <div class="order-show-money-list__total">
 	                        <dt>{{ 'admin.order.fields.amount_to_pay'|trans }}</dt>
-	                        <dd>{{ customer_total|money }} {{ payment_currency_code }}</dd>
+	                        <dd>{{ (fully_returned ? payment_summary.amountDue : customer_total)|money }} {{ payment_currency_code }}</dd>
 	                    </div>
 	                    <div>
 	                        <dt>{{ 'admin.order.fields.paid_amount'|trans }}</dt>
@@ -232,7 +233,7 @@
 	                    </div>
 	                    <div class="order-show-money-list__balance">
 	                        <dt>{{ 'admin.order.fields.remaining'|trans }}</dt>
-	                        <dd>{{ customer_balance|money }} {{ payment_currency_code }}</dd>
+	                        <dd>{{ (fully_returned ? payment_summary.amountDue : customer_balance)|money }} {{ payment_currency_code }}</dd>
 	                    </div>
 	                    <div>
 	                        <dt>{{ 'admin.order.fields.paid_at'|trans }}</dt>
@@ -246,7 +247,7 @@
 	                        <dl class="order-show-money-list">
 	                            <div>
 	                                <dt>{{ 'admin.order.fields.amount_due_base'|trans }}</dt>
-	                                <dd>{{ customer_total_base|money }} {{ base_currency_code }}</dd>
+	                                <dd>{{ (fully_returned ? payment_summary.amountDueBase : customer_total_base)|money }} {{ base_currency_code }}</dd>
 	                            </div>
 	                            <div>
 	                                <dt>{{ 'admin.order.fields.paid_amount_base'|trans }}</dt>
@@ -254,7 +255,7 @@
 	                            </div>
 	                            <div>
 	                                <dt>{{ 'admin.order.fields.remaining_base'|trans }}</dt>
-	                                <dd>{{ customer_balance_base|money }} {{ base_currency_code }}</dd>
+	                                <dd>{{ (fully_returned ? payment_summary.amountDueBase : customer_balance_base)|money }} {{ base_currency_code }}</dd>
 	                            </div>
 	                            <div>
 	                                <dt>{{ 'admin.order.fields.total_base'|trans }}</dt>

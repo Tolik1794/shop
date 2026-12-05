@@ -10,6 +10,8 @@ This service must not create `Payment` rows. Payment creation and reversal remai
 
 `OrderPaymentBalance` derives the current goods obligation from recorded order and line totals in each currency. Refused quantity reduces each affected line proportionally, including its recorded discount. Refuse preserves the original totals and records the balance change in order history. Payment status, incoming-payment defaults and validation use the reduced goods total. An active order with a refusal and a resulting surplus offers a refund up to that surplus. The canceled-order refund limit remains the net paid amount.
 
+After a full posted customer return, the remaining amount due is zero. A positive net paid amount is available for an explicit outgoing refund in Payments. The original receipt stays in the ledger, and the outgoing payment reduces the available amount. The same rules apply when a delivered or completed order retains its status and posted return quantities cover all its non-canceled items.
+
 On the standalone admin payment form, document search suggestions supply the ordinary payment direction and remaining amount. An explicit direction takes precedence. Selecting the opposite direction leaves the refund amount to the operator, and existing eligibility and amount checks validate the submitted operation.
 
 ## Purchase balance

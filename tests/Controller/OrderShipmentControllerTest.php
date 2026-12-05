@@ -8,16 +8,16 @@ use App\Entity\InventoryDocument;
 use App\Entity\Order;
 use App\Entity\OrderEntry;
 use App\Entity\OrderEntryFulfillmentSource;
+use App\Entity\OrderHistory;
+use App\Entity\OrderStatus;
+use App\Entity\Payment;
+use App\Entity\Permission;
 use App\Entity\ProductionOrder;
 use App\Entity\ProductionOrderStatus;
 use App\Entity\ProductionRecipe;
 use App\Entity\ProductionRecipeItem;
 use App\Entity\StockReservation;
 use App\Entity\StockReservationStatus;
-use App\Enum\CostingMethodEnum;
-use App\Entity\OrderHistory;
-use App\Entity\OrderStatus;
-use App\Entity\Payment;
 use App\Entity\Product;
 use App\Entity\StockMovement;
 use App\Entity\Store;
@@ -25,14 +25,17 @@ use App\Entity\Unit;
 use App\Entity\User\RoleEnum;
 use App\Entity\User\User;
 use App\Entity\User\UserGroup;
+use App\Entity\User\UserPermissionOverride;
 use App\Entity\Warehouse;
 use App\Entity\WarehouseStock;
 use App\Entity\WarehouseStockBatch;
+use App\Enum\CostingMethodEnum;
 use App\Enum\InventoryDirection;
 use App\Enum\InventoryDocumentStatus;
 use App\Enum\InventoryDocumentType;
 use App\Enum\PaymentDirectionEnum;
 use App\Enum\PaymentStatusEnum;
+use App\Enum\PermissionOverrideEffect;
 use App\Enum\ProductKindEnum;
 use App\Service\StockReservationService;
 use DateTime;
@@ -432,6 +435,110 @@ class OrderShipmentControllerTest extends WebTestCase
 			'order' => $order,
 			'type' => InventoryDocumentType::CUSTOMER_RETURN,
 		]));
+	}
+
+	public function testPaymentsTabRecordsRefundAfterPostingFullCustomerReturn(): void
+	{
+		$admin = $this->createUser('order-return-refund-' . uniqid() . '@example.com');
+		$this->client->loginUser($admin);
+		[$store, $warehouse, $product] = $this->createStoreWarehouseAndProduct('order-return-refund-' . uniqid());
+		$order = $this->createOrder($store, $warehouse, $product, OrderStatus::READY_TO_SHIP, '2.0000', '0.0000');
+		$order->setTotalAmount('8000.0000')->setTotalAmountBase('8000.0000')
+			->setPaidAmountBase('500.0000')->setPaymentStatus(PaymentStatusEnum::PARTIALLY_PAID);
+		$order->getOrderEntries()->first()
+			->setUnitPrice('4000.0000')->setUnitPriceBase('4000.0000')
+			->setTotalPrice('8000.0000')->setTotalPriceBase('8000.0000');
+		$this->entityManager->persist((new Payment())
+			->setStore($store)->setOrder($order)->setCurrency($store->getBaseCurrency())
+			->setAmount('500.0000')->setAmountBase('500.0000'));
+		$this->createWarehouseStock($warehouse, $product, '2.0000', '6.0000');
+
+		$storeId = $store->getId();
+		$orderId = $order->getId();
+		$orderPath = sprintf('/admin/store/%d/order/%d/show', $storeId, $orderId);
+		$paymentsPath = sprintf('/admin/store/%d/payment/order/%d/document', $storeId, $orderId);
+		$shipment = $this->createShipmentThroughAdmin($orderPath, $order);
+		$inventoryPath = sprintf('/admin/store/%d/inventory-document', $storeId);
+		$crawler = $this->client->request('GET', sprintf('%s/%d/show', $inventoryPath, $shipment->getId()));
+		$this->client->submit($crawler->selectButton('Post')->form());
+		self::assertResponseRedirects();
+
+		$crawler = $this->client->request('GET', $orderPath);
+		$this->submitQuickAction($crawler->filter('[id^="order-return-modal-"] form')->form());
+		self::assertResponseIsSuccessful();
+		$manager = static::getContainer()->get(EntityManagerInterface::class);
+		$return = $manager->getRepository(InventoryDocument::class)->findOneBy([
+			'order' => $orderId,
+			'type' => InventoryDocumentType::CUSTOMER_RETURN,
+		]);
+		self::assertInstanceOf(InventoryDocument::class, $return);
+
+		$crawler = $this->client->request('GET', sprintf('%s/%d/show', $inventoryPath, $return->getId()));
+		$this->client->submit($crawler->selectButton('Post')->form());
+		self::assertResponseRedirects();
+		$this->client->request('GET', $orderPath);
+		self::assertResponseIsSuccessful();
+		self::assertSelectorTextContains('.order-show-money-list__balance', '0.00 UAH');
+
+		$crawler = $this->client->request('GET', $paymentsPath);
+		self::assertResponseIsSuccessful();
+		self::assertCount(1, $crawler->filter('.document-payment-card'));
+		self::assertCount(0, $crawler->selectLink('Add incoming payment'));
+		self::assertSelectorNotExists('form[name="payment"]');
+		self::assertSelectorTextContains('.document-payment-status', 'Net paid amount: 500.00 UAH');
+		$refundLink = $crawler->selectLink('Add outgoing refund')->link();
+
+		$this->entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		$viewer = $this->createUser('order-refund-viewer-' . uniqid() . '@example.com');
+		$permission = $this->entityManager->getRepository(Permission::class)->findOneBy(['code' => 'payment.create']);
+		if (!$permission instanceof Permission) {
+			$permission = (new Permission())->setCode('payment.create')->setName('Create payments')->setCategory('Payments');
+			$this->entityManager->persist($permission);
+		}
+		$viewer->addPermissionOverride((new UserPermissionOverride())
+			->setPermission($permission)->setEffect(PermissionOverrideEffect::DENY));
+		$this->entityManager->flush();
+		$this->client->loginUser($viewer);
+		$crawler = $this->client->request('GET', $paymentsPath);
+		self::assertResponseIsSuccessful();
+		self::assertCount(0, $crawler->selectLink('Add outgoing refund'));
+		$this->client->click($refundLink);
+		self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+
+		$this->client->loginUser($admin);
+		$crawler = $this->client->click($refundLink);
+		self::assertResponseIsSuccessful();
+		self::assertSelectorExists('#payment_direction option[value="outgoing"][selected]');
+		self::assertSame(500.0, (float) $crawler->filter('#payment_amount')->attr('value'));
+
+		$this->client->submit($crawler->selectButton('Save')->form());
+		self::assertResponseRedirects(sprintf('/admin/store/%d/order/?id=%d&active_tab=payments', $storeId, $orderId));
+
+		$crawler = $this->client->request('GET', $paymentsPath);
+		self::assertResponseIsSuccessful();
+		self::assertCount(2, $crawler->filter('.document-payment-card'));
+		self::assertCount(0, $crawler->selectLink('Add outgoing refund'));
+		self::assertCount(0, $crawler->selectLink('Add incoming payment'));
+		self::assertSelectorTextContains('.document-payment-status', 'Net paid amount: 0.00 UAH');
+
+		$manager = static::getContainer()->get(EntityManagerInterface::class);
+		$payments = $manager->getRepository(Payment::class);
+		$incoming = $payments->findOneBy(['order' => $orderId, 'direction' => PaymentDirectionEnum::INCOMING]);
+		$outgoing = $payments->findOneBy(['order' => $orderId, 'direction' => PaymentDirectionEnum::OUTGOING]);
+		self::assertInstanceOf(Payment::class, $incoming);
+		self::assertInstanceOf(Payment::class, $outgoing);
+		self::assertNull($incoming->getReversedByPayment());
+		self::assertNull($outgoing->getReversesPayment());
+		self::assertSame('500.0000', $outgoing->getAmountBase());
+		self::assertSame(PaymentStatusEnum::REFUNDED, $outgoing->getOrder()?->getPaymentStatus());
+
+		$manualPath = sprintf('/admin/store/%d/payment/new?order_id=%d&order_payment_action=refund', $storeId, $orderId);
+		$crawler = $this->client->request('GET', $manualPath);
+		$this->client->submit($crawler->selectButton('Save')->form(), ['payment[amount]' => '500']);
+		self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+		self::assertSelectorTextContains('form[name="payment"]', 'Refund amount cannot exceed net paid order amount.');
+		self::assertSame(2, static::getContainer()->get(EntityManagerInterface::class)
+			->getRepository(Payment::class)->count(['order' => $orderId]));
 	}
 
 	public function testRefuseEntryRemainingSetsCanceledQuantity(): void

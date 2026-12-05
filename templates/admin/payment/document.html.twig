@@ -1,5 +1,6 @@
 {% set is_fully_paid = entity.paymentStatus.value in ['paid', 'overpaid'] %}
 {% set payment_review = payment_review|default(null) %}
+{% set fully_returned = payment_summary.fullyReturned|default(false) %}
 {% set payment_action_urls = payment_action_urls|default({incoming: null, refund: null}) %}
 {% set can_add_payment = can_add_payment is defined ? can_add_payment : true %}
 {% set actions %}
@@ -8,7 +9,7 @@
 			<i class="fa-solid fa-arrow-down me-1"></i>{{ 'Add incoming payment'|trans }}
 		</a>
 	{% endif %}
-	{% if payment_action_urls.refund %}
+	{% if payment_action_urls.refund and is_granted('payment.view') and is_granted('payment.create') %}
 		<a class="btn btn-light btn-sm" href="{{ payment_action_urls.refund }}">
 			<i class="fa-solid fa-arrow-up me-1"></i>{{ 'Add outgoing refund'|trans }}
 		</a>
@@ -26,7 +27,14 @@
 		<h5 class="card-title mb-0">{{ 'Payments'|trans }}</h5>
 	</div>
 	<div class="card-body" data-controller="select-two">
-		{% if payment_review %}
+		{% if fully_returned %}
+			<div class="alert {{ payment_actions.refund ? 'alert-warning' : 'alert-secondary' }} document-payment-status">
+				{% if payment_actions.refund %}
+					<div class="fw-semibold">{{ 'Full order return has a refund pending.'|trans }}</div>
+				{% endif %}
+				<div>{{ 'Net paid amount'|trans }}: {{ payment_summary.paidAmountBase|money }} {{ entity.store.baseCurrency.code }}</div>
+			</div>
+		{% elseif payment_review %}
 			<div class="alert alert-warning document-payment-status">
 				<div class="fw-semibold">{{ 'Canceled order still has received payment.'|trans }}</div>
 				<div class="small">{{ 'Review refund with accounting before closing the financial process.'|trans }}</div>
@@ -76,7 +84,7 @@
 			<p class="text-muted">{{ 'No payments.'|trans }}</p>
 		{% endif %}
 
-		{% if payment_review %}
+		{% if payment_review or fully_returned %}
 		{% elseif is_fully_paid %}
 			<div class="alert alert-success mb-0 document-payment-status">
 				{{ 'This document is fully paid.'|trans }}
