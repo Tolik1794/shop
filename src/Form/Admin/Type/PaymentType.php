@@ -75,7 +75,9 @@ class PaymentType extends AbstractType
 				'html5' => true,
 				'scale' => 4,
 				'help' => $this->amountHelp($payment),
-				'disabled' => $lockPrefilledDocumentFields,
+				'disabled' => $lockPrefilledDocumentFields && !(
+					$documentType === 'order' && $payment->getDirection() === PaymentDirectionEnum::INCOMING
+				),
 				'attr' => [
 					'min' => 0.0001,
 					'step' => '0.0001',

@@ -449,6 +449,57 @@ class OrderBuilderControllerTest extends WebTestCase
 		);
 	}
 
+	public function testPaymentsTabRecordsPartialPaymentAndThenTheRemainingBalance(): void
+	{
+		$this->client->loginUser($this->createUser('order-payment-partial-' . uniqid() . '@example.com'));
+		$store = $this->createStore('order-payment-partial-' . uniqid());
+		$order = $this->createOrder($store, 'SO-payment-partial-' . uniqid(), OrderStatus::CONFIRMED)
+			->setTotalAmount('8000.0000')
+			->setTotalAmountBase('8000.0000');
+		$this->entityManager->flush();
+
+		$storeId = $store->getId();
+		$orderId = $order->getId();
+		$paymentsPath = sprintf('/admin/store/%d/payment/order/%d/document', $storeId, $orderId);
+		$returnPath = sprintf('/admin/store/%d/order/?id=%d&active_tab=payments', $storeId, $orderId);
+		$crawler = $this->client->request('GET', $paymentsPath);
+		self::assertResponseIsSuccessful();
+		$paymentLink = $crawler->selectLink('Add incoming payment')->link();
+		$crawler = $this->client->click($paymentLink);
+		self::assertResponseIsSuccessful();
+		self::assertSelectorExists('#payment_order[disabled] option[value="' . $orderId . '"][selected]');
+		self::assertSelectorExists('#payment_direction[disabled] option[value="incoming"][selected]');
+		self::assertSelectorExists('#payment_currency[disabled]');
+		self::assertSame(8000.0, (float) $crawler->filter('#payment_amount')->attr('value'));
+
+		$form = $crawler->selectButton('Save')->form();
+		$this->client->submit($form, ['payment[amount]' => '8001']);
+		self::assertResponseStatusCodeSame(Response::HTTP_UNPROCESSABLE_ENTITY);
+		self::assertSelectorTextContains('form[name="payment"]', 'Payment amount cannot exceed remaining order amount.');
+
+		$crawler = $this->client->click($paymentLink);
+		$this->client->submit($crawler->selectButton('Save')->form(), ['payment[amount]' => '500']);
+		self::assertResponseRedirects($returnPath);
+
+		$storedOrder = static::getContainer()->get(EntityManagerInterface::class)->find(Order::class, $orderId);
+		self::assertSame(PaymentStatusEnum::PARTIALLY_PAID, $storedOrder->getPaymentStatus());
+		self::assertCount(1, $storedOrder->getPayments());
+		$payment = $storedOrder->getPayments()->first();
+		self::assertSame(PaymentDirectionEnum::INCOMING, $payment->getDirection());
+		self::assertSame('500.0000', $payment->getAmountBase());
+
+		$crawler = $this->client->request('GET', $paymentsPath);
+		self::assertResponseIsSuccessful();
+		self::assertSame(7500.0, (float) $crawler->filter('#payment_amount')->attr('value'));
+		$this->client->submit($crawler->selectButton('Add payment')->form());
+		self::assertResponseRedirects($returnPath);
+
+		$storedOrder = static::getContainer()->get(EntityManagerInterface::class)->find(Order::class, $orderId);
+		self::assertSame(PaymentStatusEnum::PAID, $storedOrder->getPaymentStatus());
+		self::assertSame('8000.0000', $storedOrder->getPaidAmountBase());
+		self::assertCount(2, $storedOrder->getPayments());
+	}
+
 	public function testDraftOrderPaymentsTabDoesNotShowIncomingPaymentActions(): void
 	{
 		$this->client->loginUser($this->createUser('order-payment-draft-admin-' . uniqid() . '@example.com'));

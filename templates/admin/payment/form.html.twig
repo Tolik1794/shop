@@ -16,7 +16,7 @@
 		: (entity.purchase ? 'purchase' : form.documentType.vars.data) %}
 	{% set is_manual_document_selection = not entity.order and not entity.purchase %}
 
-	<main class="content" data-controller="select-two payment-form">
+	<main class="content" data-controller="select-two{{ form.order.vars.disabled ? '' : ' payment-form' }}">
 		<div class="container-fluid p-0">
 			{{ form_start(form, {attr: {'data-select-two-target': 'form'}}) }}
 			<div class="row">
