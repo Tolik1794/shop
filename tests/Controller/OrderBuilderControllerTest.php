@@ -1543,18 +1543,15 @@ class OrderBuilderControllerTest extends WebTestCase
 		$otherCustomer->setPhone('+380501234567');
 		$this->entityManager->flush();
 
-		$this->client->request('GET', sprintf(
-			'/api/admin/store/%d/order/customer-search?phone=05012',
-			$currentStore->getId(),
-		));
+		foreach (['05012', '+380 (50) 123-45-67', '(050) 123-45-67', '123-45'] as $phone) {
+			$this->client->request('GET', sprintf('/api/admin/store/%d/order/customer-search', $currentStore->getId()), [
+				'phone' => $phone,
+			]);
+			self::assertResponseIsSuccessful();
 
-		self::assertResponseIsSuccessful();
-
-		$data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
-		$ids = array_column($data['customers'], 'id');
-
-		self::assertContains($currentCustomer->getId(), $ids);
-		self::assertNotContains($otherCustomer->getId(), $ids);
+			$data = json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+			self::assertSame([$currentCustomer->getId()], array_column($data['customers'], 'id'), $phone);
+		}
 	}
 
 	public function testProductOptionsCanBePaginated(): void

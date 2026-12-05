@@ -68,18 +68,10 @@ class CustomerRepository extends ServiceEntityRepository
 	 */
 	public function findAvailableByStoreAndPhoneSearch(Store $store, string $phone, int $limit = 10): array
 	{
-		$terms = $this->phoneSearchTerms($phone);
 		$queryBuilder = $this->findAvailableByStoreQB($store);
-		$orWhere = $queryBuilder->expr()->orX();
-
-		foreach ($terms as $index => $term) {
-			$parameter = 'phone' . $index;
-			$orWhere->add('customer.phone LIKE :' . $parameter);
-			$queryBuilder->setParameter($parameter, '%' . $term . '%');
-		}
+		$this->applyPhoneSearch($queryBuilder, $phone);
 
 		return $queryBuilder
-			->andWhere($orWhere)
 			->orderBy('customer.phone', 'ASC')
 			->addOrderBy('customer.name', 'ASC')
 			->setMaxResults($limit)
@@ -87,24 +79,17 @@ class CustomerRepository extends ServiceEntityRepository
 			->getResult();
 	}
 
-	/**
-	 * @return string[]
-	 */
-	private function phoneSearchTerms(string $phone): array
+	public function applyPhoneSearch(QueryBuilder $queryBuilder, string $phone): void
 	{
-		$phone = trim($phone);
-		$digits = preg_replace('/\D+/', '', $phone) ?? '';
-		$terms = array_filter([$phone, $digits]);
+		$digits = preg_replace('/[^0-9]+/', '', $phone);
+		if ($digits === '' || $digits === null) {
+			$queryBuilder->andWhere('1 = 0');
 
-		if (str_starts_with($digits, '0')) {
-			$terms[] = '+38' . $digits;
-			$terms[] = '38' . $digits;
+			return;
 		}
 
-		if (str_starts_with($digits, '380')) {
-			$terms[] = '+' . $digits;
-		}
-
-		return array_values(array_unique($terms));
+		$alias = $queryBuilder->getRootAliases()[0];
+		$queryBuilder->andWhere(sprintf('PHONE_DIGITS(%s.phone) LIKE :customerPhone', $alias))
+			->setParameter('customerPhone', '%' . $digits . '%');
 	}
 }

@@ -6,6 +6,7 @@ use App\Entity\CustomerLabel;
 use App\Entity\Store;
 use App\Enum\ActiveStatusEnum;
 use App\Repository\CustomerLabelRepository;
+use App\Repository\CustomerRepository;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
@@ -17,6 +18,10 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 
 class CustomerFilterType extends AbstractType
 {
+	public function __construct(private readonly CustomerRepository $customerRepository)
+	{
+	}
+
 	public function buildForm(FormBuilderInterface $builder, array $options): void
 	{
 		$builder
@@ -38,11 +43,8 @@ class CustomerFilterType extends AbstractType
 				'required' => false,
 				'mapped' => false,
 				'query_callback' => function (QueryBuilder $qb, mixed $value) {
-					if ($value) {
-						$rootAlias = current($qb->getRootAliases());
-
-						$qb->andWhere(sprintf('%s.phone like :customerPhone', $rootAlias))
-							->setParameter('customerPhone', '%' . $value . '%');
+					if (is_string($value) && $value !== '') {
+						$this->customerRepository->applyPhoneSearch($qb, $value);
 					}
 				},
 			])

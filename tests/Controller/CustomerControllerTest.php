@@ -50,6 +50,34 @@ class CustomerControllerTest extends WebTestCase
 		$this->client->loginUser($user);
 	}
 
+	public function testPhoneFilterIgnoresFormattingAndStaysInCurrentStore(): void
+	{
+		$entityManager = static::getContainer()->get(EntityManagerInterface::class);
+		$connection = $entityManager->getConnection();
+		$connection->update('customer', ['phone' => '+380671234567'], ['store_id' => $this->otherStoreId]);
+		$connection->update('customer', ['phone' => '+380 (67) 123-45-67'], ['id' => $this->customerId]);
+		$store = $entityManager->getReference(Store::class, $this->storeId);
+		$entityManager->persist((new Customer())->setStore($store)->setName('Unrelated')->setLastName('Customer')->setPhone('0937654321'));
+		$entityManager->flush();
+
+		foreach (['+380671234567', '067 123 45 67', '(067)123-45-67', '67123', '123-45'] as $phone) {
+			$crawler = $this->client->request('GET', sprintf('/uk/admin/store/%d/customer/', $this->storeId));
+			self::assertResponseIsSuccessful();
+			$crawler = $this->client->submit($crawler->filter('form[name="customer_filter"] button[type="submit"]')->first()->form([
+				'customer_filter[phone]' => $phone,
+			]));
+
+			self::assertResponseIsSuccessful();
+			self::assertSame([(string) $this->customerId], $crawler->filter('tr[data-id-column="id"]')->extract(['id']), $phone);
+		}
+
+		$crawler = $this->client->request('GET', sprintf('/uk/admin/store/%d/customer/', $this->storeId), [
+			'customer_filter' => ['phone' => '(---)%_'],
+		]);
+		self::assertResponseIsSuccessful();
+		self::assertCount(0, $crawler->filter('tr[data-id-column="id"]'));
+	}
+
 	public function testDuplicatePhoneKeepsSubmittedFieldsInBothFormats(): void
 	{
 		foreach (['067 123 45 67', '+380671234567'] as $phone) {
